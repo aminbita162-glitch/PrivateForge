@@ -1,9 +1,65 @@
 name: CI
-on: [push, pull_request]
+
+# Every run step of a job except "all-green" carries "# parity:<id>" and has an
+# identical "run_step <id> <command>" line in scripts/ci_local.sh (R-050).
+# Actions are pinned by full commit SHA (R-054); only actions/* by GitHub.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LC_ALL: C.UTF-8
+  TZ: UTC
+
 jobs:
-  check:
+  hygiene:
+    name: hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - name: Basic check
-        run: echo "CI active for PrivateForge"
+      - name: Checkout (full history for history scans)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Trace scan over files and history (GX1)
+        run: scripts/check_traces.sh # parity:traces
+      - name: Case-insensitive path collisions (GX2)
+        run: scripts/check_case_collisions.sh # parity:case-collisions
+      - name: Shell script modes and LF
+        run: scripts/check_modes.sh # parity:modes
+      - name: Line endings
+        run: scripts/check_line_endings.sh # parity:line-endings
+      - name: Workflow parity with ci_local.sh (GX3)
+        run: scripts/check_workflow_parity.sh # parity:parity
+      - name: Hygiene check self-tests
+        run: tests/hygiene/test_checks.sh # parity:selftest
+      - name: shellcheck (GX6)
+        run: scripts/run_shellcheck.sh # parity:shellcheck
+      - name: actionlint (GX4)
+        run: scripts/run_actionlint.sh # parity:actionlint
+      - name: gitleaks over full history (GX5)
+        run: scripts/run_gitleaks.sh --history # parity:gitleaks
+
+  all-green:
+    name: all-green
+    needs: [hygiene]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every needed job to succeed
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          printf '%s\n' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          printf '%s\n' "$NEEDS_JSON" | jq -e 'length > 0 and all(.[]; .result == "success")' >/dev/null
