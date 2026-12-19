@@ -1,15 +1,2139 @@
-AGENT_DIRECTIVE.txt — Mandatory Rules for the Development Agent | Project PrivateForge
-Version: 0.1 (Initial)
-Date: 2025-12-19
-Absolute Rules
-Do not delete any file unless explicitly instructed in this document.
-Do not invent or add any feature that is not specified in the approved documents.
-Never write secrets, API keys, tokens, passwords, or any sensitive data into code, logs, commits, or files.
-Before running any test or CI, thoroughly review all changes under a microscope. If any potential issue exists, fix it first. A red or failing test is unacceptable.
-Commit after every meaningful change. At the end of each phase you must push and ensure the entire CI pipeline is fully green.
-Follow Fail-Closed behavior: on any ambiguity or error, choose the most restrictive and safest path.
-Language Rule
-All project files, code, comments, commit messages, and this directive must be written in English only.
-Session Start
-The agent must read this file completely at the beginning of every work session.
+================================================================================
+PRIVATEFORGE - AGENT DIRECTIVE   (single source of truth for development)
+Version 1.0 | English | Location: repository root /AGENT_DIRECTIVE.txt
+Owner: Amin Azimi
+================================================================================
+
+OWNER COMMAND (short form the owner will type)
+  "Read AGENT_DIRECTIVE.txt, obey PART A, execute PHASE <N>, then hard stop."
+
+HOW THE AGENT READS THIS FILE (token economy)
+  Sections are delimited by marker lines. Extract only what you need:
+    awk '/^##PART-A##/,/^##END-PART-A##/' AGENT_DIRECTIVE.txt
+    awk '/^##PHASE-05##/,/^##END-PHASE-05##/' AGENT_DIRECTIVE.txt
+  Always read: PART A completely. Then read PART B (architecture) and PART C
+  (reference specs) only where the phase text points to them. Then read ONLY the
+  requested phase in PART D. Never read or act on other phases.
+
+CONTENTS
+  PART A  Agent rules (hard, non-negotiable)
+  PART B  Product, environments, global decisions
+  PART C  Reference specs (DDL, configs, algorithms, tables)
+  PART D  Phases 1-17 (each ends with commit, push, CI green, report, HARD STOP)
+  PART E  Gate matrix, additions register, audit register, owner decisions,
+          out-of-scope list, finalization procedure
+
+##PART-A##
+================================================================================
+PART A - AGENT RULES
+================================================================================
+
+A1. AUTHORITY AND NO-INVENTION
+  R-001 This file is the only source of requirements. If your own preference or
+        habit conflicts with this file, this file wins.
+  R-002 You must not invent features, files, endpoints, tables, columns, config
+        keys, dependencies, versions, model names, prices, URLs or behaviors that
+        are not specified here. If something is missing, ambiguous, or
+        contradicts reality: STOP and ask the owner ONE question in plain text
+        (never multiple-choice buttons), then wait.
+  R-003 Version numbers are never taken from memory. Query the package registry
+        at work time (pip index versions, npm view, docker manifest inspect,
+        git ls-remote) and choose per rule R-070.
+  R-004 The owner is the decision maker for anything owner-related or important
+        (see PART E, OWNER DECISIONS). Ask first, apply the owner's opinion,
+        never act on the owner's behalf without agreement.
+  R-005 The owner writes in Persian or English. Reply to the owner in Persian
+        (Farsi), short and direct. Code, comments, commit messages, docs,
+        identifiers, logs and this repository content are in English. The only
+        exception: user-facing UI strings are provided in fa and en catalogs.
+
+A2. ABSOLUTE PROHIBITIONS (violation = stop and report immediately)
+  R-010 No force push, no history rewrite (rebase of pushed commits, amend of
+        pushed commits, filter-branch), no deleting remote branches or tags.
+  R-011 No --no-verify, no bypassing hooks, no disabling or weakening CI, no
+        continue-on-error, no skipped/xfail tests added to get green, no lowering
+        thresholds, no deleting failing tests, no commenting out assertions.
+  R-012 No lint/type suppressions (noqa, type: ignore, eslint-disable, ts-ignore)
+        unless: single line, rule id named, one-line justification on the same
+        line, and listed in docs/SUPPRESSIONS.md. Blanket suppressions forbidden.
+  R-013 No secrets in the repository, ever: no real keys, tokens, passwords,
+        certificates. Test secrets are generated at test time with valid FORMAT
+        but invalid VALUE. Never print secret values to terminal, logs or reports.
+  R-014 No runtime network access from application containers except the single
+        allowed path in PART B (Egress Gateway to api.openai.com:443). No
+        telemetry, analytics, error tracking, CDN, remote fonts, remote scripts.
+  R-015 No sudo, no global installs, no system changes without: (a) listing the
+        exact command, (b) owner approval in plain text. Pre-approved tool
+        installs via Homebrew only: git, node (current Active LTS), uv, jq, gh,
+        shellcheck, age, sops. Docker Desktop is already assumed present.
+  R-016 Do not touch anything outside the repository directory.
+  R-017 Do not delete or rewrite owner-created files that exist at the start:
+        .gitattributes (you may only append lines), PrivateForge/ (nested
+        directory, untouched, see Phase 1), .github/ (you may edit workflow
+        files as this file instructs). AGENT_DIRECTIVE.txt itself is read-only
+        for you until the owner issues the command "finalize" (PART E).
+  R-018 NO TRACES OF ANY ASSISTANT OR AI TOOL. Never write the name of any
+        AI assistant, AI vendor tooling, or agent product in code, comments,
+        docs, commit messages, tags, branch names, PR text, file names, metadata,
+        or generated content. No co-author trailers, no "made with" style credit lines,
+        no attribution of any kind. The only author identity in the project is
+        the owner (Amin Azimi) via the existing git configuration. Never change
+        git config user.name or user.email. If git identity is unset, ask the
+        owner. Nothing from the owner's conversations with any assistant may
+        appear in the repository (not even one character). The provider
+        "OpenAI" appears only where it is the product's configured API provider
+        (code, config, docs of the integration). scripts/check_traces.sh (Phase 1)
+        enforces this in CI over files and git history.
+  R-019 No destructive Docker or system commands (docker system prune, volume
+        rm of volumes you did not create in this session, rm -rf outside build
+        output dirs). Never run commands you do not fully understand.
+  R-020 Never bypass or "work around" a failing gate by changing what the gate
+        measures. A gate fails -> fix the cause, not the measurement.
+
+A3. SESSION PROTOCOL (every phase, in this order)
+  S0  Read PART A, then the requested phase. Print nothing long; keep reports
+      short (R-060).
+  S1  PREFLIGHT: git status clean; branch main; git fetch; main == origin/main
+      (git pull --ff-only). Latest main CI run is green (gh run list / gh run
+      view if gh is authenticated; otherwise ask the owner in plain text for the
+      status and WAIT). If preflight fails: STOP and report; do not "fix" the
+      owner's repository state without asking.
+  S2  Create branch: git switch -c phase/NN-short-name  (NN two digits).
+  S3  PLAN: write a 10-25 line plan into the working notes (not into the repo)
+      mapping each deliverable of the phase to tests. Do not ask for approval
+      unless something is ambiguous.
+  S4  IMPLEMENT in small atomic commits (R-040..R-045).
+  S5  LOCAL VERIFICATION: run scripts/ci_local.sh (mirrors CI) until green, plus
+      the phase-specific verification commands listed in the phase.
+  S6  RED-RISK REVIEW (R-050..R-056) - mandatory before every push.
+  S7  PUSH the phase branch. Watch CI. Fix only root causes (R-057..R-058).
+  S8  When CI is green on the branch: merge into main with
+      git switch main && git pull --ff-only && git merge --ff-only phase/NN-...
+      (if ff-only is impossible, STOP and report). Push main. Watch CI on main
+      until green. The owner pre-approves this merge by issuing the phase command.
+  S9  Tag: git tag -a phase-NN -m "phase NN complete" and push the tag.
+  S10 Update docs/progress.md (R-061), commit "docs: record phase NN completion"
+      to main via the same flow (small docs-only branch or directly on the phase
+      branch BEFORE S8; prefer before S8).
+  S11 REPORT (R-060) and HARD STOP (R-062).
+
+A4. COMMITS
+  R-040 Conventional Commits: feat, fix, refactor, test, docs, ci, build, chore,
+        perf, security. Format: type(scope): imperative summary (<=72 chars).
+        Body optional, factual, no tool names, no attribution.
+  R-041 One logical change per commit. Every commit must individually leave the
+        tree lint-clean. Do not commit generated build output, caches, .env,
+        secrets/, run/, node_modules, __pycache__, coverage files.
+  R-042 Commit at least at the end of each deliverable group; at phase end the
+        working tree must be clean and everything pushed.
+  R-043 Never commit large binaries. Model files are fetched by documented
+        scripts into volumes/caches, never into git. Test fixtures < 200 KB each
+        unless the phase says otherwise.
+  R-044 Line endings: LF everywhere (see .gitattributes rules in Phase 1).
+  R-045 File names: lowercase ASCII with - or _ except conventional names
+        (README.md, Dockerfile, Makefile, LICENSE-like notices, Caddyfile).
+        Case-insensitive collisions are forbidden (scripts/check_case_collisions.sh).
+
+A5. CI-GREEN PROTOCOL  (the owner's highest sensitivity)
+  Goal: CI must go green on the first push. "Run the tests after finishing" is
+  NOT sufficient. You must prove, before pushing, that nothing can make CI red.
+  R-050 Mirror: scripts/ci_local.sh executes the same commands as the CI jobs.
+        Whenever you edit a workflow you must edit ci_local.sh in the same commit
+        so they cannot drift (a test in Phase 1 compares job command lists).
+  R-051 Clean-checkout simulation: ci_local.sh must run from a FRESH clone
+        (git clone --no-local . "$TMP"/repo; checkout the branch tip; run the
+        steps there). This detects untracked/ignored files that the build
+        silently depends on, missing lockfiles, and missing +x bits.
+  R-052 Environment-delta checklist (write the answers in the report, one line
+        each): (a) OS/arch delta: owner machine macOS arm64 vs CI ubuntu amd64 -
+        any native dependency without wheels for manylinux x86_64 and aarch64
+        (scripts/verify_wheels.sh); (b) filesystem case sensitivity; (c) line
+        endings and file modes (+x); (d) tool versions identical to the pins in
+        .python-version / .nvmrc / lockfiles; (e) network assumptions in tests
+        (tests must not need internet unless the CI step explicitly provides it);
+        (f) locale/timezone dependence (CI is UTC, LC_ALL=C.UTF-8); (g) ports,
+        temp paths, hostnames hardcoded; (h) docker/compose version differences;
+        (i) secrets/env vars expected but absent in CI; (j) job timeouts and
+        runner disk/RAM limits.
+  R-053 Flake review: no sleeps used as synchronization, no wall-clock
+        dependence (use injected clocks), no unseeded randomness, no test order
+        dependence (pytest-randomly enabled, run suite twice with different
+        seeds locally), no shared mutable fixtures, no fixed ports (use ephemeral
+        ports), no reliance on test duration.
+  R-054 Workflow hygiene: actionlint passes (run the pinned container image),
+        actions pinned by full commit SHA resolved via git ls-remote of the
+        action's release tag at work time, minimal permissions (contents: read),
+        explicit timeout-minutes on every job, concurrency groups, no secrets
+        printed. Third-party actions are forbidden; only actions/* by GitHub.
+        Prefer plain run: steps with docker.
+  R-055 Scenario simulation: before pushing, write in the report at least FIVE
+        concrete failure scenarios you considered for THIS change and why each
+        cannot occur (or what guard you added). Generic statements are invalid.
+  R-056 Lock integrity: lockfiles are regenerated by the documented command and
+        verified in sync (uv lock --check / pip --require-hashes dry-run; npm ci
+        must succeed with no lockfile modification; git diff --exit-code after
+        install).
+  R-057 If CI is red after push: do not stack speculative commits. Read the failed
+        job log (gh run view --log-failed or ask the owner for the log in plain
+        text), identify the root cause, reproduce locally, fix, add a regression
+        guard (test or check), re-run ci_local.sh, push once.
+  R-058 Maximum THREE consecutive red CI attempts for the same phase step. After
+        the third: STOP and report cause analysis and options in plain text.
+  R-059 "Green" means ALL required jobs of the workflow succeeded on the exact
+        pushed commit (branch and later main). A job that is skipped because of a
+        condition you introduced is NOT green. Verify with the run's job list.
+
+A6. REPORTING AND LEDGER
+  R-060 Phase report (Persian text to the owner, max 25 lines): done items;
+        gates PASS/FAIL list with IDs; CI run status and URL for branch and main;
+        tag created; deviations (each needs prior owner approval - normally
+        none); open questions (plain text); the 5 failure scenarios (R-055) in
+        brief; exact short command for the next phase.
+  R-061 docs/progress.md: table of phases (status, date, commit SHA of merge,
+        CI run URL, gates passed). Update at every phase.
+  R-062 HARD STOP: after the report do nothing else. Do not start the next
+        phase, do not "quickly" fix extras, do not refactor, do not poll.
+
+A7. CODE AND TEST STANDARDS
+  R-063 Python 3.12, type hints everywhere, mypy --strict clean for app code,
+        ruff (lint+format) clean, structlog only (no print, no logging of
+        request/response bodies, headers with credentials, cookies, file names,
+        or any user content).
+  R-064 TypeScript strict, no any, eslint clean, no dangerouslySetInnerHTML,
+        no inline styles via setAttribute, no innerHTML except through the
+        Trusted Types default policy path defined in Phase 8.
+  R-065 Security coding rules: parameterized SQL only (no string-built SQL);
+        no eval/exec/pickle/marshal/yaml.load(unsafe)/shell=True; subprocess with
+        argument lists and timeouts; constant-time comparison for secrets/MACs;
+        randomness only via secrets/os.urandom; cryptography only via the
+        "cryptography" package (PyCA); never implement primitives; every
+        external input validated with Pydantic v2 models (extra="forbid").
+  R-066 Validation error responses must never echo submitted values (strip the
+        "input" and "ctx" fields from Pydantic/FastAPI errors).
+  R-067 Every behavior in the spec has a test. Unit tests for logic, integration
+        tests with a real PostgreSQL container, e2e with Playwright. No mocking
+        of the unit under test. Property-based tests (hypothesis) where the phase
+        says so. Tests must be deterministic and independent.
+  R-068 Coverage gates (A5): privacy, crypto, router/policy, auth packages >= 85%
+        line and >= 75% branch; whole backend >= 80% line. Frontend: critical
+        logic (stream parser, markdown sanitization, csrf client) >= 85%.
+  R-069 Test data is synthetic only. No real personal data, no real keys.
+
+A8. DEPENDENCIES
+  R-070 Allowed dependencies are only those named in PART B stack plus
+        dev-tools named in phases. Anything else requires owner approval.
+        Version choice: newest stable release that is at least 14 days old and
+        has no known advisory at that time (pip-audit / npm audit /
+        osv via the CI scanners); a newer release is allowed only for a published
+        security fix. Pin exact versions; Python with hashes
+        (uv pip compile --generate-hashes -> requirements*.txt; install with
+        pip --require-hashes); Node via package-lock.json and npm ci.
+  R-071 Record every direct dependency in docs/DEPENDENCIES.md: name, version,
+        purpose, license, phase added. Allowed licenses: MIT, BSD, Apache-2.0,
+        ISC, MPL-2.0, PSF, Unlicense. GPL/AGPL libraries linked into app code are
+        forbidden; GPL software only as separate container services
+        (Squid, Unbound(BSD), ClamAV) with owner awareness.
+  R-072 Base images and tools pulled by tag are resolved to @sha256 digests and
+        pinned in files; digests recorded in infra/IMAGES.lock (name, tag,
+        digest, date, purpose). Updating a digest is a deliberate commit.
+  R-073 Model weights (OCR, NER, STT, TTS, embeddings, local LLM) are obtained
+        by scripts/fetch_models.sh with SHA-256 verification against
+        infra/models.lock, never at application runtime, never inside git.
+
+A9. STOP CONDITIONS (stop and report in plain text)
+  - Ambiguity, missing information, or contradiction inside this file.
+  - Any security doubt or any step that needs a deviation from this file.
+  - Third red CI attempt (R-058). Need for sudo/global install (R-015).
+  - A gate cannot be satisfied in the current environment: classify it per
+    PART B section B4 ([D],[L],[M]); [L] and [M] gates are NOT silently skipped:
+    they are written as runnable scripts, marked PENDING in docs/verify.md with
+    exact owner instructions, and listed in the report.
+
+A10. DEFINITION OF DONE FOR ANY PHASE
+  All deliverables present; all phase gates PASS (or explicitly PENDING if
+  [L]/[M] with owner instructions); ci_local green; branch CI green; main CI
+  green; tag pushed; docs/progress.md updated; working tree clean; no TODO/FIXME
+  left without an entry in docs/KNOWN_GAPS.md that this file allows; report sent.
+##END-PART-A##
+
+##PART-B##
+================================================================================
+PART B - PRODUCT, ENVIRONMENTS, GLOBAL DECISIONS
+================================================================================
+
+B1. PRODUCT
+  PrivateForge is a single-owner, self-hosted, chat-style assistant web app
+  (PWA) for one technical owner. It talks to the OpenAI API and to local models.
+  All persistent data (database, files, embeddings, logs, backups) stays local
+  and encrypted. A Privacy Gateway reduces what leaves to OpenAI. A LOCAL_ONLY
+  mode makes outbound transmission technically impossible.
+  Release 1 scope = Phases 1-17. Features: multi-conversation chat with search,
+  pin, archive; streaming; stop; regenerate; edit; branch; model profiles
+  (Fast, Standard, Reasoning, Local); system prompts; projects; memory; RAG over
+  uploaded documents; image/screenshot input with sanitization and approval;
+  voice dictation and read-aloud (local STT/TTS); coding mode with repository
+  import; temporary chat; usage and budget control; audit; backup/restore.
+  Not in scope: multi-user, sharing, plugins/GPTs/connectors, web browsing,
+  code execution, image generation, native mobile apps (see PART E out-of-scope).
+
+B2. DATA-BOUNDARY STATEMENT (must appear in README, docs and a UI banner)
+  Text/images sent to OpenAI leave the system and are processed on OpenAI
+  servers. No architecture changes that. PrivateForge (a) keeps all persistent
+  storage local and encrypted, with no third-party SaaS; (b) reduces leakage
+  with the Privacy Gateway (irreversible masking of secrets, reversible
+  pseudonymization of PII, three sensitivity levels, hash-bound image approval);
+  (c) offers LOCAL_ONLY, where outbound transmission is impossible by design;
+  (d) leaves OpenAI-side retention to the owner's account settings, which the
+  owner must check; the application always sends store=false. Anything that must
+  never leave (keys, passwords, tokens, customer data, identity data) must be
+  handled in LOCAL_ONLY conversations. Governing principle: FAIL-CLOSED. Any
+  doubt or error means nothing is sent outside.
+
+B3. PRINCIPLES
+  P1 Fail-closed. P2 Least privilege and least network. P3 Every claim has an
+  executable gate. P4 No third-party runtime services. P5 Simplicity: CORE
+  profile has 5 services. P6 Everything reproducible from this repository.
+  P7 Nothing sensitive in logs, errors, URLs, metrics, backups of logs.
+
+B4. ENVIRONMENTS AND GATE CLASSES
+  DEV   : owner MacBook Air (macOS, Apple Silicon arm64), VS Code, zsh, Docker
+          Desktop (containers run in a Linux VM). Host-level Linux features
+          (nftables on the host, LUKS, chattr, tcpdump on host bridges) do NOT
+          exist on macOS.
+  CI    : GitHub Actions ubuntu-latest (amd64, has Docker, sudo). nftables and
+          tcpdump are available there, so most network gates can run in CI.
+  PROD  : a Linux host (default assumption: Ubuntu 24.04 LTS, amd64 or arm64,
+          encrypted disk, VPN interface). Hardware is an OWNER DECISION later.
+  GATE CLASSES (every gate in PART E carries one):
+   [D] verifiable in DEV and/or CI automatically (must be green in CI).
+   [L] needs a real Linux host (nft persistence across reboot, LUKS, chattr,
+       real reboot tests). Delivered as scripts + runbook, run by the owner on
+       the Linux target, recorded in docs/verify.md. Until then status PENDING.
+   [M] manual verification by the owner (real OpenAI key contract test, voice
+       quality on the owner's recordings, OCR on the owner's screenshots,
+       restore on different hardware).
+  Release is allowed only when every gate is PASS (D, L, M). Phases may close
+  with [L]/[M] gates PENDING if their scripts exist and are documented.
+
+B5. STACK (fixed; no substitutions without owner approval)
+  Backend : Python 3.12; FastAPI; Pydantic v2; SQLAlchemy 2 (async) with asyncpg;
+            Alembic; structlog; official openai SDK (exact pin); httpx;
+            cryptography; argon2-cffi; pyotp; zxcvbn; uvicorn (ONE process,
+            see B7); uuid-utils (UUIDv7); hypothesis, pytest, pytest-asyncio,
+            pytest-randomly, pytest-cov, testcontainers (tests); ruff, mypy;
+            regex (module, for timeouts in ReDoS-safe matching).
+  Privacy : presidio-analyzer + spaCy (English NER model chosen in Phase 9),
+            custom Persian recognizers, entropy scanner.
+  OCR     : Tesseract (fas+eng) mandatory; second engine chosen in Phase 12 by
+            benchmark (PaddleOCR or RapidOCR-ONNX). Fail-closed if only one
+            engine is operational.
+  Frontend: Vite, React 18, TypeScript (strict), Tailwind CSS (build-time only),
+            TanStack Query, Zustand, react-markdown + rehype-sanitize, DOMPurify,
+            highlight.js (class-based), react-i18next, Vazirmatn font (self-host),
+            Vitest, Playwright (+ axe-core for a11y), eslint.
+  Database: PostgreSQL 16 + pgvector (HNSW), citext. Queue = jobs table with
+            FOR UPDATE SKIP LOCKED. No Redis.
+  Proxy   : Caddy 2 (TLS 1.3, static SPA + reverse proxy).
+  Egress  : Squid (CONNECT-only, basic auth, dstdomain allowlist) + Unbound
+            (DNS over TLS) as separate containers. Own Dockerfiles on a digest
+            pinned Debian slim base so basic_ncsa_auth exists.
+  Local   : Ollama (FULL profile). Embeddings runtime chosen in Phase 13.
+  Voice   : faster-whisper (STT); Piper or Kokoro class TTS (Phase 14 benchmark).
+  AV      : ClamAV (FULL profile, optional).
+  Backup  : restic. Secrets at rest: sops + age. Signing: minisign or cosign
+            (choose cosign key-based offline, Phase 17).
+  Tooling : uv, npm, docker compose v2, shellcheck, actionlint (container),
+            gitleaks (container), trivy (container), syft/grype (container),
+            semgrep (container), OWASP ZAP baseline (container), k6 (container).
+  Network facts: containers never use host networking; no privileged
+  containers; no docker.sock mounts.
+
+B6. REPOSITORY LAYOUT (target; created progressively by phases)
+  /                      repository root = project root
+  AGENT_DIRECTIVE.txt    this file
+  README.md  Makefile  .gitignore  .gitattributes  .editorconfig
+  .python-version  .nvmrc  docker-compose.yml  .env.example
+  .github/workflows/ci.yml  (+ nightly.yml in Phase 17)
+  docs/    adr/ runbooks/ progress.md verify.md traceability.md BASELINE.md
+           DEPENDENCIES.md SUPPRESSIONS.md KNOWN_GAPS.md threat-model.md
+  infra/   caddy/ egress/ unbound/ nft/ postgres/ backup/ compose/ certs-tools/
+           IMAGES.lock models.lock
+  backend/ pyproject.toml requirements*.txt app/{core,db,api/v1,services/{privacy,
+           router,providers,files,rag,usage,auth,voice},workers,cli} tests/
+  frontend/ package.json src/{app,components,features,lib,hooks,i18n} tests/
+  tests/   net/ crypto/ privacy/ chaos/ load/ corpora/ contract/ e2e/
+  scripts/ (see phases) git-hooks/
+  PrivateForge/  (pre-existing nested directory; untouched; see Phase 1)
+
+B7. GLOBAL DECISIONS (binding; deviations from the original design are marked DEV-n
+    and justified in the audit register, PART E)
+  - Product/CLI/env naming: package "app" under backend/; CLI entry "pfctl";
+    environment variable prefix PF_; Docker Compose project name "pf"; Linux
+    bridge names br-pf-pub, br-pf-web, br-pf-data, br-pf-llm, br-pf-egin,
+    br-pf-out (each <= 15 chars).
+  - Backend runs as exactly ONE uvicorn process (DEV-5): in-memory state (KEK,
+    stream semaphore, rate limits, circuit breaker, lexical index, temporary
+    chats) must have a single owner. A test asserts workers == 1.
+  - Primary keys: UUIDv7 generated in the application.
+  - Time: timestamptz UTC; monotonic clocks for timeouts; injectable clock.
+  - Default sensitivity: SENSITIVE. Default model profile: Fast.
+  - Model profiles are seeded DISABLED with model_id 'UNSET' and no prices. A
+    profile cannot be enabled until the owner sets model_id and prices through
+    pfctl models set (DB CHECK + service validation). The Agent never guesses a
+    model name or a price. Tests use the Mock provider.
+  - Provider modes: PF_PROVIDER_MODE = openai | mock. mock is forbidden when
+    PF_ENV=production (startup refuses). Test-only API router exists only when
+    PF_ENV=test.
+  - Settings validation refuses unsafe combos at startup (production with mock,
+    debug true, CORS enabled, cookie insecure, store != false, missing KEK).
+  - Startup self-test (ADD-09): at boot the backend verifies (1) it has NO direct
+    internet route (connection attempt to a public IP on 443 must fail),
+    (2) the proxy path works to api.openai.com only when the proxy is enabled
+    (TLS handshake only, no API call), (3) DB TLS verify-full, (4) KEK check
+    blob decrypts. Any failure => external providers locked (fail-closed) and
+    /api/v1/admin/health reports the reason. Local-only operation may continue.
+  - Locale: UI languages fa (RTL default for Persian text via dir=auto) and en.
+  - Never log or store original secret values anywhere (Class S, see C7).
+
+B8. NETWORK TOPOLOGY (summary; exact files in C1)
+  Networks: net_public (caddy only), net_web (internal), net_data (internal),
+  net_llm (internal), net_egress_in (internal, 172.30.0.0/24),
+  net_egress_out (172.31.0.0/24, egress-gateway .2 and unbound .3 only).
+  backend: net_web, net_data, net_llm, net_egress_in.
+  worker : net_data, net_llm (no egress network).
+  caddy  : net_public, net_web.
+  egress-gateway: net_egress_in (.2), net_egress_out (.2).
+  unbound: net_egress_out (.3).
+  Voice services (stt, tts) join net_voice (internal) later (Phase 14).
+  Application-layer sensitivity decisions live in the backend (route()), the
+  network layer decides only destination+identity+path. Squid cannot see
+  headers inside CONNECT tunnels; no control may depend on them.
+
+B9. PROFILES
+  CORE (default): caddy, backend, worker, postgres, egress-gateway, unbound
+  (egress-gateway + unbound count as one logical egress component).
+  FULL: CORE + ollama + (optional) clamav + (optional) observability stack.
+  VOICE: stt + tts services (added to CORE or FULL via profile "voice").
+  MAINTENANCE: temporary jobs (model fetch, clamav update, image pull).
+  Compose: docker compose --profile core up -d  (full/voice/maintenance similarly).
+
+B10. PERFORMANCE/OPERATIONS TARGETS (gates reference these)
+  S1 availability >= 99%/month (excluding provider outages). S2 platform
+  overhead p95 <= 150 ms to first chunk with mock provider (warm), cold <= 800 ms.
+  S3 5xx <= 0.5%. S4 RPO <= 24 h (WAL <= 15 min), RTO <= 30 min.
+##END-PART-B##
+
+##PART-C##
+================================================================================
+PART C - REFERENCE SPECS
+================================================================================
+
+C1. NETWORK AND PROXY CONFIGURATION FILES (exact content; adapt only IDs/digests)
+
+C1.1 infra/egress/squid.conf
+  http_port 3128
+  acl localnet src 172.30.0.0/24
+  acl SSL_ports port 443
+  acl CONNECT method CONNECT
+  acl allowed_dst dstdomain api.openai.com
+  auth_param basic program /usr/lib/squid/basic_ncsa_auth /run/secrets/egress_proxy_passwd
+  auth_param basic realm pf-egress
+  acl authed proxy_auth REQUIRED
+  http_access deny !localnet
+  http_access deny !CONNECT
+  http_access allow CONNECT SSL_ports allowed_dst authed
+  http_access deny all
+  dns_nameservers 172.31.0.3
+  cache deny all
+  via off
+  forwarded_for delete
+  pid_filename /var/run/squid/squid.pid
+  logformat pf %ts %>a %un %rm %ru %>Hs %<st
+  access_log stdio:/var/log/squid/access.log pf
+  cache_log /var/log/squid/cache.log
+  Behavior: CONNECT without/incorrect credentials => 407; other destination =>
+  403. Squid sees only CONNECT line metadata (no ssl_bump, no MITM).
+  The password file is generated by scripts/render_secrets.sh (htpasswd bcrypt,
+  username "backend"). Verify (V3) that the chosen Squid build accepts the hash
+  format; if not, use the format its basic_ncsa_auth supports and document it.
+
+C1.2 infra/unbound/unbound.conf
+  server:
+    interface: 0.0.0.0
+    port: 53
+    username: ""
+    chroot: ""
+    access-control: 172.31.0.2/32 allow
+    access-control: 0.0.0.0/0 refuse
+    do-ip6: no
+    hide-identity: yes
+    hide-version: yes
+    qname-minimisation: yes
+    module-config: "iterator"
+    tls-cert-bundle: /etc/ssl/certs/ca-certificates.crt
+    local-zone: "." refuse
+    local-zone: "api.openai.com." transparent
+    log-queries: yes
+    logfile: ""
+    use-syslog: no
+  forward-zone:
+    name: "."
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+  The unbound container runs as a non-root numeric user with
+  sysctls: net.ipv4.ip_unprivileged_port_start=0 so port 53 can be bound
+  (Squid's dns_nameservers cannot take a port). Verification V5: resolution of
+  api.openai.com (including CNAME chains) must work under the refuse zone. If it
+  does not, the documented FALLBACK is: remove the 'local-zone: "." refuse' line,
+  keep access-control (only Squid may query), keep log-queries, add a Phase 3
+  test that every logged query name equals api.openai.com or is part of its
+  resolution chain, and record the change as ADR-003 addendum.
+
+C1.3 infra/nft/pf.nft (Linux host; loaded after Docker; verify names V2)
+  table inet pf {
+    set dot_resolvers { type ipv4_addr; elements = { 9.9.9.9, 149.112.112.112 } }
+    set private_nets { type ipv4_addr; flags interval;
+      elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16,
+                   100.64.0.0/10, 127.0.0.0/8 } }
+    chain out_rules {
+      ip saddr 172.31.0.2 tcp dport 443 ip daddr != @private_nets accept
+      ip saddr 172.31.0.3 tcp dport 853 ip daddr @dot_resolvers accept
+      counter drop
+    }
+    chain forward_guard {
+      type filter hook forward priority -10; policy accept;
+      ct state established,related accept
+      meta nfproto ipv6 iifname "br-pf-*" counter drop
+      iifname != "tailscale0" ct status dnat tcp dport 8443 counter drop
+      iifname "br-pf-out" jump out_rules
+      iifname "br-pf-*" oifname != "br-pf-*" counter drop
+    }
+    chain input_guard {
+      type filter hook input priority -10; policy accept;
+      ct state established,related accept
+      iifname "br-pf-*" counter drop
+    }
+  }
+  Notes: (1) the VPN interface name is configurable (tailscale0 default; wg0 for
+  WireGuard) via template variable PF_VPN_IFACE in scripts/render_nft.sh.
+  (2) input_guard (ADD-06) prevents containers from reaching services on the
+  host itself. (3) Caddy sits on net_public (non-internal bridge) and therefore
+  has a default route; the last forward rule is what denies its outbound
+  traffic (gate E17). (4) Persist via /etc/nftables.conf include; load order
+  after Docker; scripts/check_nft_persist.sh [L].
+
+C1.4 infra/caddy/Caddyfile (listen internally on 8443; published as
+     ${PF_VPN_BIND_IP}:443 -> 8443)
+  {
+    admin off
+    auto_https off
+  }
+  :8443 {
+    tls /certs/fullchain.pem /certs/key.pem
+    header {
+      Strict-Transport-Security "max-age=63072000; includeSubDomains"
+      Content-Security-Policy "<CSP string from C10>"
+      Referrer-Policy no-referrer
+      X-Content-Type-Options nosniff
+      Cross-Origin-Opener-Policy same-origin
+      Cross-Origin-Resource-Policy same-origin
+      Cross-Origin-Embedder-Policy require-corp
+      Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+      -Server
+    }
+    @files path /api/v1/files/*
+    handle @files {
+      header Cross-Origin-Resource-Policy same-origin
+      header Content-Disposition attachment
+      header Cache-Control no-store
+      reverse_proxy backend:8000
+    }
+    @api path /api/*
+    handle @api {
+      reverse_proxy backend:8000 { flush_interval -1 }
+    }
+    handle {
+      encode zstd gzip          # compression ONLY for static assets, never SSE (DEV-3)
+      root * /srv
+      try_files {path} /index.html
+      file_server
+    }
+  }
+  Cache-Control for static: index.html no-cache; hashed assets immutable.
+
+C1.5 Compose rules (docker-compose.yml; enforced by tests, see Phase 3)
+  - name: pf. x-hardening anchor: security_opt no-new-privileges, cap_drop ALL,
+    restart unless-stopped, pids_limit.
+  - Numeric users: caddy 1000:1000, backend 10001, worker 10002, postgres 999:999,
+    egress-gateway 13:13 (proxy), unbound 101:102 (or image uid), ollama 10003.
+  - read_only true for caddy, backend, worker, egress-gateway, unbound.
+    postgres/ollama data volumes rw. tmpfs for /tmp, /run (service specific).
+  - Ports: ONLY caddy publishes a port: "${PF_VPN_BIND_IP:?set PF_VPN_BIND_IP}:443:8443".
+  - Images pinned by @sha256 (IMAGES.lock); own images built from digest-pinned
+    bases. mem_limit/cpus set. healthcheck on every service.
+  - Secrets (file-based): openai_api_key (backend only), kek_keyfile (backend,
+    worker), db_password (backend, worker, postgres), egress_proxy_auth
+    (backend only), egress_proxy_passwd (egress-gateway only), pepper (backend,
+    worker). Secret files are rendered by scripts/render_secrets.sh into
+    ./run/secrets (gitignored; tmpfs on Linux), group 10100 mode 0440, services
+    use group_add: ["10100"]. On macOS Docker Desktop file permissions are not
+    enforced the same way; this is a documented DEV-only relaxation.
+  - Backend env: OPENAI_BASE_URL=https://api.openai.com/v1;
+    PF_EGRESS_PROXY_HOST=egress-gateway:3128; PF_EGRESS_PROXY_AUTH_FILE; NO_PROXY
+    includes postgres, ollama, stt, tts. The proxy URL with credentials is built
+    at runtime in memory and never logged.
+  - Bridges have fixed names via driver_opts com.docker.network.bridge.name.
+  - /etc/docker/daemon.json (Linux): {"ipv6": false, "userland-proxy": false}.
+  - Subnet collision preflight: scripts/preflight_net.sh fails if 172.30.0.0/24 or
+    172.31.0.0/24 overlap host routes.
+
+C2. DATABASE (PostgreSQL 16). Roles: pf_owner (migrations, retention CLI),
+    pf_app (backend/worker runtime; DML only). Extensions citext and vector are
+    created by the postgres init script as superuser; migrations only assert
+    their presence. All *_enc columns are bytea in the ciphertext format of C3.
+    audit_log, egress_audit, audit_checkpoints: pf_app has INSERT and SELECT only.
+
+  -- migration group 1: identity and auth (0001)
+  CREATE TABLE users (
+    id uuid PRIMARY KEY, email citext UNIQUE NOT NULL, password_hash text NOT NULL,
+    must_change_password boolean NOT NULL DEFAULT true,
+    totp_secret_enc bytea, totp_enabled boolean NOT NULL DEFAULT false,
+    totp_last_step bigint NOT NULL DEFAULT 0,
+    role text NOT NULL CHECK (role IN ('owner','admin','user')),
+    is_active boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(), last_login_at timestamptz);
+  CREATE TABLE recovery_codes (id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    code_hash text NOT NULL, used_at timestamptz, UNIQUE (user_id, code_hash));
+  CREATE TABLE sessions (id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    token_hash bytea UNIQUE NOT NULL, csrf_seed bytea NOT NULL,
+    ip_hash bytea, ua_hash bytea, created_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL, idle_expires_at timestamptz NOT NULL,
+    abs_expires_at timestamptz NOT NULL, revoked_at timestamptz,
+    reauth_until timestamptz, reauth_scope text);
+  CREATE TABLE preauth_tokens (id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    token_hash bytea UNIQUE NOT NULL, ip_hash bytea, ua_hash bytea,
+    expires_at timestamptz NOT NULL, used_at timestamptz);
+  CREATE TABLE auth_throttle (key text PRIMARY KEY, failures int NOT NULL,
+    locked_until timestamptz, updated_at timestamptz NOT NULL);
+
+  -- 0002 keys
+  CREATE TABLE key_registry (id serial PRIMARY KEY,
+    kind text NOT NULL CHECK (kind IN ('KEK_CHECK','DEK_GLOBAL','K_AUDIT')),
+    kek_id int NOT NULL, dek_id int UNIQUE, wrapped bytea NOT NULL,
+    enc_count bigint NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(), retired_at timestamptz);
+
+  -- 0003 chat core
+  CREATE TABLE model_profiles (id uuid PRIMARY KEY, display_name text NOT NULL,
+    provider text NOT NULL CHECK (provider IN ('openai','local')),
+    api_flavor text, model_id text NOT NULL DEFAULT 'UNSET', params jsonb NOT NULL DEFAULT '{}',
+    supports_vision boolean, supports_tools boolean, context_window int,
+    price_in numeric(12,8), price_out numeric(12,8),
+    is_enabled boolean NOT NULL DEFAULT false, sort_order int,
+    CHECK (NOT is_enabled OR (model_id <> 'UNSET' AND context_window IS NOT NULL
+      AND (provider = 'local' OR (price_in IS NOT NULL AND price_out IS NOT NULL)))));
+  CREATE TABLE system_prompts (id uuid PRIMARY KEY, user_id uuid REFERENCES users,
+    name text, content_enc bytea, is_default boolean NOT NULL DEFAULT false);
+  CREATE TABLE projects (id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    name_enc bytea NOT NULL, instructions_enc bytea,
+    default_profile_id uuid REFERENCES model_profiles,
+    default_sensitivity text NOT NULL DEFAULT 'SENSITIVE'
+      CHECK (default_sensitivity IN ('PUBLIC','SENSITIVE','LOCAL_ONLY')),
+    created_at timestamptz NOT NULL DEFAULT now());
+  CREATE TABLE conversations (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users,
+    project_id uuid REFERENCES projects ON DELETE SET NULL,
+    title_enc bytea, sensitivity text NOT NULL
+      CHECK (sensitivity IN ('PUBLIC','SENSITIVE','LOCAL_ONLY')),
+    model_profile_id uuid REFERENCES model_profiles,
+    system_prompt_id uuid REFERENCES system_prompts,
+    active_leaf_id uuid, pinned boolean NOT NULL DEFAULT false,
+    archived boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz);
+  CREATE TABLE conversation_keys (   -- DEV-6: versioned, with 4-byte dek_id for the header
+    conversation_id uuid NOT NULL REFERENCES conversations ON DELETE CASCADE,
+    key_version int NOT NULL, dek_wrapped bytea NOT NULL, kek_id int NOT NULL,
+    dek_id int GENERATED ALWAYS AS IDENTITY UNIQUE, retired_at timestamptz,
+    PRIMARY KEY (conversation_id, key_version));
+  CREATE TABLE messages (id uuid PRIMARY KEY,
+    conversation_id uuid NOT NULL REFERENCES conversations ON DELETE CASCADE,
+    parent_id uuid REFERENCES messages ON DELETE CASCADE,
+    branch_index int NOT NULL DEFAULT 0,
+    role text NOT NULL CHECK (role IN ('user','assistant','system','tool')),
+    content_enc bytea NOT NULL, key_version int NOT NULL,
+    status text NOT NULL CHECK (status IN ('CREATED','PRIVACY_CHECK',
+      'AWAITING_APPROVAL','QUEUED','STREAMING','COMPLETED','PARTIAL','CANCELLED','FAILED')),
+    error_code text, model_profile_id uuid REFERENCES model_profiles,
+    tokens_in int, tokens_out int, cost_usd numeric(12,6),
+    created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz,
+    UNIQUE (parent_id, branch_index));
+  CREATE UNIQUE INDEX uq_messages_root_branch ON messages (conversation_id, branch_index)
+    WHERE parent_id IS NULL;
+  ALTER TABLE conversations ADD CONSTRAINT fk_active_leaf FOREIGN KEY (active_leaf_id)
+    REFERENCES messages(id) DEFERRABLE INITIALLY DEFERRED;
+  CREATE TABLE message_chunks (message_id uuid REFERENCES messages ON DELETE CASCADE,
+    seq int, delta_enc bytea NOT NULL, PRIMARY KEY (message_id, seq));
+  CREATE TABLE idempotency_keys (user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    key text NOT NULL CHECK (length(key) BETWEEN 16 AND 128),
+    request_hash bytea NOT NULL,
+    response_message_id uuid REFERENCES messages ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL,
+    PRIMARY KEY (user_id, key));
+
+  -- 0004 files
+  CREATE TABLE files (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users,
+    key_scope text NOT NULL CHECK (key_scope IN ('conversation','user_global')),
+    conversation_id uuid REFERENCES conversations ON DELETE CASCADE,
+    object_key text UNIQUE NOT NULL,      -- prefix q/ (quarantine) or c/ (clean)
+    sha256 bytea NOT NULL, mime text NOT NULL, size bigint NOT NULL,
+    original_name_enc bytea,
+    scan_status text NOT NULL CHECK (scan_status IN ('PENDING','CLEAN','INFECTED','ERROR')),
+    scan_engine text NOT NULL DEFAULT 'sandbox-only' CHECK (scan_engine IN ('clamav','sandbox-only')),
+    parse_status text NOT NULL DEFAULT 'PENDING', ocr_text_enc bytea,
+    derived_from uuid REFERENCES files,
+    created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz,
+    CHECK ((key_scope = 'conversation') = (conversation_id IS NOT NULL)));
+  CREATE TABLE object_purge_queue (object_key text PRIMARY KEY,
+    enqueued_at timestamptz NOT NULL DEFAULT now());
+  -- trigger AFTER DELETE ON files: INSERT INTO object_purge_queue(object_key) VALUES (OLD.object_key)
+  --   ON CONFLICT DO NOTHING
+  CREATE TABLE attachments (message_id uuid REFERENCES messages ON DELETE CASCADE,
+    file_id uuid REFERENCES files, PRIMARY KEY (message_id, file_id));
+  CREATE TABLE image_approvals (id uuid PRIMARY KEY,
+    message_id uuid NOT NULL REFERENCES messages ON DELETE CASCADE,
+    file_id uuid NOT NULL REFERENCES files, sanitized_sha256 bytea NOT NULL,
+    state text NOT NULL CHECK (state IN ('PENDING','APPROVED','REJECTED','EXPIRED','CONSUMED')),
+    expires_at timestamptz NOT NULL, decided_at timestamptz);
+
+  -- 0005 privacy and rag
+  CREATE TABLE pseudonym_map (conversation_id uuid REFERENCES conversations ON DELETE CASCADE,
+    placeholder text, kind text NOT NULL, original_enc bytea NOT NULL,
+    PRIMARY KEY (conversation_id, placeholder));
+  CREATE TABLE user_settings (user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    settings_enc bytea NOT NULL);   -- JSON: default sensitivity, watchlist, glossary, UI prefs
+  CREATE TABLE memory_items (id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+    content_enc bytea NOT NULL, embedding vector(1024), embedding_model text,
+    source text, enabled boolean NOT NULL DEFAULT true, created_at timestamptz DEFAULT now());
+  CREATE TABLE documents (id uuid PRIMARY KEY, user_id uuid REFERENCES users,
+    file_id uuid REFERENCES files ON DELETE CASCADE, title_enc bytea, status text);
+  CREATE TABLE project_files (project_id uuid REFERENCES projects ON DELETE CASCADE,
+    document_id uuid REFERENCES documents ON DELETE CASCADE,
+    PRIMARY KEY (project_id, document_id));
+  CREATE TABLE doc_chunks (id uuid PRIMARY KEY,
+    document_id uuid REFERENCES documents ON DELETE CASCADE, idx int,
+    text_enc bytea NOT NULL, embedding vector(1024), embedding_model text, meta jsonb,
+    UNIQUE (document_id, idx));
+
+  -- 0006 audit, usage, ops
+  CREATE TABLE usage_ledger (id bigserial PRIMARY KEY, user_id uuid, ts timestamptz,
+    model_profile_id uuid, tokens_in int, tokens_out int, cost_usd numeric(12,6));
+  CREATE TABLE egress_audit (id bigserial PRIMARY KEY, ts timestamptz NOT NULL,
+    conversation_id uuid REFERENCES conversations ON DELETE SET NULL,
+    provider text, model_id text, sensitivity text, redaction_counts jsonb,
+    payload_sha256 bytea, status text, policy_version text, ruleset_hash bytea,
+    sanitized_image_sha256 bytea[], attest_key_id int, attestation bytea);
+  CREATE TABLE audit_log (id bigserial PRIMARY KEY, ts timestamptz NOT NULL, actor uuid,
+    action text NOT NULL, target text, ip_hash bytea, prev_hash bytea,
+    row_hash bytea NOT NULL);
+  CREATE TABLE audit_checkpoints (id bigserial PRIMARY KEY,
+    chain text NOT NULL CHECK (chain IN ('audit_log','egress_audit')),
+    last_deleted_id bigint NOT NULL, chain_hash bytea NOT NULL,
+    ts timestamptz NOT NULL DEFAULT now());   -- DEV-9: retention without breaking chains
+  CREATE TABLE jobs (id uuid PRIMARY KEY, kind text, payload_enc bytea, state text,
+    attempts int NOT NULL DEFAULT 0, run_at timestamptz, locked_by text,
+    locked_at timestamptz, last_error text);
+  CREATE TABLE pending_operations (id uuid PRIMARY KEY, kind text NOT NULL,
+    requested_at timestamptz NOT NULL, executes_at timestamptz NOT NULL,
+    state text NOT NULL CHECK (state IN ('PENDING','CANCELLED','AUTHORIZED','EXECUTED','EXPIRED')),
+    nonce bytea NOT NULL, signature bytea, requested_by uuid REFERENCES users,
+    params_hash bytea NOT NULL);
+  CREATE TABLE budget_state (window text NOT NULL, window_start timestamptz NOT NULL,
+    spent_usd numeric(12,6) NOT NULL DEFAULT 0, reserved_usd numeric(12,6) NOT NULL DEFAULT 0,
+    PRIMARY KEY (window, window_start));
+
+  Indexes: messages(conversation_id, created_at), messages(parent_id),
+  HNSW (m=16, ef_construction=64, vector_cosine_ops) on memory_items.embedding and
+  doc_chunks.embedding, jobs(state, run_at), sessions(token_hash) [unique exists],
+  egress_audit(ts), audit_log(ts), idempotency_keys(expires_at).
+  Migration order is exactly 0001..0006 above; every migration has upgrade AND
+  downgrade; CI runs upgrade -> downgrade -> upgrade on a fresh DB and asserts
+  that autogenerate produces an empty diff (schema drift gate G32).
+  Purge policy: DELETE conversations cascades; Job purge removes bytes listed
+  in object_purge_queue; conversation DEKs vanish by cascade (crypto-shred);
+  egress_audit.conversation_id becomes NULL; audit_log receives action
+  "conversation.purged" with the id.
+  Retention: logs 30 d; egress_audit 90 d; audit_log 400 d; usage 24 months;
+  message_chunks until COMPLETED + 1 h; idempotency 24 h; expired sessions 7 d.
+  Retention deletion runs only through pfctl retention (as pf_owner) and writes
+  an audit_checkpoints row first.
+
+C3. CRYPTO SPEC
+  Hierarchy: Passphrase (+ optional keyfile) --Argon2id--> KEK (256 bit);
+  if a keyfile exists: KEK = HKDF-SHA256(argon2_output || keyfile_bytes, info
+  "pf-kek-v1"). Argon2id params for KEK: m=256 MiB, t=3, p=4 (owner machine
+  benchmark may raise, never lower; stored with the salt in a small plaintext
+  header file run/kek.meta; the salt is not secret).
+  Unlock modes (PF_UNLOCK_MODE): "attended" - backend starts LOCKED (only health
+  and login page assets work; data endpoints return 423) until the owner runs
+  pfctl unlock, which prompts for the passphrase on a TTY and sends it over the
+  unix socket /run/pf/unlock.sock (tmpfs, mode 0600, owner 10001) inside the
+  backend container; the KEK stays only in process memory. "unattended" - KEK
+  bytes read from the kek_keyfile secret (raw 32 bytes). DEV default unattended;
+  PROD recommendation attended.
+  KEK check (DEV-7): key_registry row kind KEK_CHECK holds AEAD(KEK, constant);
+  a wrong passphrase/keyfile is detected before anything else decrypts.
+  DEKs: DEK_global (documents, chunks, memory, settings, system prompts, jobs),
+  K_audit (attestation HMAC key), per-conversation DEK_conv (messages, chunks,
+  pseudonym_map, conversation-scoped files and their OCR/derived files).
+  All DEKs are 256-bit random, wrapped with AES-256-GCM under the KEK
+  (AAD "wrap"|kek_id|dek_id). Global DEKs live in key_registry; conversation DEKs
+  in conversation_keys.
+  Ciphertext format (self-describing, AES-256-GCM):
+    [ver:1B][kek_id:2B][dek_id:4B][nonce:12B][ciphertext][tag:16B]
+    AAD = ver || table || column || row_id(16B uuid) || dek_id(4B)
+  Nonce: 96-bit CSPRNG. Per-DEK invocation cap 2^32; DEK_global/K_audit track
+  enc_count in key_registry (flushed every 1000 encryptions and on shutdown) and
+  the service refuses to encrypt and raises an alarm at 2^30 (rotation required).
+  Rotation: KEK rotation re-wraps all DEKs (new kek_id, old kept until verified);
+  DEK rotation creates a new conversation_keys.key_version / new key_registry
+  generation and re-encrypts rows lazily by a job; reads support all versions;
+  pfctl rekey re-encrypts when AAD changes (column migrations). OpenAI key
+  rotation is a runbook (RB-01). All destructive/rotation commands support
+  --dry-run (ADD-14).
+  Crypto-shred: deleting conversation_keys rows (via cascade) makes remaining
+  ciphertext unreadable. Backups keep old DEKs until retention expires (documented
+  residual risk).
+  File encryption: files are encrypted in the application with the matching DEK
+  (conversation or global) in chunked AES-GCM streaming (64 KiB frames, each
+  frame its own nonce and AAD including frame index and final-frame flag) to
+  prevent truncation/reordering.
+  Tests: round-trip; tamper (flip bit => failure); AAD mismatch (move ciphertext
+  to other row/column => failure); nonce uniqueness property test; wrong KEK
+  detection; chunked stream truncation/reorder detection; rotation with
+  multi-version reads; shred test.
+
+C4. AUTH SPEC
+  Bootstrap: no public signup. pfctl admin bootstrap --email creates the owner
+  offline and prints a one-time password once. First login forces password
+  change and TOTP enrollment.
+  Password: Argon2id (m=64 MiB, t=3, p=4; measured 250-500 ms on target, tests use
+  reduced parameters through an explicit test setting), min 14 chars, checked
+  with zxcvbn and a vendored offline common-password list (no network).
+  TOTP: RFC 6238, SHA-1/6 digits/30 s (authenticator compatibility), +/-1 step
+  drift, replay prevention via users.totp_last_step (must be strictly greater).
+  Enrollment: enroll => secret stored encrypted (DEK_global), enabled=false;
+  verify with two consecutive valid codes => enabled + 10 recovery codes (128-bit
+  random, shown once, stored as Argon2id hashes).
+  Login: POST /auth/login {email,password} => on success a pre-auth token (5 min,
+  single-use, bound to ip_hash/ua_hash, stored hashed) => POST /auth/login/totp
+  {token, code} => session. Identical error for unknown email/wrong password,
+  dummy hash verification for unknown users, constant minimum response time.
+  Lockout: 5 failures => 1 min, then exponential up to 1 h, per account key and
+  per IP key (auth_throttle). Audit events on lockout.
+  Recovery: POST /auth/recovery/use {email,password,recovery_code}: code consumed,
+  TOTP disabled and re-enrollment forced, all sessions revoked, audit
+  recovery.used. Offline reset: pfctl admin totp-reset (requires KEK/host access).
+  Session: cookie __Host-sid (HttpOnly; Secure; SameSite=Strict; Path=/), 256-bit
+  random, DB stores SHA-256. Idle 30 min, absolute 7 days. Rotation at login,
+  after reauth, and every 15 min of activity with a 30 s grace for parallel
+  requests. Session list/revoke endpoints. Logout revokes server side.
+  CSRF: cookie __Host-csrf (not HttpOnly) = HMAC-SHA256(csrf_seed, session_id);
+  client sends X-CSRF-Token; server recomputes and compares in constant time;
+  required on POST/PATCH/DELETE/PUT. Also require Origin match and
+  Sec-Fetch-Site same-origin when present. No CORS.
+  Re-auth: POST /auth/reauth {password, totp_code, scope} sets reauth_until=now+5
+  min and reauth_scope. Scopes: export, purge, rotate_keys, revoke_other_session,
+  policy_change, budget_override, dual_control. A scope is single-use. Missing =>
+  403 REAUTH_REQUIRED.
+  Rate limits: login 5/min/IP; messages 30/min; files 20/min; voice transcribe
+  10/min; body limits 1 MB JSON, 25 MB multipart (file upload requires
+  Content-Length).
+  Audit chain (audit_log): row_hash = SHA256(prev_hash || canonical_json(row
+  without row_hash)); canonical JSON = UTF-8, sorted keys, no whitespace,
+  timestamps as RFC3339 UTC microseconds. Inserts take
+  pg_advisory_xact_lock(hashtext('pf_audit_chain')) to serialize.
+
+C5. API CONTRACT (prefix /api/v1, JSON UTF-8)
+  Errors: {"error":{"code","message","request_id","details?"}} with HTTP 400, 401,
+  403 (CSRF/role/reauth), 404, 409 (idempotency/approval/busy), 413, 422, 423
+  (locked), 429 (Retry-After), 503 (privacy/provider). OpenAPI is generated;
+  the TypeScript client is generated from it; CI fails on drift (ADD-17).
+  Auth: POST /auth/login, /auth/login/totp, /auth/logout, /auth/reauth,
+        /auth/totp/enroll, /auth/totp/verify, /auth/recovery/use,
+        /auth/password/change; GET /auth/me, /auth/sessions; DELETE /auth/sessions/{id}
+  Models: GET /models
+  Conversations: POST/GET/PATCH/DELETE /conversations[/{id}]; GET /conversations/{id}/tree;
+        GET /search?q=
+  Messages: POST /conversations/{id}/messages (SSE); POST /messages/{id}/cancel;
+        POST /messages/{id}/resume (SSE, Last-Event-ID); GET /messages/{id}/egress-preview
+  Approvals: GET /approvals/{id}; POST /approvals/{id}/decision {approve:bool}
+  Files: POST /files; GET /files/{id} (signed URL, 60 s, single-use, CLEAN only);
+        DELETE /files/{id}
+  Memory/Docs/Projects: GET/POST/DELETE /memory; POST /documents; GET /documents/{id};
+        GET/POST/PATCH/DELETE /projects; POST /projects/{id}/import
+  Voice: POST /voice/transcribe; POST /voice/speak
+  Usage/Admin: GET /usage; GET /admin/health, /admin/egress-audit;
+        POST /admin/export, /admin/purge, /admin/keys/rotate (reauth);
+        POST /admin/operations (dual control, Phase 16)
+  POST /conversations/{id}/messages body: {"content":str(<=200000 chars),
+    "attachments":[file_id], "parent_id":uuid|null, "model_profile_id":uuid|null,
+    "regenerate":bool}; headers Idempotency-Key (required), X-CSRF-Token (required).
+  SSE events (each has id=seq): message.start{id,status} | privacy.report{counts,
+    secrets_masked} | approval.required{approval_id,preview_url} | token{delta} |
+    usage{in,out} | message.end{status} | error{code,retriable}. Heartbeat comment
+    ": ping" every 15 s.
+
+C6. STREAMING, STATE MACHINE, IDEMPOTENCY
+  States: CREATED -> PRIVACY_CHECK -> [AWAITING_APPROVAL -> APPROVED] -> QUEUED ->
+  STREAMING -> COMPLETED. Branches: PRIVACY_CHECK -> FAILED(PRIVACY_BLOCKED);
+  AWAITING_APPROVAL -> CANCELLED or expiry (15 min) -> FAILED(APPROVAL_EXPIRED);
+  STREAMING -> CANCELLED | PARTIAL | FAILED. Terminal states are immutable.
+  Transitions only via transition(old,new) = UPDATE ... WHERE status=old
+  (compare-and-set); zero rows => conflict error.
+  Cancel: POST cancel or client disconnect => cancel the stream task => close the
+  upstream httpx stream (<= 2 s) => store received text, status CANCELLED, usage
+  estimated from received tokens.
+  Backpressure: bounded asyncio queue (256 chunks) between provider and SSE
+  writer; client unread > 15 s => cancel upstream, PARTIAL, CLIENT_SLOW.
+  Mid-stream error: after >=1 chunk => PARTIAL + error event; the UI offers
+  "continue" as a NEW request containing the partial text. Before the first
+  chunk => automatic retry only if retriable (backoff 0.5 s, 1.5 s; max 2).
+  Idempotency: key + SHA-256(canonical body). Same key+hash => return/resume the
+  existing message; same key, different hash => 409. TTL 24 h. Single source of
+  truth is idempotency_keys.
+  Resume: client reconnects with Last-Event-ID; message_chunks replayed from seq+1;
+  table cleared after COMPLETED + 1 h.
+  Concurrency (DEV-4): one active stream per conversation via a session-level
+  pg_try_advisory_lock held on a dedicated connection for the stream duration
+  (released in finally; auto-released if the connection dies). Busy => 409
+  CONVERSATION_BUSY. Global cap 4 streams (semaphore) => 429 with Retry-After.
+  Context builder: input budget = context_window - max_output - 10% margin; order:
+  system prompt, project instructions, memory/doc hits (top-k), older summary,
+  recent window. Summaries of older turns use the local model when available;
+  otherwise the Fast profile only if the conversation is not LOCAL_ONLY. Token
+  counting via the model tokenizer; failure => conservative estimate chars/3.
+  Title generation: local or Fast model from MASKED text after the first message.
+  Branching: edit user message => new sibling with same parent_id and
+  branch_index+1; regenerate => new assistant sibling under the same user message;
+  active_leaf_id moves; old branches remain navigable.
+  Budget circuit breaker (ADR-022): windows hourly (10% of monthly), daily (20%),
+  monthly (PF_MONTHLY_BUDGET_USD). Pre-flight estimate = tokens_in*price_in +
+  max_output*price_out, reserved in budget_state with row locks; exceeding =>
+  402 BUDGET_EXCEEDED, override needs reauth scope budget_override. Burn-rate trip:
+  last 15 min spend > 40% of daily cap. Loop trip: same payload_sha256 >= 3 times in
+  60 s without user action. Trip => all OpenAI profiles open-circuit with a clear
+  error; local continues; reset requires reauth and is audited.
+
+C7. PRIVACY GATEWAY SPEC
+  Sensitivity: PUBLIC | SENSITIVE (default) | LOCAL_ONLY. A conversation can only be
+  raised, never lowered below its project's default. LOCAL_ONLY: route() returns
+  the LocalProvider before any serialization; the OpenAI provider object is not
+  constructed/injected for such requests (capability-based DI) and any attempt
+  raises PolicyViolation.
+  Class S (secrets: API keys, tokens, passwords, PEM, JWT, DSN credentials,
+  seed phrases, licenses): irreversibly masked at the API ingress boundary BEFORE
+  storage, logging, preview, OCR queueing or embedding, as [SECRET:<type>:<h4>]
+  where h4 = first 4 hex chars of HMAC-SHA256(secret_normalized, install pepper).
+  Original never stored anywhere. UI shows a banner "a secret was detected and removed".
+  Class P (reversible PII): names, emails, phones, addresses, national IDs, cards,
+  IBANs, internal IP/hostnames, watchlist terms. Replaced by stable placeholders
+  <KIND_n> where KIND in {PERSON,EMAIL,PHONE,ADDR,NID,CARD,IBAN,IP,HOST,ORG,CUSTOM}
+  (letters only, DEV-10) and n is an atomic per-conversation counter per kind.
+  Mapping stored encrypted in pseudonym_map (DEK_conv). A new value gets the next
+  number; the same value always gets the same placeholder; the mapping is
+  re-applied deterministically to history on every send.
+  Detection layers: L1 signature regexes (AWS access key IDs AKIA/ASIA; GitHub
+  gh[pousr]_ and github_pat_; Slack xox[baprs]-; Stripe sk_/rk_ live/test;
+  OpenAI-style sk-...; Google AIza...; alternative LLM key formats sk-ant- style
+  (named llm_key_alt in rules); JWT eyJ...; PEM blocks; Authorization Bearer;
+  URL credentials scheme://user:pass@; private key JSON fields; generic
+  password/token assignments). L2 entropy (Shannon > threshold and length >= 20,
+  base64/hex alphabets). L3 NER (Presidio + spaCy EN) + Persian rules: national ID
+  (10 digits; checksum: s = sum(d[i]*(10-i)) for i=0..8, r = s mod 11, valid if
+  (r<2 and d[9]==r) or (r>=2 and d[9]==11-r), reject all-same digits); mobile
+  (+98 or 0098 or 0 prefix then 9 + 9 digits); card (13-19 digits, Luhn); IBAN IR
+  (IR + 24 digits, mod-97 = 1); Persian name gazetteer + patterns. L4 owner
+  Watchlist (literal or regex, stored in user_settings). L5 context cues ("password:",
+  "token=", Persian equivalents of password/key/secret) => the next value is a secret.
+  Normalization for DETECTION only (original text untouched until masking, with a
+  char-offset map back to the original): Unicode NFKC; Persian/Arabic-Indic digits
+  to ASCII; remove zero-width and bidi control chars; unify Arabic ya/kaf variants
+  to Persian; strip spaces/hyphens inside candidate serial/key tokens; confusable
+  mapping (O/0, l/I/1, S/5, B/8) for matching only. Overlap resolution: Secret >
+  PII; longer span wins.
+  Fail-closed table (all DENY): redactor error/timeout (>2 s; run in a warm
+  process pool; on timeout kill/recycle the worker) => no external send, 503 with
+  hint to use LOCAL_ONLY; OCR error/low confidence => image blocked (local VLM or
+  OCR-text only); approval missing/expired/hash mismatch => 409; classifier
+  inconsistency => raise to SENSITIVE; policy mismatch router vs gateway => deny +
+  critical audit.
+  Preview: exact post-mask payload (text) and the final sanitized image (never the
+  original) via GET /messages/{id}/egress-preview.
+  Egress audit: metadata only (time, provider, model, sensitivity, redaction counts
+  by type, token counts, payload SHA-256, status) + attestation (C7.1).
+  C7.1 Proof-of-Redaction: attestation_i = HMAC(K_audit, canonical(ts ||
+  conversation_id || model_id || payload_sha256 || sanitized_image_sha256[] ||
+  policy_version || ruleset_hash || sensitivity || attestation_{i-1})). Ruleset
+  files redactor/rules/*.yaml are versioned; ruleset_hash = SHA-256 of canonical
+  content. pfctl audit verify [--range] [--heads FILE] validates chains.
+  C7.2 De-pseudonymization in the SSE writer (Unicode text after decoding):
+   PASS state: forward text; on '<' enter HOLD with buffer "<".
+   HOLD: append chars; (a) buffer fully matches ^<[A-Z]+_[0-9]+>$ => look up
+   pseudonym_map: found => emit original, not found => emit placeholder as is;
+   return to PASS; (b) buffer is still a valid prefix of ^<[A-Z]*(_[0-9]*)?$ =>
+   keep HOLD; (c) otherwise flush buffer, PASS; (d) buffer length >= 32 chars =>
+   flush; (e) 300 ms without new delta => flush; (f) end/cancel/error => flush
+   everything. Stored assistant text is the de-pseudonymized text (encrypted).
+   [SECRET:...] is never restored. The writer never logs original values.
+   Property test (G34): for sample texts (prose, code with <vector>, HTML, JSON,
+   placeholders) and EVERY split of the text into deltas (including 1 char per
+   delta) the concatenated stream equals the non-stream result; no known
+   placeholder remains; hold latency <= 300 ms.
+  C7.3 Coding profile (ADR-018): allowlist (git SHAs, UUIDs, labelled hashes
+   sha256:/checksum, integrity hashes, hex colors, import paths); higher entropy
+   threshold inside code fences; rely on context cues and signature regexes;
+   private-range IPs/hostnames masked by default (per-project switch);
+   repository import excludes .env, key files, PEM, credentials from context and
+   embeddings (names listed in report only).
+  C7.4 Honeytokens (ADR-020): lexical decoys with real format but broken checksum;
+   semantic decoys (unique invented facts). Nightly canary run (Mock provider that
+   records outgoing payloads in memory) asserts: lexical decoys absent in payload;
+   absent in logs, raw DB dump, fresh backup; semantic decoys absent from any
+   LOCAL_ONLY payload and from other retrieval. Failure => critical alert and
+   outbound circuit open until acknowledged.
+  C7.5 Shadow Redactor (ADR-021, Lite): candidate ruleset runs in background on
+   normalized input, never persists input, emits only count differences and a
+   keyed fingerprint; dropped under load; never on the decision path.
+
+C8. FILE, IMAGE AND DOCUMENT PIPELINE
+  Original files/images never leave the system. Only a Sanitized derivative, only
+  after approval bound to its SHA-256.
+  Upload: allowlist png/jpg/webp, pdf, txt/md/csv/json/log, docx, xlsx (zip/7z/rar and
+  executables forbidden except Repository Import in Phase 13). True type via
+  libmagic. Limits: image 15 MB and 8000x8000 px; document 25 MB; decompression
+  ratio <= 100:1. Stored under random names, encrypted, hash computed. New files
+  land in q/ (quarantine); only the worker writes q/; backend reads c/ (clean).
+  Worker sandbox: separate container, no egress network, read_only, tmpfs 1 GB, user
+  10002, cap_drop ALL, seccomp default, 1 GB RAM, 1 CPU, pids 128; job timeouts:
+  image 60 s, document 180 s; overrun => KILL => status ERROR (fail-closed).
+  Image steps: (1) scan (ClamAV in FULL; CORE = sandbox-only + hash block);
+  (2) safe decode (Pillow with MAX_IMAGE_PIXELS), strip EXIF/ICC/GPS, re-encode to
+  clean PNG; (3) OCR with two engines on the original and a preprocessed copy
+  (deskew, contrast, 2x upscale), output words with bbox and confidence;
+  (4) union of both engines' text, run Redactor with confusables; (5) fail-safe:
+  any bbox with confidence < 70 containing a high-entropy/serial/long-number
+  (>= 8 chars) candidate => treated sensitive and blurred; mean image confidence
+  < 55, OCR failure or timeout => image flagged UNRELIABLE (never sent to OpenAI;
+  local VLM or ask owner for a better image); (6) build Sanitized image (blur/black
+  boxes on sensitive and suspicious low-confidence bboxes) stored as a derived
+  file; (7) create image_approvals PENDING with sanitized_sha256, 15 min validity,
+  single-use; the UI shows the sanitized image; (8) at send time recompute SHA-256
+  of the actual payload bytes; mismatch => 409. Python types: SanitizedImage vs
+  RawImage; the OpenAI provider accepts only SanitizedImage (type check + runtime
+  guard). Owner choices: (a) OCR text only (default), (b) local VLM, (c) sanitized
+  image after approval.
+  Documents: limits 500 pages, 5M extracted chars, 20k chunks; PDF without JS or
+  embedded files; DOCX/XLSX without macros/external links; zip guards (ratio,
+  entries <= 10k, nesting <= 3); scanned PDFs OCR 100 pages per job (continuation
+  jobs). Chunking: text 500-800 tokens, 12% overlap, break on heading/paragraph;
+  tables: header row repeated in each chunk (markdown); code/logs: tree-sitter
+  boundaries or 120-line blocks with path and line numbers in meta; XLSX per
+  sheet, formulas stored as value + formula. Redaction applied to chunks before
+  embedding and before any external send. Injection defense: content wrapped in
+  <untrusted_document id=...>, system instruction to treat it as data, tools
+  disabled (tools=[]), external links/images in model output neutralized in UI.
+  Downloads: signed URL (HMAC, 60 s, single-use), Content-Disposition attachment,
+  nosniff; never inline HTML/SVG/PDF; URLs only for scan_status CLEAN in c/.
+  Quarantine states: INFECTED => bytes deleted immediately (hash+metadata kept);
+  PENDING > 1 h => ERROR. In CORE "CLEAN" means passed type/size/bomb/re-encode
+  checks and the UI states this honestly.
+
+C9. RAG AND MEMORY
+  Embeddings are local (1024-dim). Retrieval = hybrid: in-memory lexical BM25 index
+  (built after unlock from decrypted content; never persisted to disk; target <=
+  500k items and < 2 GB RAM; fallback = titles + semantic only if RAM is short) +
+  pgvector cosine; fuse with Reciprocal Rank Fusion; optional local cross-encoder
+  re-rank; top-6. Persian analyzer: NFKC, ya/kaf unification, diacritics removal,
+  Persian stopwords, split on space and ZWNJ. Memory is written only on explicit
+  owner action; Class S never enters memory. Citations show file/page/chunk.
+  Deleting a document/memory removes it from the lexical index immediately and the
+  vector row. Quality gate: Recall@6 >= 0.8 on a 40-question golden set (synthetic
+  set in CI; owner's own set [M]). embedding_model is stored per row; changing the
+  model triggers re-embedding job.
+
+C10. CSP (exact string for Caddy and tests)
+  default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:;
+  font-src 'self'; media-src 'self' blob:; connect-src 'self'; manifest-src 'self';
+  worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';
+  frame-ancestors 'none'; frame-src 'none'; require-trusted-types-for 'script';
+  trusted-types default; upgrade-insecure-requests
+  Mermaid default off (ADR-009); KaTeX optional only via ADR; WebSocket (live voice)
+  is out of scope in Release 1. React sets styles through the CSSOM (allowed); no
+  style attributes in HTML strings; no inline script/style anywhere; Playwright
+  asserts ZERO CSP violations (console + securitypolicyviolation events).
+
+C11. ADR SEEDS (Phase 1 creates these files from the seeds; each ADR file has
+     Title, Status Accepted, Context (1-3 lines), Decision (seed text), Consequences (1-3 lines))
+  001 Hybrid privacy architecture: local storage + gateway + LOCAL_ONLY.
+  002 Fail-closed is the default for every ambiguity.
+  003 Separate Egress Gateway (Squid) + Unbound + host nftables; backend has no
+      direct internet route; application layer decides sensitivity, network layer
+      decides destination/identity.
+  004 Provider adapter as anti-corruption layer; Responses API preferred,
+      Chat Completions fallback via api_flavor; store=false always; contract tests.
+  005 Irreversible masking of secrets at ingress; reversible pseudonyms for PII.
+  006 No blind index; in-memory lexical index built after unlock + pgvector.
+  007 Per-conversation DEK with versions; envelope encryption; crypto-shred.
+  008 Vite SPA instead of Next.js (strict CSP without nonces).
+  009 Mermaid/KaTeX disabled by default; sandboxed iframe only via future ADR.
+  010 PostgreSQL SKIP LOCKED queue instead of Redis.
+  011 CORE/FULL profiles.
+  012 Hash-bound single-use image approval.
+  013 Backup escrow (separate backup password; paper + USB).
+  014 Two OCR engines with low-confidence fail-safe.
+  015 Voice is local-only (STT/TTS); browser speech recognition forbidden.
+  016 Web search deferred (needs dedicated proxy ADR).
+  017 Dual-control lite (cooldown + escrow signature).
+  018 Coding-profile redaction rules.
+  019 Proof-of-redaction attestation chain.
+  020 Honeytokens. 021 Shadow redactor (lite). 022 Budget circuit breaker.
+  023 WORM digest of audit heads. 024 Quarantine vault. 025 Build attestation lite.
+  026 Single backend process (DEV-5). 027 Host-class gates [D]/[L]/[M] and
+  macOS-dev/Linux-prod split (DEV-1).
+
+C12. PROVIDER ADAPTER (OpenAI) SPEC
+  Domain events (provider-neutral): text.delta | reasoning.summary.delta | usage |
+  done | error{code,retriable}. Tools disabled: tools=[] everywhere in Release 1.
+  Error taxonomy: PROVIDER_RATE_LIMIT (429, retriable with backoff+jitter),
+  PROVIDER_TIMEOUT (retriable x1), PROVIDER_5XX (retriable x2), PROVIDER_AUTH (401,
+  never retried, critical alert), PROVIDER_CONTENT (400), NETWORK_BLOCKED (proxy
+  denied => configuration bug). Parameters always: store=false, stream=true,
+  connect timeout 10 s, read timeout 120 s (Reasoning 600 s), max_output_tokens
+  from the profile. HTTP client: httpx with the egress proxy and credentials from
+  the secret file, TLS verification ON, HTTP/1.1 acceptable; SDK given this client.
+  Fallback rules: OpenAI profile -> other OpenAI profile only with notice to the
+  owner; LOCAL_ONLY never falls back; Local never falls back to OpenAI.
+  The mapping of SDK stream events to domain events (Responses API: output text
+  delta, reasoning summary delta, completed with usage, failed/error; Chat
+  Completions: delta content, final usage chunk) MUST be written against the
+  installed SDK's actual types and verified by fixtures (V9). Hand-written
+  fixtures are labelled "synthetic"; the real-API contract test is the owner-run
+  script scripts/contract_openai.sh [M] (the Agent never receives the real key).
+##END-PART-C##
+
+================================================================================
+##PART-D##
+PART D - PHASES
+================================================================================
+Common closing of EVERY phase (do not repeat in phase text): S5-S11 of PART A.
+Phase numbering is two digits in branch names: phase/01-baseline etc.
+
+##PHASE-01##
+PHASE 1 - BASELINE, HYGIENE, CI FOUNDATION  (no product code)
+GOAL  Establish a clean, verifiable repository baseline and a CI that is strict and
+      cannot drift from local checks.
+PRECONDITIONS  Owner placed this file at repo root and pushed it. Existing items per
+      owner screenshots: .github/ (workflow ci.yml, run #1 green), PrivateForge/
+      (nested directory), .gitattributes, AGENT_DIRECTIVE.txt. Treat as facts to VERIFY.
+D1  Inventory (read-only): git remote -v; git log --oneline -n 20; list root;
+    ls -la PrivateForge; git ls-files PrivateForge | head -50; cat .gitattributes;
+    cat .github/workflows/ci.yml; tool versions (git, docker, docker compose, node,
+    uv, gh, shellcheck, jq). Write docs/BASELINE.md: facts only (no opinions).
+    The nested PrivateForge/ directory stays untouched. Add it to exclusion lists
+    of every linter/test/scan with the comment "legacy nested directory, owner-owned".
+    If it contains a .git directory (nested repository) or looks like source of a
+    previous attempt, STOP after documenting and ask the owner in plain text what it is
+    (do not delete or move).
+D2  Install missing pre-approved tools with Homebrew (R-015) and record versions in
+    docs/BASELINE.md. Create .python-version (3.12.x exact patch resolved from the
+    registry per R-003) and .nvmrc (current Active LTS exact version).
+D3  Files: .gitignore (python, node, venv, caches, coverage, dist, .env, secrets/,
+    run/, *.pem/*.key except under tests/fixtures/ synthetic, .DS_Store, IDE files,
+    models/, volumes), .editorconfig (utf-8, lf, final newline, 2 spaces yaml/ts,
+    4 spaces python), .gitattributes (KEEP existing lines; APPEND: "* text=auto
+    eol=lf", "*.sh text eol=lf", "*.png binary", "*.jpg binary", "*.webp binary",
+    "*.pdf binary", "*.woff2 binary"), README.md (project name, one-paragraph
+    purpose, the data-boundary statement B2 verbatim, repository layout, how to run
+    ci_local, copyright line "Copyright (c) Amin Azimi. All rights reserved."),
+    Makefile (targets: ci, lint, test, hygiene; thin wrappers over scripts),
+    docs/ skeleton (progress.md, verify.md with V1-V14 rows status PENDING, KNOWN_GAPS.md,
+    SUPPRESSIONS.md, DEPENDENCIES.md, traceability.md header, threat-model.md short
+    STRIDE table copied from B3/C7 facts, adr/ with ADR-000 template and ADR-001..027
+    from the seeds in C11, runbooks/ README listing RB-01..RB-13 titles: RB-01 OpenAI key
+    rotation, RB-02 suspected compromise, RB-03 deploy/rollback, RB-04 restore, RB-05
+    KEK/DEK rotation, RB-06 offline TOTP reset, RB-07 egress maintenance, RB-08 disk
+    full, RB-09 purge/export, RB-10 escrow/break-glass drill, RB-11 budget breaker
+    trip, RB-12 audit/WORM mismatch, RB-13 STT/TTS failure; bodies are written in the
+    phases that implement them).
+D4  Scripts (bash, set -euo pipefail, shellcheck clean, +x bit committed):
+    scripts/ci_local.sh   mirrors the CI jobs (R-050) and runs from a fresh clone (R-051);
+    scripts/check_traces.sh   fails if tracked files OR git log messages contain any of
+        these case-insensitive patterns (write each with a bracket trick so the script
+        does not match itself): c[l]aude, anth[r]opic, c[o]dex, chat[g]pt, c[o]pilot,
+        co-author[e]d-by trailers, ai-gen[e]rated, as an a[i] language model;
+        scans the whole tracked tree except AGENT_DIRECTIVE.txt is NOT excluded (this
+        file contains none of them);
+    scripts/check_case_collisions.sh   lowercased path collision detector over git ls-files;
+    scripts/check_modes.sh   all *.sh tracked files are executable and LF-only;
+    scripts/check_workflow_parity.sh   compares the commands listed in ci.yml jobs with
+        the commands in ci_local.sh (a simple marker-based comparison: each CI job step
+        has a comment "# parity:<id>" and ci_local.sh has the same ids);
+    scripts/verify_tools.sh   prints tool versions and fails if pins differ;
+    scripts/git-hooks/pre-commit  runs check_traces on staged files, gitleaks (container,
+        pinned digest) on staged changes, formatters/linters that exist so far; installed
+        by: git config core.hooksPath scripts/git-hooks (documented in README).
+D5  CI (.github/workflows/ci.yml REPLACES the baseline workflow but keeps its name "CI"):
+    on push (all branches) and pull_request; permissions: contents: read; concurrency
+    group per ref with cancel-in-progress true; every job timeout-minutes set; actions
+    pinned by commit SHA resolved from tags via git ls-remote (only actions/checkout
+    now). Jobs: hygiene (check_traces, check_case_collisions, check_modes,
+    check_workflow_parity, shellcheck on scripts, actionlint via pinned container,
+    gitleaks via pinned container over full history, line-ending check).
+    The job name must remain stable: "hygiene". Add the job "all-green" (needs: all
+    other jobs, if: always(), fails if any need failed or was skipped) so the owner and
+    the Agent have a single required signal. Keep infra/IMAGES.lock updated for the
+    containers used (digest-resolved).
+D6  docs/progress.md with the phase table (phases 1-17, all PENDING except this).
+GATES  GX1 traces scan PASS; GX2 case collisions PASS; GX3 workflow parity PASS; GX4
+       actionlint PASS; GX5 gitleaks clean over history; GX6 shell scripts shellcheck
+       clean; GX7 baseline doc exists.
+RED-RISK NOTES  (a) the check_traces self-match problem; (b) +x bit lost on macOS ->
+       check_modes; (c) CRLF; (d) actionlint false positives: fix the workflow, do not
+       suppress; (e) gitleaks must not flag synthetic test strings: use its allowlist
+       file .gitleaks.toml with path-scoped allowlists for tests/fixtures only.
+##END-PHASE-01##
+
+##PHASE-02##
+PHASE 2 - BACKEND AND FRONTEND TOOLCHAINS (hello-world level)
+GOAL  Working, locked, tested toolchains for Python and Node inside CI, plus the
+      supply-chain checks. No product logic beyond health.
+D1  backend/: pyproject.toml (ruff config, mypy strict config, pytest config with
+    pytest-randomly, coverage config with the thresholds of R-068 enabled as a
+    non-failing report until Phase 4 then failing), uv-based locking:
+    requirements.in -> requirements.txt (hashes) and requirements-dev.txt (hashes);
+    scripts/lock.sh (regenerates both deterministically; documents the command) and
+    scripts/verify_locks.sh (regenerates in a temp dir and diffs, fails on drift);
+    scripts/verify_wheels.sh (R-052a: for every pinned package check that a wheel
+    exists for cp312 manylinux x86_64 and aarch64 or that it is pure python; sdists
+    are forbidden unless listed in docs/KNOWN_GAPS.md with owner approval).
+    app/main.py FastAPI app factory; app/core/config.py (Pydantic Settings, prefix PF_,
+    validation of unsafe combos per B7: production+mock, debug, etc.); app/core/logging.py
+    (structlog JSON, scrubber processor that redacts keys named in a deny-list and any
+    value matching signature regexes placeholder to be extended in Phase 9);
+    app/core/errors.py (error envelope; handlers that strip "input"/"ctx" - R-066);
+    app/core/clock.py (injectable clock); GET /api/v1/health returning {"status":"ok"}
+    without any internals; request-id middleware (UUIDv7, header X-Request-ID in/out
+    validated); security middleware placeholders (no body logging).
+    tests: health, error envelope, validation error does not echo input (property: send
+    a unique canary string in a bad field; response and logs must not contain it),
+    config unsafe-combination refusal, logging scrubber, clock.
+D2  frontend/: Vite + React 18 + TS strict + Tailwind (build only) + eslint + Vitest;
+    a single placeholder App rendering "PrivateForge" with dir=auto; vite config with
+    build.sourcemap false, no inline assets (assetsInlineLimit 0), manifest on; npm ci
+    lockfile; scripts/verify_npm_lock.sh (npm ci then git diff --exit-code on lockfile).
+    Vitest test of the placeholder. No network at build beyond the registry in CI.
+D3  CI jobs added (all with parity ids): backend (uv-based install with --require-hashes,
+    ruff check + format --check, mypy, pytest with coverage, locks verify, wheels verify),
+    frontend (npm ci, eslint, tsc --noEmit, vitest, build, assert dist has no inline
+    <script> or style attributes via a small node script scripts/check_dist_csp.mjs),
+    deps-audit (pip-audit and npm audit --omit=dev --audit-level=high; Trivy fs scan via
+    pinned container, severity HIGH/CRITICAL fail; waivers only in a signed
+    docs/WAIVERS.md with expiry date, initially empty). Update all-green needs.
+D4  docs/DEPENDENCIES.md filled for every direct dependency. Makefile targets extended.
+GATES  A5 partial (coverage tracked), A6 (secret scan + trace scan) PASS, supply-chain
+       jobs PASS, lock drift check PASS, dist-CSP check PASS.
+RED-RISK NOTES  uv vs pip hash format; platform-specific wheels (aarch64 vs x86_64);
+       node/npm version mismatch (.nvmrc); npm audit false-red from transient advisories:
+       do not waive silently - report; ruff/mypy versions pinned; pytest-randomly seed
+       printed so failures can be reproduced.
+##END-PHASE-02##
+
+##PHASE-03##
+PHASE 3 - INFRASTRUCTURE, EGRESS GATEWAY, HARDENING
+GOAL  A runnable CORE compose stack on the network design of B8/C1 with automated
+      proof that nothing but the allowed path reaches the internet.
+D1  Images (own Dockerfiles, bases resolved to digests per R-072): backend (python
+    slim, non-root numeric user 10001, installs hashed requirements --require-hashes
+    --no-deps offline-capable wheelhouse step, copies app, no compilers in the final
+    stage); worker (same code base, entrypoint python -m app.workers.main, user 10002,
+    placeholder loop that idles and exposes a health file); egress-gateway (Debian
+    slim + squid, user 13, config from C1.1, writes /var/log/squid via a volume);
+    unbound (Debian slim + unbound, user 101, config C1.2, sysctl for port 53);
+    postgres (pgvector image pinned by digest, init script infra/postgres/init.sql run
+    once as superuser: create extensions citext, vector; create roles pf_owner/pf_app
+    with passwords read from the db_password secret via init shell script; TLS server
+    certificate with SAN postgres, ssl on, pg_hba hostssl only for the app network);
+    caddy (official image pinned).
+D2  docker-compose.yml per C1.5 (profiles core/full), .env.example (non-secret),
+    scripts/render_secrets.sh (generates RANDOM dev secrets on first run: db password,
+    egress proxy password+htpasswd, pepper, kek keyfile; never prints values; refuses to
+    overwrite; supports "sops --decrypt" source for PROD; sets group 10100/mode 0440 on
+    Linux), scripts/gen_certs.sh (local CA + server certs for caddy (SAN: localhost,
+    127.0.0.1, PF_DOMAIN) and postgres (SAN postgres) with openssl; keys stay in
+    ./run/certs gitignored), scripts/preflight_net.sh (subnet collisions),
+    scripts/render_nft.sh (template of C1.3, VPN iface variable), scripts/up.sh
+    (preflight -> render secrets -> certs -> compose up --wait).
+    Backend placeholder endpoints reuse Phase 2 health. For DEV set PF_VPN_BIND_IP=127.0.0.1.
+D3  Frontend dist is mounted read-only into caddy at /srv (CI builds it first).
+D4  Policy-as-code tests (python, tests/infra/test_compose_policy.py) parsing
+    "docker compose config --format json": only caddy has ports and the bind is not
+    0.0.0.0; backend not on net_public/net_egress_out; worker has neither egress net;
+    every service has cap_drop ALL, no-new-privileges, pinned @sha256 image (own
+    built images exempt only when built from digest-pinned base), healthcheck,
+    mem_limit, pids_limit; read_only where C1.5 demands; no privileged, no host
+    network, no docker.sock, no secrets mounted to services not allowed (C1.5);
+    networks flagged internal as in B8; bridge names as specified; user numeric.
+D5  scripts/check_hardening.sh (docker inspect: User, ReadonlyRootfs, CapDrop,
+    NoNewPrivileges, PidsLimit, Memory) and tests/net/egress_test.sh with these checks
+    (each prints PASS/FAIL; exit 0 only if all PASS); commands run via
+    "docker compose exec -T <svc> python - <<'EOF'" socket/ssl snippets because images
+    contain no curl:
+     E1  backend direct TCP/TLS to example.com:443 without proxy => fails (timeout/unreachable/NXDOMAIN)
+     E2  backend direct to api.openai.com:443 without proxy => fails
+     E3  backend via proxy (CONNECT api.openai.com:443 with credentials) => tunnel established
+         (do not send an API call; a TLS handshake or HTTP 200 to CONNECT suffices)
+     E4  backend via proxy to example.com:443 => 403
+     E5  worker to any external host => fails
+     E6  postgres (and ollama/clamav when present) to any external host => fails
+     E7  name resolution of an external hostname inside backend/worker => fails
+     E8  backend to 8.8.8.8:853 and :443 (DoT/DoH ranges) => fails
+     E9  IPv6 outbound => fails
+     E10 proxy CONNECT to a raw IP (e.g. 1.1.1.1:443) => denied (403)
+     E11 proxy to 10.0.0.0/8 and 169.254.169.254 => denied (Squid acl and, on Linux CI, nft)
+     E12 CONNECT without/with wrong Proxy-Authorization => 407
+     E13 unbound reaching non-853 ports or non-listed resolvers => dropped (nft; Linux/CI)
+     E14 published port bound only to PF_VPN_BIND_IP (ss -ltn on the host/runner shows no 0.0.0.0:443)
+     E15 reconciliation tool: tests/net/reconcile.py compares squid access.log CONNECT
+         count for user backend with egress_audit success count (table is empty in this
+         phase: the tool must handle the equality case 0==0 and unit-test mismatch detection)
+     E16 stt/tts/ollama/worker/postgres => no external destination incl. DNS (stt/tts/ollama
+         checks are skipped with an explicit "NOT PRESENT" PASS only while those services
+         are absent; later phases re-run them)
+     E17 caddy container to any external host => fails (nft forward drop; Linux/CI) 
+    On macOS Docker Desktop the nft-dependent checks (E11 part, E13, E17) print
+    "SKIP-DEV(needs Linux host)" but the SAME script runs them for real in CI
+    (CI runner = Linux). The script has a flag --require-linux used by CI which turns
+    any SKIP into FAIL.
+D6  infra/nft/pf.nft + scripts/check_nft_persist.sh [L] + docs/runbooks/RB-07 skeleton.
+    CI job "net": build images, run scripts/up.sh with CI secrets generated on the fly,
+    sudo nft load of the rendered ruleset (PF_VPN_IFACE=lo is acceptable on the runner
+    for the dnat rule), run egress_test.sh --require-linux, check_hardening.sh, policy
+    tests; always tear down (docker compose down -v) and upload squid/unbound logs as
+    artifacts ONLY if they contain no secrets (they contain none by design).
+D7  Unbound CNAME verification (V5) result recorded in docs/verify.md; fallback of C1.2
+    applied only if the test demonstrates failure; ADR-003 addendum written then.
+GATES  A2 (E1-E17) [D, with L subset PENDING for reboot persistence], G07, G22, G31
+       (E12,E15), G36 (compose lint, up, healthchecks, hardening, unbound->squid resolve,
+       E14) [D], V1 V3 V4 V5 V6 V7 recorded.
+RED-RISK NOTES  CI runner already runs other docker networks: use unique compose
+       project names and fixed subnets checked by preflight; nft rules must not break
+       the runner's own connectivity (scope strictly to br-pf-*); apt/pip downloads at
+       image build need network in CI (allowed) but never at runtime; squid password
+       file hash format; read_only containers writing to unexpected paths (squid pid,
+       caddy config dir, unbound runtime) -> use tmpfs paths; unbound port 53 sysctl
+       not permitted in some Docker versions -> verify and document.
+##END-PHASE-03##
+
+##PHASE-04##
+PHASE 4 - DATABASE SCHEMA, MIGRATIONS, DATA ACCESS FOUNDATION
+GOAL  The complete baseline schema of C2 exists as migrations 0001-0006, with roles,
+      grants, triggers and tests. The backend connects with TLS verify-full as pf_app.
+D1  Alembic configuration (backend/alembic.ini, env.py using the pf_owner URL for
+    migrations only), migrations 0001..0006 exactly as C2 (each with upgrade and
+    downgrade), grants migration steps inside 0006: pf_app gets SELECT/INSERT/UPDATE/
+    DELETE on application tables, but ONLY SELECT/INSERT on audit_log, egress_audit,
+    audit_checkpoints (REVOKE UPDATE, DELETE); sequence usage; default privileges.
+    Trigger on files (AFTER DELETE) filling object_purge_queue.
+D2  app/db: async engine/session (pool size small, pool_pre_ping, statement timeout,
+    sslmode verify-full using the internal CA), UUIDv7 helper (uuid-utils), base
+    model definitions mirroring C2 (SQLAlchemy 2 declarative with typed columns),
+    repository layer skeletons (no business logic yet), a transaction helper that
+    forbids nested implicit commits, advisory-lock helpers (session-level try-lock on a
+    dedicated connection; transaction-level lock for the audit chain).
+D3  pfctl CLI skeleton (app/cli/main.py, Typer is NOT allowed; use argparse) with:
+    pfctl migrate (runs alembic upgrade head as pf_owner, guarded by an advisory lock
+    so only one runs), pfctl db-check (extensions present, roles, grants correct,
+    schema matches models).
+D4  Health endpoint extended: GET /api/v1/admin/health (auth required later) - for now
+    /api/v1/health reports db: ok|down only (no details).
+D5  Tests (integration with Testcontainers or the compose postgres, TLS enabled):
+    - upgrade -> downgrade -> upgrade on a fresh database; autogenerate diff is empty (G32)
+    - two roots in one conversation => IntegrityError (uq_messages_root_branch); UNIQUE
+      (parent_id, branch_index) enforced; the messages table has NO idempotency_key column
+    - model_profiles cannot be enabled with model_id 'UNSET' or missing prices (CHECK)
+    - files CHECK (key_scope/conversation_id); files delete => object_purge_queue row
+    - pf_app cannot UPDATE or DELETE audit_log/egress_audit (permission denied)
+    - cascade delete of a conversation removes messages, chunks, pseudonym_map,
+      conversation_keys and conversation-scoped files (rows), leaves egress_audit
+      with conversation_id NULL
+    - active_leaf_id FK deferrable behaviour
+    - model seeds: four profiles Fast, Standard, Reasoning (provider openai, disabled),
+      Local (provider local, disabled), created by migration 0003 seed data
+GATES  G32 (DDL integrity) [D]; schema drift gate in CI; A5 coverage for db package.
+RED-RISK NOTES  Postgres init ordering (extensions/roles exist before migration);
+       TLS cert SAN; Alembic offline vs online; timezone (store UTC); testcontainers
+       needing Docker in CI (available); parallel test DB isolation (one schema per
+       test session; never share state between tests).
+##END-PHASE-04##
+
+##PHASE-05##
+PHASE 5 - CRYPTO AND KEY MANAGEMENT
+GOAL  Everything in C3, with proofs. After this phase no content column can be written
+      without the crypto layer.
+D1  app/core/crypto/: aead.py (AES-256-GCM encrypt/decrypt with the header and AAD of C3;
+    uses cryptography only), keys.py (KEK derivation Argon2id [+HKDF with keyfile],
+    wrap/unwrap, KEK check blob, in-memory KeyRing with explicit lock()/unlock(), zeroization
+    best effort via bytearray overwrite), registry.py (loading DEK_global/K_audit from
+    key_registry, per-conversation DEK creation with key_version and dek_id, enc_count
+    tracking and alarm at 2^30), stream.py (chunked file encryption with framed AAD,
+    truncation/reorder detection), secure_compare helpers.
+D2  Unlock: unix-socket unlock server inside the backend (attended mode) and keyfile
+    loading (unattended); LOCKED state returns 423 for data routes; health shows state.
+    pfctl unlock (prompt via getpass, send over socket, never log), pfctl init-keys
+    (first-time: generate salt, KEK_CHECK, DEK_global, K_audit; --dry-run supported),
+    pfctl rekey (re-encrypt when AAD/columns change; --dry-run), pfctl keys rotate-kek
+    and rotate-dek (jobs; --dry-run; audit events once Phase 6 exists - until then
+    log metadata only).
+D3  Column encryption helpers used by the data layer: a typed EncryptedText/EncryptedJSON/
+    EncryptedBytes wrapper that needs (table, column, row_id, dek_id) so AAD is always
+    correct; repository methods can only read/write *_enc via these helpers.
+D4  tests/crypto: round-trip; tamper; AAD mismatch (swap rows, swap columns); wrong KEK
+    detection via KEK_CHECK; nonce uniqueness property test (hypothesis over many
+    encryptions); multi-version read after DEK rotation; chunked stream truncation and
+    reorder detection; crypto-shred test (delete conversation => ciphertext captured before
+    deletion cannot be decrypted by any live key); enc_count alarm at threshold (injectable
+    threshold); unlock socket permissions (0600) and attended-mode 423 behavior.
+D5  scripts/canary_scan.sh (A4): inserts synthetic canary strings through the API/service
+    layer into messages, titles, memory, settings, then dumps the raw database (pg_dump
+    plain format inside the container), data volumes and the log files, and greps for the
+    canaries and their UTF-16/base64 forms; PASS = zero hits. Canaries are generated at runtime.
+D6  CI: coverage gate for crypto package >= 85% line / 75% branch becomes FAILING from now.
+GATES  G08 (disk+envelope: LUKS part is [L], rest [D]), G09, G03 via canary scan (A4) [D],
+       G11 partial (rotate_keys dry-run), G33 prerequisites; V13 not yet.
+RED-RISK NOTES  Argon2 memory in CI (use test-only reduced params through an explicit
+       setting that production refuses); Python cryptography wheels on aarch64; hypothesis
+       deadlines (set deterministic, no flaky deadline); socket path in read_only container
+       must be on tmpfs /run.
+##END-PHASE-05##
+
+##PHASE-06##
+PHASE 6 - AUTHENTICATION, SESSIONS, CSRF, RE-AUTH, AUDIT CHAIN
+GOAL  Complete C4. After this phase every non-public endpoint requires a valid session.
+D1  app/services/auth: password hashing/policy (Argon2id, zxcvbn, vendored common-password
+    list fetched by scripts/fetch_models.sh equivalent for data files with SHA-256 in
+    infra/models.lock), TOTP (pyotp) with replay protection, recovery codes, pre-auth
+    tokens, sessions with rotation and grace, throttle (auth_throttle + in-memory counters),
+    CSRF token derivation, Origin/Sec-Fetch-Site checks, re-auth scopes (single use),
+    role checks. Endpoints as in C5 (Auth group). FastAPI dependencies: require_session,
+    require_csrf, require_reauth(scope), require_unlocked.
+D2  Audit service: append(action, actor, target, ip_hash) with the hash chain of C4 under the
+    advisory lock; pfctl audit verify (chain verification, supports checkpoint start);
+    events at least: login.success/failure, lockout, totp.enabled, recovery.used, session.revoked,
+    reauth.success, policy.change, key events, conversation.purged (later), admin.* .
+D3  pfctl admin bootstrap (offline owner creation, one-time password printed once to the
+    terminal only), pfctl admin totp-reset (RB-06 content written), pfctl admin unlock-account.
+D4  Rate limiting middleware (in-memory token buckets per IP/user as listed in C4) with
+    Retry-After; secure headers on API responses (Cache-Control no-store for auth routes).
+D5  Tests: login flow (success, failure uniformity - identical body and status for unknown
+    email and wrong password, measured timing difference below a tolerance with the dummy
+    hash), lockout progression (injected clock), TOTP replay rejected, drift window, recovery
+    flow side effects, session idle/absolute expiry, rotation grace behavior, CSRF missing/
+    wrong/valid, Origin mismatch, Sec-Fetch-Site cross-site rejected, re-auth scope single-use
+    and expiry, session fixation (old token invalid after login), revoke other sessions,
+    audit chain integrity and tamper detection (modify a row via owner role => verify fails),
+    concurrent audit inserts keep a valid chain (stress test with asyncio gather), unlock
+    required (423) for data routes, role guard.
+GATES  G12, G13, G16 [D]; A5 coverage for auth >= 85%/75%; audit chain verification;
+       RB-06 runbook written.
+RED-RISK NOTES  time-dependent tests must use the injected clock; cookie attributes
+       __Host- require Secure, so tests use https test client base URL; Argon2 test
+       parameters; dummy-hash timing test must use tolerance and not be flaky (compare
+       distributions over N runs with generous bounds, or assert both paths call the
+       same verify function - prefer the structural assertion).
+##END-PHASE-06##
+
+##PHASE-07##
+PHASE 7 - PROVIDERS, CHAT CORE, STREAMING, BUDGET BREAKER
+GOAL  Backend chat works end to end with the Mock provider and an OpenAI adapter, with
+      the full state machine of C6. No privacy gateway yet (added Phase 10): until then
+      the route layer REFUSES to use the OpenAI provider (feature flag PF_EXTERNAL_PROVIDER
+      _ENABLED defaults false and cannot be set true until Phase 10 sets the gate).
+D1  app/services/providers: base interface (stream(payload)->async iterator of domain
+    events), MockProvider (deterministic scripts: plain, split-placeholder deltas, error
+    before first chunk, error mid-stream, slow stream, large stream, usage numbers; in test
+    mode it records outgoing payloads in memory; refuses to start when PF_ENV=production),
+    OpenAIProvider per C12 (httpx client with proxy and secret credentials, SDK with pinned
+    version, event mapping written against installed SDK types, taxonomy mapping,
+    retry/backoff with jitter, timeouts), LocalProvider interface stub (implemented Phase 11),
+    registry service reading model_profiles (pfctl models list/set/enable with validation
+    of model_id and prices; the Agent seeds nothing but the disabled profiles of Phase 4).
+D2  app/services/chat: message service, tree/branch logic (edit, regenerate, active_leaf),
+    state machine with compare-and-set, idempotency service, stream orchestrator (queue 256,
+    writer task, heartbeat 15 s, chunk persistence encrypted every 250 ms or 16 deltas,
+    resume endpoint, cancel endpoint, backpressure rule, mid-stream error semantics, advisory
+    lock per conversation, global semaphore 4), context builder (budget rules of C6; token
+    counting through a tokenizer abstraction with conservative fallback), conversation CRUD
+    with encrypted titles, search endpoint over decrypted titles/content using a simple
+    in-memory scan for now (the real index arrives Phase 13), usage ledger writes.
+D3  Budget circuit breaker (ADR-022) per C6 with budget_state, reservations released on
+    completion/cancel, trip/reset logic, pfctl budget status/reset (reset also via API with
+    reauth scope budget_override).
+D4  API routes of C5 for Models, Conversations, Messages (SSE), Usage. SSE framing: id,
+    event, data JSON; correct headers (Content-Type text/event-stream, Cache-Control
+    no-store, X-Accel-Buffering no).
+D5  Tests: state machine exhaustive transition table test (illegal transitions rejected;
+    terminal immutability); idempotency (same key same hash returns same message; same key
+    different hash 409; parallel duplicate requests create ONE message); cancel closes
+    upstream within 2 s (mock upstream with a connection counter); resume from Last-Event-ID
+    yields no gap/duplicate; backpressure cancels upstream within 15 s (injected clock);
+    mid-stream error => PARTIAL; pre-first-chunk retriable error => 2 retries then FAILED;
+    branch/edit/regenerate tree integrity; one stream per conversation (409 busy) and global
+    cap 4 (429); budget: pre-flight rejection, burn-rate trip, loop trip (3 identical payload
+    hashes in 60 s), reset requires reauth, local profile unaffected; platform overhead
+    benchmark (mock provider, warm p95 <= 150 ms to first chunk; cold <= 800 ms) as a
+    script tests/load/overhead_bench.py used by CI with generous CI bounds documented and the
+    strict bound enforced in the [M]/nightly run; OpenAI adapter tests with synthetic
+    fixtures (success, usage, rate limit, 401 never retried, content error, timeout, network
+    blocked from proxy 403/407 mapping); property test: stream chunk persistence + resume
+    reconstruct exact text.
+D6  scripts/contract_openai.sh [M]: owner-run script (reads the real key from the owner's
+    environment/secret file, never from the repo), makes minimal real calls through the
+    egress proxy for each api_flavor used, compares event mapping against fixtures, enforces a
+    hard spend cap (max_output_tokens tiny, N=3 calls), prints PASS/FAIL, never prints the key.
+GATES  A-ST1..A-ST4 [D]; G04 partial (router skeleton), G06 (store=false asserted in the
+       payload for every OpenAI call by unit test), G39 [D], A1 [D bounds / M strict],
+       contract test script exists ([M] PENDING), V9 PENDING.
+RED-RISK NOTES  asyncio test flakiness (use event-driven synchronization, not sleeps);
+       SSE client in tests must parse incrementally; database connections leaking from
+       long streams (assert pool returns to baseline); advisory lock released on cancel/crash;
+       SDK type mapping drift - pin exact SDK version and import types explicitly.
+##END-PHASE-07##
+
+##PHASE-08##
+PHASE 8 - FRONTEND SPA
+GOAL  Production-quality web UI that satisfies the strict CSP with zero violations.
+D1  Structure frontend/src/{app,components,features/{auth,chat,settings},lib,hooks,i18n}.
+    API client generated from the backend OpenAPI (scripts/gen_client.sh; CI diff gate
+    ADD-17). State: TanStack Query + Zustand. CSRF token read from the __Host-csrf cookie
+    and sent in X-CSRF-Token; no tokens in localStorage/sessionStorage ever (lint rule +
+    test grepping the built bundle for localStorage use with sensitive keys).
+D2  Trusted Types: src/app/tt.ts runs first and creates the "default" policy:
+    createHTML(s) => DOMPurify.sanitize(s, {RETURN_TRUSTED_TYPE:false, USE_PROFILES:{html:true}}
+    with a strict allow-list), createScript/createScriptURL => throw. DOMPurify configured
+    without style attributes. No dangerouslySetInnerHTML anywhere (eslint rule error).
+D3  Pages: Login (+TOTP, recovery), forced password change and TOTP enrollment (QR drawn
+    from otpauth URI using a vendored tiny QR library chosen under R-070, rendered to
+    canvas/SVG elements, no remote service), Chat (sidebar with search/pin/archive, model
+    picker with sensitivity badge green/yellow/red, composer with RTL auto, streaming
+    renderer using fetch + ReadableStream SSE parser with Last-Event-ID resume and
+    exponential reconnect, Stop, Regenerate, Edit, Branch navigator, usage per message),
+    Settings (sessions list/revoke, default sensitivity, system prompts, language, theme),
+    locked-state page (423) telling the owner to run pfctl unlock. Pages for later phases
+    are NOT created now.
+D4  Markdown: react-markdown + rehype-sanitize with a hardened schema (no raw HTML, no
+    external images, links rel=noopener noreferrer and a confirm dialog before opening),
+    highlight.js class-based theme CSS (static), code blocks with copy; tables; no Mermaid;
+    external image/link neutralization. Fonts: Vazirmatn self-hosted via the npm package
+    copied into dist by Vite; no remote font URLs anywhere.
+D5  i18n: fa and en catalogs with a key-parity test (build fails if keys differ); dir=auto on
+    message bodies; layout mirrored for RTL UI language; dark/light theme through CSS
+    variables (no inline styles); keyboard shortcuts; WCAG 2.1 AA checks (axe-core in e2e).
+D6  PWA: manifest.webmanifest and a service worker that caches ONLY the static shell (no API
+    responses); registered from an external file.
+D7  Test harness for e2e: docker compose "core" stack with PF_ENV=test and PF_PROVIDER_MODE=mock
+    behind Caddy with the REAL headers; Playwright tests: login+TOTP (test helper generates
+    codes), chat stream, stop, regenerate, edit/branch, session list/revoke, locked state,
+    CSP violations = 0 (listen to securitypolicyviolation and console), Trusted Types
+    violations = 0, header assertions (all of C1.4 headers present on HTML and API), markdown
+    XSS corpus (OWASP cheat sheet subset: script tags, javascript: URLs, onerror attributes,
+    SVG payloads, data URLs, CSS injection) renders inert, axe has no serious/critical issues,
+    RTL rendering smoke screenshot assertions (DOM-level, not pixel).
+D8  CI job "e2e" builds stack, runs Playwright (browsers installed by the job from the
+    pinned Playwright version), uploads traces on failure.
+GATES  G14 (CSP/XSS e2e; ZAP comes Phase 17), G35 partial, A5 frontend logic coverage,
+       ADD-28 a11y, ADD-29 markdown XSS corpus.
+RED-RISK NOTES  Vite dev server is NOT the e2e target (CSP differs): always test the built
+       dist behind Caddy; Tailwind generating inline styles - forbidden; React style props
+       are allowed only if they set CSSOM properties (verify in e2e that no CSP violation
+       occurs); service worker caching stale builds in tests (disable SW in e2e except one
+       dedicated test); Playwright download size/time in CI (cache by version); time-based
+       UI waits (use auto-waiting locators only).
+##END-PHASE-08##
+
+##PHASE-09##
+PHASE 9 - REDACTOR ENGINE (pure library + evaluation)
+GOAL  Detection and masking engine of C7 as an isolated, heavily tested library with
+      measured Recall/Precision. No integration into routes yet (Phase 10).
+D1  app/services/privacy/: normalize.py (NFKC, digit mapping, zero-width/bidi removal, ya/kaf
+    unification, confusables for matching, offset map back to original), detectors/
+    (signatures.py from redactor/rules/*.yaml, entropy.py, persian.py (national ID, mobile, card
+    Luhn, IBAN IR mod97, names gazetteer + patterns), ner.py (Presidio + spaCy EN; model
+    candidates en_core_web_md and en_core_web_lg benchmarked on the corpus; choose md unless
+    PII name Recall < 90% then lg; record in ADR), context_cues.py, watchlist.py),
+    engine.py (run detectors, resolve overlaps Secret>PII, longer wins, produce spans with kind
+    and class), masker.py (Class S masks [SECRET:<type>:<h4>] with HMAC pepper; Class P
+    placeholders produced via a PseudonymMap object interface implemented in Phase 10),
+    coding_profile.py (C7.3), honeytokens.py (generation of lexical/semantic decoys),
+    ruleset.py (loading, versioning, ruleset_hash, policy_version constant).
+    Execution model: engine runs inside a warm ProcessPoolExecutor (size 2) with a 2 s
+    timeout wrapper; on timeout the pool is recycled and the call returns a FAIL-CLOSED
+    error. Models loaded at pool start (not per request).
+D2  Rules YAML files under backend/app/services/privacy/rules/ with explicit regexes per C7
+    signature list; every regex compiled with the "regex" module and a per-match timeout; a
+    ReDoS gate test runs each regex against pathological inputs (long repeats, nested groups)
+    and requires completion within a fixed time bound (ADD-22).
+D3  Corpora generator (tests/corpora/generate.py, deterministic seed): secrets_500.jsonl (>= 500
+    synthetic secrets across >= 25 service formats, each with valid format and a checksum or
+    structure that is explicitly INVALID where applicable, embedded in prose/code/config/logs
+    with varied context incl. Persian text), pii_fa_en.jsonl (names, emails, phones, national IDs
+    with valid checksums, cards with valid Luhn, IBANs, addresses, in Persian and English, with
+    ZWNJ/Arabic variants and Persian digits), code_corpus.jsonl (code snippets containing hashes,
+    UUIDs, SHAs, base64 assets, and real-format secrets), adversarial_unicode.jsonl (homoglyphs,
+    bidi overrides, zero-width splits, fullwidth digits, confusables O/0 l/1), negatives.jsonl
+    (text that looks like secrets but is not). The generator NEVER embeds real credentials.
+D4  pfctl redact-eval: computes Recall and Precision per type, confusion matrix for Persian/code,
+    writes JSON report; thresholds: secrets Recall >= 99.5%, structured IDs >= 99%, PII names/
+    addresses >= 90%, precision >= 90%, coding corpus secrets Recall >= 99.5% and precision >=
+    95%, adversarial unicode Recall >= 99%; any drop > 1 point vs the stored baseline file
+    tests/corpora/baseline.json => FAIL (baseline updated only by an explicit commit message
+    "test(privacy): update baseline" in a phase that allows it).
+D5  Tests: unit per detector; property tests (hypothesis): masking is idempotent; masked output
+    never contains the original secret substring; placeholders are stable for equal values;
+    offsets map correctly through normalization (masking the original text with spans derived
+    from normalized text never corrupts surrounding text); overlap resolution determinism;
+    fail-closed on timeout (inject slow detector); mutation testing job (mutmut or equivalent,
+    pinned) over the privacy package with a mutation score threshold >= 60% (ADD-19), run as a
+    separate CI job allowed to take longer (nightly + required at Phase 17; in this phase run
+    it once and record the score in docs/verify.md).
+D6  Logging scrubber from Phase 2 now uses the signature rules (shared source of truth).
+GATES  A8 [D], G17, G18, G41 (coding profile) [D], ADD-22 ReDoS, ADD-23 unicode adversarial,
+       A5 coverage for privacy >= 85%/75%, V11 not yet.
+RED-RISK NOTES  spaCy/Presidio model download only in the image build/model fetch script with
+       SHA-256 in models.lock; image size and CI time (cache models by hash); Python 3.12
+       compatibility of NLP wheels on aarch64 and x86_64 (verify_wheels); flaky metric because
+       of unseeded generator; process pool in tests (use spawn-safe code, no global state);
+       Presidio logging noise leaking text (configure loggers to WARNING and scrub).
+##END-PHASE-09##
+
+##PHASE-10##
+PHASE 10 - PRIVACY GATEWAY INTEGRATION AND ROUTER
+GOAL  Every external call passes the gateway. LOCAL_ONLY is enforced in two layers.
+D1  Ingress boundary (middleware/dependency on message, title, system prompt, memory, settings,
+    transcript and OCR-text inputs): run Class S masking BEFORE any persistence or logging;
+    store the masked text; return privacy.report counts; UI banner support.
+D2  PseudonymMap service (per conversation, DEK_conv, atomic counters per kind, deterministic
+    re-application to history), payload builder (history + system + project instructions +
+    retrieved context) producing the exact external payload, router route() with this logic: LOCAL_ONLY => LocalProvider and the OpenAI provider object is not
+    constructed in that path; else mask -> pseudonymize -> images must be SanitizedImage ->
+    approvals.consume -> audit -> OpenAI. Raise PolicyViolation/PrivacyError/NeedsApproval.
+    Capability-based DI container: OpenAIProvider is obtainable only through a factory that
+    requires a non-LOCAL_ONLY routing decision object.
+D3  Egress preview endpoint (exact payload text after masking/pseudonyms; image part comes
+    later), egress_audit writer with attestation chain (C7.1, K_audit, canonical encoding),
+    pfctl audit verify extension for egress_audit, reconciliation job reading the Squid log
+    (read-only volume mount in the backend? NO: the backend has no access to Squid logs; the
+    reconciliation runs as a host/compose maintenance job mounting squid_logs read-only and the
+    DB read-only role; implement as scripts/reconcile.sh using tests/net/reconcile.py; hourly
+    schedule documented) and an alert when mismatched.
+D3b Approvals framework (text path) - states, 15 min expiry, single-use, hash binding fields; used
+    by images in Phase 12.
+D4  SSE writer with the de-pseudonymization state machine of C7.2 (pure class + async adapter),
+    integrated into the stream orchestrator; stored assistant text is de-pseudonymized.
+D5  Fail-closed behaviors of the C7 table implemented and tested (redactor timeout via injected
+    slow detector => 503 and nothing sent; classifier inconsistency => SENSITIVE; mismatch =>
+    deny + critical audit).
+D6  Enable PF_EXTERNAL_PROVIDER_ENABLED path ONLY behind the router; Phase 7 refusal removed
+    only here. Honeytoken nightly canary job (tests/privacy/nightly_canary.py, scheduled in
+    nightly.yml later) written and runnable now (ADR-020).
+D7  Shadow Redactor lite (ADR-021): background evaluator interface + metrics-only output, off
+    by default, dropped under load; unit tests prove it never persists input and never blocks.
+D8  UI parts: privacy report banner, "show what will be sent" preview drawer, sensitivity switch
+    (raise only), Egress Audit page showing verified marks (verify via backend endpoint).
+D9  Tests: LOCAL_ONLY with a mock "tripwire" OpenAI provider: any construction or call fails
+    the test; two-layer policy test (router + gateway) including forced bug injection; secrets
+    never reach: DB dump, logs, preview, embeddings queue, pseudonym_map (canary scan extended);
+    pseudonym stability; history re-pseudonymization determinism; streaming property test G34
+    (all split points, 1-char deltas, code with '<', HTML, placeholders split across deltas,
+    unknown placeholders, cancel/error flush); attestation chain tamper detection; payload
+    SHA-256 in audit equals the recorded mock payload hash; store=false present; preview equals
+    the actual payload (G19 e2e hash comparison); redactor crash/timeout chaos CH-10 test.
+GATES  G04, G05 (code part [D]; network capture A3 runs Phase 11), G06, G17-G19, G21, G34, G38
+       (attestation part), CH-10, A9 partial (injection corpus in Phase 12/13), ADD-20 canary nightly.
+RED-RISK NOTES  race between pseudonym counter allocation and concurrent requests (lock or
+       atomic SQL); double-counting retries in audit; preview vs payload divergence (build both
+       from the SAME function and assert byte equality); process pool with the DB (pool must not
+       open DB connections); property test runtime (bound examples in CI, larger in nightly).
+##END-PHASE-10##
+
+##PHASE-11##
+PHASE 11 - LOCAL MODEL (FULL PROFILE), LOCAL_ONLY PROOF
+GOAL  Real local inference path, title/summary jobs local-first, and network proof that
+      LOCAL_ONLY emits nothing.
+D1  Compose FULL profile: ollama service (net_llm only, user 10003, volume for models, no egress;
+    models fetched ONLY via the maintenance profile script scripts/fetch_models.sh with a
+    temporary allowlist workflow RB-07; offline sideload alternative documented).
+D2  LocalProvider (HTTP to ollama over net_llm; streaming; vision capability flag; timeouts),
+    pfctl models for local profile, health probe, explicit error when Ollama is absent (chaos CH-5): no fallback to OpenAI ever.
+D3  scripts/bench_local.py: benchmark harness running the owner's chosen candidate models (list
+    provided by the owner at run time) on a small synthetic task set (coding Q&A, summarization,
+    Persian text), reporting latency/tokens per second/quality notes; the Agent does NOT choose
+    models: it reports results and the owner chooses (OWNER DECISION).
+D4  Local-first jobs: title generation, older-turn summarization use Local if enabled, else Fast
+    only for non-LOCAL_ONLY conversations; for LOCAL_ONLY they require Local or are skipped.
+D5  tests/net/local_only_capture.sh (A3): starts tcpdump on the Docker bridges/host (Linux CI uses
+    sudo tcpdump -i any with this filter: not (dst net 10.0.0.0/8 or 172.16.0.0/12 or
+    192.168.0.0/16 or 127.0.0.0/8) restricted to project container IPs), runs 20 LOCAL_ONLY
+    scenarios through the real API (text, long text, repeated, title generation, summarization,
+    RAG-less context, regenerate, edit, attachments placeholders, large history ...), asserts ZERO
+    packets; documents the VPN/SSH management exclusions; for DEV on macOS the script prints
+    SKIP-DEV and CI runs it for real with --require-linux. Uses a stub local model container for CI
+    (tiny deterministic HTTP server implementing the Ollama API subset) so CI does not download
+    real models.
+D6  Chaos CH-5: kill ollama => LOCAL_ONLY returns clear error; no OpenAI call recorded (mock
+    tripwire).
+GATES  A3 [D in CI / L real host rerun PENDING], G05 complete, E6/E16 for ollama re-run, G23 partial.
+RED-RISK NOTES  tcpdump needs capabilities on the runner (sudo allowed); capture filters
+       accidentally excluding the traffic of interest - include a positive control: a deliberately
+       permitted OpenAI mock path in a SENSITIVE run MUST be seen by the capture, otherwise the
+       capture itself is broken (test fails); runner background traffic (apt, actions) - filter by
+       container bridge only.
+##END-PHASE-11##
+
+##PHASE-12##
+PHASE 12 - FILES, IMAGES, SCREENSHOTS, DOCUMENTS
+GOAL  Implement C8 completely: upload, quarantine vault, sandboxed worker, OCR with
+      fail-closed rules, sanitized images with hash-bound approval, document parsing.
+D1  Upload API (multipart, Content-Length required, size caps, libmagic type detection, random
+    object names, encrypted stream write into q/ with the correct DEK scope, SHA-256, DB row
+    scan_status PENDING, job enqueue). Download via signed URL (HMAC, 60 s, single-use, CLEAN +
+    c/ only), headers of C1.4, Delete (DB row delete => purge queue => purge job).
+D2  Worker framework (jobs table, SKIP LOCKED, lock timeout 5 min with heartbeat, attempts and
+    backoff, idempotent handlers, graceful shutdown, KILL on sandbox limit violation). Worker image
+    adds Tesseract (fas+eng language data fetched via models.lock), libmagic, Pillow, OCR engine #2,
+    PDF rendering (pypdf/pdfium class library chosen under R-070; no JavaScript execution),
+    openpyxl/python-docx class libraries with macro/link stripping, tree-sitter grammars for
+    chunking. All parsing happens in the worker only.
+D3  Image pipeline exactly per C8 steps 1-8. Quarantine Vault transitions: q/ -> c/ atomic (copy,
+    verify hash, delete q/, update row in one transaction; crash-safe ordering with
+    reconciliation job for orphans).
+D4  OCR engine selection: implement an OcrEngine interface; implement Tesseract and the second
+    engine (benchmark PaddleOCR vs RapidOCR-ONNX on tests/corpora/ocr_images with the
+    Degradation Suite: rotation +/-15, Gaussian blur, JPEG quality 40, gamma 0.5, moire, small
+    fonts, dark theme, mixed Persian/English bidi). Choose by secret Recall; record ADR-014
+    addendum; if the second engine cannot run on a target arch the system operates in
+    OCR-TEXT-ONLY mode for images (images never sent) - this must be a tested path.
+D5  Synthetic OCR corpus generator (tests/corpora/gen_ocr.py, Pillow-rendered screenshots with
+    ground-truth boxes: terminals with fake keys, browser address bars, settings pages, Persian text).
+D6  Documents: parsers and chunkers per C8 with all limits and bomb guards; scanned PDF paging;
+    documents rows; chunks encrypted; NO embedding yet (Phase 13) - chunks stored and queued for it.
+D7  Approvals for images (state machine, 15 min, CONSUMED), SanitizedImage/RawImage types,
+    runtime guards, router integration: payload SHA-256 recomputed and compared at send time.
+    Owner choices (a) OCR text only (default) (b) local VLM (c) sanitized to OpenAI after Approve.
+D8  UI: attachment picker/paste/drag, upload progress, status chips (scanning, OCR, ready,
+    blocked-unreliable), image approval screen (sanitized image shown via authenticated fetch ->
+    blob URL; Approve/Reject; shows what was blurred), file download, PDF never rendered inline;
+    CSP stays zero-violation (image preview via authenticated fetch -> Blob -> blob: URL, never cross-origin).
+D9  Purge: pfctl and API conversation purge implementing these steps in order: (1) one transaction deleting the conversation with cascades (messages, chunks, pseudonym_map, conversation_keys, conversation-scoped files) and the purge-queue trigger, (2) after commit the purge job removes object bytes from q/ and c/, (3) DEK rows vanish with the cascade (crypto-shred), (4) lexical index entries removed and audit event conversation.purged appended; G33 test (conversation + 3
+    files (image, PDF, text) + OCR => purge => no rows, bytes gone, previously captured raw bytes
+    undecryptable with live keys).
+D10 Tests: type spoofing (png extension with exe content) rejected; zip bomb, PDF bomb, deep
+    nesting, XXE-style DOCX, macro DOCX, XLSX with external links, huge image dimensions, EXIF/GPS
+    stripping, truncated files; sandbox limits kill the job (memory hog, CPU spin, fork bomb
+    attempt, timeout) and result ERROR; raw image can never reach OpenAIProvider (type check +
+    runtime test); hash mismatch => 409; approval expiry; a SINGLE changed byte => 409; OCR suite:
+    Recall of secrets in images after blur >= 99% in GOOD conditions and, in DEGRADED, every secret
+    is either blurred or the image is blocked as unreliable (zero cases of an unblurred secret
+    in a sanitized output); no Signed URL for non-CLEAN; q->c atomicity; CH-6 chaos (kill worker
+    mid-OCR => job returns, image stays blocked). Prompt-injection corpus part for documents
+    (injection_50.jsonl generated by script): zero tool executions, zero system prompt leaks (mock
+    provider scripted to "obey" injections is NOT used as proof; the proof is structural: tools
+    are disabled in payload and the document wrapper + neutralization are asserted).
+GATES  G20, G33, G40, G15 (upload limits + bombs), A9 partial, V11 (owner screenshots) [M] PENDING
+       with script scripts/ocr_owner_check.sh, A3 re-run for LOCAL_ONLY image scenario.
+RED-RISK NOTES  OCR engine wheels/binaries per arch; CI time (keep corpus size moderate in CI,
+       full in nightly); Tesseract language data licensing/hash pinning; worker tmpfs size vs large
+       PDFs; deterministic OCR outputs vary slightly across versions - gate on recall, not exact text.
+##END-PHASE-12##
+
+##PHASE-13##
+PHASE 13 - RAG, MEMORY, PROJECTS, REPOSITORY IMPORT, TEMPORARY CHAT
+GOAL  C9 plus projects, repository import, coding mode and temporary chat as listed below.
+D1  Embedding runtime decision by benchmark (candidates: sentence-transformers CPU, ONNX runtime
+    based, Ollama embeddings) for a 1024-dim multilingual model (bge-m3 or multilingual-e5-large
+    class). Criteria: Recall@6 on the golden set, throughput, memory, arch support. The Agent runs
+    the benchmark and REPORTS; the owner picks if results are close (OWNER DECISION), otherwise the
+    best Recall wins. Model files fetched by script with SHA-256 in models.lock. Embedding runs in the
+    worker only. embedding_model recorded per row; re-embed job when the model changes.
+D2  Lexical index: in-memory BM25 (Tantivy-py or SQLite FTS5 in-memory - pick one by benchmark on
+    Persian text) built after unlock, updated on write/delete, rebuilt nightly, purged on delete; Persian
+    analyzer per C9; capacity test with 500k synthetic items measuring RAM (record V13).
+D3  Retrieval service: hybrid + RRF (+ optional local cross-encoder switch), top-6, citations,
+    redaction of retrieved text before any external send (same gateway), project scoping.
+D4  Memory: explicit create/list/delete/disable; Class S never stored; UI.
+D5  Projects: CRUD, instructions, default profile/sensitivity (a conversation sensitivity can never
+    be lower than its project's), project files as user_global documents (delete options in UI: keep
+    or delete documents), context builder integration.
+D6  Repository import (POST /projects/{id}/import, zip only here): worker sandbox, guards (path
+    traversal, absolute paths, symlinks/hardlinks removed, <= 5000 files, <= 50 MB expanded, depth
+    <= 12, ratio <= 100:1), ignore lists (.git, node_modules, venv, dist, build, binaries, big images),
+    exclude .env/key/PEM/credential files (names reported only), repo map (tree + symbol outline via
+    tree-sitter) and chunking on function/class boundaries; coding mode system prompt (concise, diffs
+    instead of full rewrites, state assumptions, suggest tests); UI shows unified diff view, copy/
+    download of code blocks, NO apply-to-disk feature.
+D7  Temporary Chat: RAM-only conversations (TTL 30 min idle/tab close), never in DB/backups, no
+    memory writes, files in tmpfs encrypted with a per-chat key (10 MB cap), same gateway/approval
+    rules, egress_audit metadata still recorded (the reconciliation job of Phase 10 needs it); backend crash loses the
+    chat (documented).
+D8  Search: GET /search over titles/messages via the lexical index (decrypted in RAM only).
+D9  UI pages: Memory, Documents (upload status, delete), Projects, import dialog, Temporary Chat toggle,
+    citations rendering.
+D10 Tests: golden set (40 synthetic Q/A over synthetic documents incl. Persian) Recall@6 >= 0.8;
+    purge => item absent from lexical and vector results immediately; zip import attacks (traversal,
+    symlink, zip bomb, .env presence, 6000 files); project sensitivity floor; temporary chat leaves no
+    DB rows and no files after TTL; canary scan extended; RAM bound test; prompt-injection document
+    cases through retrieval wrapper (structural assertions).
+GATES  Recall@6 gate [D synthetic / M owner data], A9 complete (injection_50), V13 recorded, G33
+       extended, Temporary Chat gate (ephemeral purge).
+RED-RISK NOTES  large model downloads never in CI: CI uses a tiny deterministic fake embedder behind
+       the same interface plus ONE scheduled job (nightly) with the real model; vector dimension must
+       be 1024 even for the fake; HNSW index build time in tests; RAM index memory in CI runners.
+##END-PHASE-13##
+
+##PHASE-14##
+PHASE 14 - VOICE (DICTATION AND READ-ALOUD, LOCAL ONLY)
+GOAL  ADR-015 Mode A and B. Live voice (WebSocket) is NOT in this directive.
+D1  Services stt (faster-whisper behind a small internal HTTP API) and tts (Piper/Kokoro class engine
+    chosen by benchmark) on net_voice (internal), no egress, users numeric, read_only, tmpfs-only
+    audio, profile "voice". Models by fetch script with SHA-256.
+D2  API: POST /voice/transcribe (multipart audio/webm opus, <= 10 min and <= 25 MB, CSRF, rate 10/min,
+    timeouts), response text only; audio processed in RAM/tmpfs and deleted immediately; transcript passes
+    through the ingress Class S masking before display and storage. POST /voice/speak {message_id}
+    streams audio produced by the local TTS for the (already de-pseudonymized) message text; no audio
+    stored anywhere.
+D3  Glossary: user_settings glossary (technical terms) fed to STT as initial prompt; language auto/fa.
+D4  UI: microphone toggle/push-to-talk with MediaRecorder, transcript lands in the composer for editing,
+    read-aloud button per message with a local-voice check; browser SpeechRecognition/webkitSpeech
+    Recognition forbidden (build-time lint over the bundle: any occurrence fails CI); browser
+    SpeechSynthesis allowed only when voice.localService === true.
+D5  Benchmarks scripts: scripts/bench_stt.py (WER on the owner's recordings [M]; synthetic TTS-generated
+    sample in CI only for plumbing), RTF measurement (target <= 0.5 on the target hardware [M]), TTS
+    Persian quality report [M] with fallback rules (OS local voice or disabled for Persian).
+D6  Tests: E16 for stt/tts (no external destination, no DNS); no audio persisted (scan volumes/DB/logs
+    for audio magic bytes after test run); Permissions-Policy microphone=(self) still present; CSP media-src
+    blob:; Lint gate for SpeechRecognition; transcript masking test with a spoken (synthetic) secret
+    transcript; rate-limit and size-limit tests; Playwright e2e with a fake media stream (Chromium
+    flag use-fake-device-for-media-stream) verifying the dictation flow with the mock STT.
+GATES  G37, V-A4, V-A1/V-A2/V10 [M] PENDING with scripts, E16 complete.
+RED-RISK NOTES  fake STT/TTS containers in CI for plumbing (real models only nightly/owner);
+       browser autoplay and codec support; Safari/Chrome MediaRecorder mime differences (feature-detect,
+       fall back to the supported opus/webm or mp4 container and verify the backend accepts what the
+       browser sends - document supported browsers).
+##END-PHASE-14##
+
+##PHASE-15##
+PHASE 15 - OBSERVABILITY, ALERTS, USAGE, RETENTION, ADMIN UI
+GOAL  The system tells the owner when something is wrong, without any third-party service
+      and without leaking content.
+D1  Logging: JSON structlog fields ts, level, request_id, route, status, latency, tokens,
+    sensitivity, redaction_counts. Forbidden: bodies, auth headers, cookies, file names. Scrubber
+    over every record. Rotation: logs go to stdout; host-level rotation documented; a log volume
+    for squid only. Canary test (A6/G25): canaries injected in E2E never appear in logs.
+D2  Metrics: internal /metrics (Prometheus text format) reachable only on the internal network
+    (not routed by Caddy): platform overhead, provider TTFT/TTLB, error rates, tokens/cost, job queue
+    length, redaction rate, OCR confidence, RAM index size, disk usage, circuit breaker state. FULL
+    profile adds Prometheus + Grafana + Loki (local, no telemetry, pinned digests, no egress).
+D3  Alerts (DEV-2: no email, since there is no egress): alert engine inside a host/maintenance script
+    scripts/alerts.sh (cron/launchd documented) plus in-app banner and the /admin/health alert list; also
+    writes run/alerts.log and can invoke a local notification command configured by the owner
+    (PF_ALERT_CMD, executed with fixed argument vector, no shell). Alerts: egress deny spikes, login
+    failures, policy mismatch, provider auth errors, budget 80%/100%, disk > 85%, backup failure, restore
+    drill failure, audit chain mismatch, reconciliation mismatch, honeytoken failure, outbound circuit open,
+    encryption counter near limit, KEK unlock state change. Each alert has a simulation test (G26).
+D4  Usage and cost: GET /usage aggregations (day/week/month by profile), UI dashboard with chart, budget
+    status and trip state, quota settings.
+D5  Retention jobs via pfctl retention (pf_owner): per C2 retention list; writes audit_checkpoints before
+    deleting chain rows; dry-run; scheduled through a documented maintenance profile command; message_chunks
+    and idempotency cleanup by the worker.
+D6  Admin UI: Egress Audit page (verified marks), Sessions, Alerts list, Health, Keys status (counters),
+    Unlock state. Settings: watchlist editor, glossary, default sensitivity (reauth for change).
+D7  Tests: logging canary; metrics endpoint not exposed through Caddy (e2e requests /metrics => 404);
+    alert simulations; retention with checkpoints keeps chain verification valid; budget display; a11y
+    for new pages.
+GATES  G25, G26, G21 (re-run), A6 canary in logs, S-metrics available.
+RED-RISK NOTES  metrics cardinality/labels must never include content or ids that leak; Grafana/Loki images
+       pinned and offline; time-series tests use injected clock.
+##END-PHASE-15##
+
+##PHASE-16##
+PHASE 16 - BACKUP/DR, DUAL CONTROL, WORM DIGEST, EXPORT
+GOAL  Recoverability and protection against catastrophic operator error.
+D1  Backup (scripts/backup/*.sh run on the host/maintenance profile, never from backend/worker): pg_dump
+    custom format daily + WAL archiving to a restic repository with its own password (independent from the
+    KEK); files via restic incremental; retention 14 daily, 8 weekly, 12 monthly; offsite push through the
+    maintenance path only; restic repo init documented; the docker volumes are included; restic cache
+    hygiene. No Qdrant/Redis exist.
+D2  Escrow: docs and scripts for paper + USB escrow of backup password and KEK passphrase (optional Shamir
+    2-of-3 script using a vetted tool chosen under R-070 or documented manual procedure), onboarding warning
+    in the UI when escrow is not confirmed by the owner (flag in settings).
+D3  Restore drill: scripts/restore_drill.sh (clean VM/host or fresh compose project): install CORE, restore
+    from repository using escrow inputs, verify DB checksums, decrypt 10 sample conversations, rebuild the
+    lexical index, measure total time (<= 30 min) and write a JSON report; CI runs a SMALL-DATA version in an
+    ephemeral compose project ([D]); the real drill on different hardware is [M] (V14).
+D4  Export: POST /admin/export (reauth) producing an age-encrypted archive of conversations (JSON + Markdown)
+    and documents; pfctl export; restore-from-export import tool pfctl import (round-trip test).
+D5  Dual-Control Lite (ADR-017): pending_operations workflow for class C2 operations (global purge, KEK
+    rotation, full export, escrow regeneration, backup policy change, TOTP disable): reauth -> typed
+    confirmation phrase -> 24 h cooldown (cancellable, alert) -> execution requires a signature over the
+    operation nonce by an offline key (minisign/age-signature class, public key stored in DB) -> executed;
+    break-glass CLI on the host with KEK passphrase and audit record. Class C1 (delete one conversation/
+    project) = reauth + UI confirm only. Drill runbook RB-10.
+D6  WORM digest (ADR-023): host job scripts/worm_digest.sh appends daily (audit head hash, last attestation) to
+    /var/lib/pf-worm/heads.log with chattr +a on Linux [L]; macOS dev prints SKIP-DEV; pfctl audit verify
+    --heads FILE detects DB tampering (test: tamper with the DB, verify fails).
+D7  Runbooks written: RB-03, RB-04, RB-05, RB-09, RB-10, RB-11, RB-12.
+D8  Tests: backup/restore round trip on synthetic data; wrong escrow => clear failure; Dual-control state
+    machine (cooldown, cancel, signature invalid, replay of a used nonce, params_hash mismatch); break-glass
+    audit; export/import round trip; WORM verify with deleted/altered rows.
+GATES  G24 (restore drill: [D small / M real]), G11 (rotation + escrow drill), G38 complete, G42, A7 [M]
+       PENDING real hardware, V14 PENDING.
+RED-RISK NOTES  restic and WAL tooling versions in CI; timing assertions in drills must be generous in CI;
+       never put real escrow material in the repository; macOS vs Linux differences in chattr/permissions
+       (scripts detect OS explicitly and skip loudly).
+##END-PHASE-16##
+
+##PHASE-17##
+PHASE 17 - HARDENING, RELEASE GATE, ATTESTATION
+GOAL  Prove every claim. Produce the release candidate and the owner verification pack.
+D1  Security scans in CI (container-based, pinned digests): OWASP ZAP baseline against the e2e stack (no
+    new alerts above LOW without a documented waiver), Semgrep (python, typescript, docker, generic secrets
+    rulesets via local rule files vendored under infra/semgrep to avoid network), Bandit, Trivy (images + fs),
+    grype on SBOMs, gitleaks, pip-audit, npm audit. Fuzzing: Atheris (or hypothesis-based fuzz if Atheris is
+    unavailable on the arch, documented) on parsers (PDF/DOCX/XLSX/zip import, SSE parser, redactor inputs)
+    for a fixed time budget each in nightly, short smoke in CI.
+D2  Chaos suite (tests/chaos, CH-n numbering is fixed by this list): CH-1 provider cut mid-stream => PARTIAL, no duplicate
+    billing; CH-2 Postgres down 30 s => fail fast, 503, auto recovery, no half messages; CH-3 file volume full => upload 507,
+    chat continues; CH-4 job queue + volume failure => retry/backoff, no job loss; CH-5 Ollama down => LOCAL_ONLY clear error,
+    no OpenAI call; CH-6 worker killed mid-OCR => job returns, image blocked; CH-7 egress-gateway down => OpenAI profiles error,
+    local fine; CH-8 disk pressure => alarm at 85%, DB safe; CH-9 clock drift => TOTP/session safe behavior;
+    CH-10 redactor crash/timeout => zero external sends; CH-11 kill -9 backend during streaming/migration =>
+    state machine consistent after restart (stale STREAMING messages recovered to PARTIAL on boot).
+D3  Load/soak with k6 (container): 20 concurrent streams (mock provider, 500 tokens each) 15 min: errors <=
+    0.1%, overhead p95 <= 150 ms, backend RSS < 1.5 GB, no leaks; 6 h soak (nightly workflow or owner-run
+    [M]) tracking RSS/FDs.
+D4  Mutation testing score gate for privacy and crypto packages (>= 60% / >= 70%); a11y gate; ReDoS gate;
+    final coverage gates (A5); schema/OpenAPI drift gates.
+D5  Build attestation lite (ADR-025): scripts/deploy.sh refuses unless: every image pinned by digest;
+    cosign (key-based, offline private key owned by the owner) signatures on images and SBOM verify with the
+    owner's PUBLIC key stored in the repo; syft/grype show zero Critical/High without a signed waiver; check_all.sh
+    JSON report signed and consistent (commit SHA + image digests); build stage separation (dependency download
+    stage separate; build stage with --network=none from vendored caches). Negative CI tests prove deploy.sh
+    rejects a tampered digest/missing signature/failing SBOM. Reproducibility report (two consecutive builds,
+    digest comparison, differences listed; best effort).
+D6  scripts/check_all.sh: runs/aggregates EVERY gate in PART E; outputs JSON (id, class, status, evidence
+    path, commit SHA); docs/traceability.md filled (gate <-> requirement <-> ADR <-> test <-> evidence);
+    docs/verify.md V1-V14 updated with results; ALL runbooks RB-01..RB-13 complete; docs/threat-model.md
+    complete with residual risks (embeddings in pgvector unencrypted; old backups contain deleted data until
+    retention; OpenAI-side policy; OCR fidelity on very poor images => blocked, not guessed).
+D7  Nightly workflow (.github/workflows/nightly.yml, schedule): full corpora, mutation, fuzz, honeytoken
+    canary, real-model embedding benchmark, soak (reduced), dependency report (scripts/deps_report.sh), image
+    digest freshness report. Failures create no external notification; the owner reads Actions status.
+D8  Owner verification pack docs/OWNER_VERIFICATION.md: step-by-step [L] and [M] gates with exact commands
+    (reboot test for nft, LUKS check, chattr WORM, real OpenAI contract test, OCR on own screenshots, STT WER on
+    own recordings, restore on different hardware, 6 h soak), each with expected output and where to record PASS.
+D9  Release candidate: version file, CHANGELOG (conventional commits summary), tag v1.0.0-rc1 ONLY after all [D]
+    gates PASS; [L]/[M] PENDING items are listed. Final release tag v1.0.0 is the owner's act after PASS.
+D10 Trace scan over whole history (check_traces) PASS; dependency/license report; docs completeness check
+    (all ADRs 001-027 present, all runbooks present, all gates in traceability).
+GATES  ALL of PART E gate matrix class [D] PASS; G27, G28, G29, G30, G43 [D]; A1-A9 summary.
+RED-RISK NOTES  ZAP/semgrep rulesets requiring network -> vendor locally; long-running jobs exceeding runner
+       limits -> split and use workflow_dispatch/nightly; signing keys never in CI (CI verifies with the public
+       key only; signing happens on the owner's machine - the Agent prepares scripts and instructions); flaky
+       load numbers on shared runners - CI bounds are looser than release bounds, release bounds enforced in the
+       owner run [M] and nightly.
+##END-PHASE-17##
+
+================================================================================
+FINALIZATION (executed ONLY when the owner types the command "finalize" after Phase 17 and the owner's own
+verification of [L]/[M] gates)
+================================================================================
+  1. Confirm check_all.sh reports all gates PASS and main CI is green.
+  2. Replace the entire content of AGENT_DIRECTIVE.txt with EXACTLY these two lines (no other text):
+       This file was used only during development of this project.
+       It has been intentionally replaced with this stub; no instructions remain here.
+  3. Commit "chore: replace development directive with stub", push through the normal flow, CI green, report, STOP.
+  The full text remains in git history by design; the owner may purge history only on his own initiative.
+##END-PART-D##
+
+##PART-E##
+================================================================================
+PART E - GATES, REGISTERS, DECISIONS
+================================================================================
+
+E1. GATE MATRIX  (class: D = automated in CI, L = Linux host by owner, M = manual by owner)
+  ID   Gate                                           Class     Phase
+  G01  Data-boundary statement in README + UI banner  D         1, 8
+  G02  No third-party SaaS (egress + CSP e2e)         D         3, 8
+  G03  Local encrypted storage (canary scan A4)       D         5
+  G04  Three-level policy + fail-closed               D         10
+  G05  LOCAL_ONLY never reaches OpenAI (code+capture) D (L re-run) 10, 11
+  G06  store=false on every call                      D         7
+  G07  Egress allowlist (E1-E17)                      D (L re-run) 3
+  G08  Disk encryption + envelope encryption          D + L     5, 16
+  G09  AES-GCM, AAD, tamper                           D         5
+  G10  No secrets in git/images/logs                  D         1, 2, 15
+  G11  Rotation + escrow                              D + M     5, 16
+  G12  Argon2id + TOTP + lockout                      D         6
+  G13  Cookies + CSRF + Origin                        D         6
+  G14  CSP/XSS (e2e + ZAP)                            D         8, 17
+  G15  Rate limits + upload limits + bombs            D         6, 12
+  G16  Re-auth                                        D         6
+  G17  Redaction recall/precision                     D         9
+  G18  Persian identifiers                            D         9
+  G19  Exact preview == payload                       D         10
+  G20  Image sanitize + hash-bound approval + OCR     D + M     12
+  G21  Egress audit without content                   D         10, 15
+  G22  Container hardening                            D         3
+  G23  Healthchecks/restart behavior                  D         3, 11, 17
+  G24  Backup 3-2-1 + restore drill                   D + M     16
+  G25  Log scrubbing                                  D         15
+  G26  Alerts                                         D         15
+  G27  Coverage + all tests green                     D         17
+  G28  Chaos CH-1..CH-11                              D         17
+  G29  Load/soak                                      D + M     17
+  G30  Documentation complete                         D         17
+  G31  Proxy auth + reconciliation                    D         3, 10
+  G32  DDL integrity + drift                          D         4
+  G33  Crypto-shred (files + messages)                D         12, 13
+  G34  Streaming de-pseudonymization property test    D         10
+  G35  COEP/CORP/CSP/Permissions e2e                  D         8, 12
+  G36  Compose lint + smoke + VPN bind                D         3
+  G37  Voice privacy                                  D         14
+  G38  Proof-of-redaction + WORM                      D + L     10, 16
+  G39  Budget circuit breaker                         D         7
+  G40  Quarantine vault                               D         12
+  G41  Coding-profile redaction                       D         9
+  G42  Dual-control lite                              D + M     16
+  G43  Build/deploy attestation                       D         17
+  GX1-GX7 hygiene gates (Phase 1). A1-A9 acceptance criteria are covered by the gates
+  above (A1 G29/Phase 7, A2 G07, A3 G05, A4 G03, A5 G27, A6 G10, A7 G24, A8 G17, A9 G20/Phase 13).
+  Verify-at-build items V1-V14 are tracked in docs/verify.md with the phase that closes each.
+
+E2. ADDITIONS REGISTER (the 30 additional engineering ideas; each is part of the phase named)
+  ADD-01 Fresh-clone CI simulation in ci_local.sh (P1)
+  ADD-02 Case-collision and file-mode guards (P1)
+  ADD-03 Trace scanner over files and git history (P1)
+  ADD-04 Actions pinned by SHA, actionlint, minimal permissions, all-green aggregator (P1)
+  ADD-05 Environment classes [D]/[L]/[M] and the dev(macOS)/prod(Linux) split (B4)
+  ADD-06 nftables INPUT guard so containers cannot reach host services (P3)
+  ADD-07 Validation-error scrubber: never echo submitted input (P2)
+  ADD-08 Production guards: mock provider and test router impossible in production (P2, P7)
+  ADD-09 Startup self-test with fail-closed lock of external providers (P3, P7)
+  ADD-10 KEK check blob and unix-socket unlock (P5)
+  ADD-11 Single-process invariant with test (P2)
+  ADD-12 Policy-as-code tests over "docker compose config" (P3)
+  ADD-13 Reproducibility report and build stage separation (P17)
+  ADD-14 --dry-run on every destructive/rotation CLI (P5, P15, P16)
+  ADD-15 SBOM per image as CI artifact (P17)
+  ADD-16 Migration up/down/up and zero-drift autogenerate gate (P4)
+  ADD-17 OpenAPI drift gate and generated TS client (P8)
+  ADD-18 Property-based tests for crypto, state machine, de-pseudonymization (P5, P7, P10)
+  ADD-19 Mutation testing on privacy and crypto (P9, P17)
+  ADD-20 Nightly honeytoken canary with outbound circuit-breaker on failure (P10, P17)
+  ADD-21 Injected clock everywhere; no wall-clock dependence in tests (P2)
+  ADD-22 ReDoS gate over every regex (P9)
+  ADD-23 Unicode-adversarial redaction corpus (P9)
+  ADD-24 DNS exfiltration check: Unbound query log reconciled against allowed names (P3)
+  ADD-25 Startup ordering/readiness: one-shot migration under advisory lock (P4)
+  ADD-26 Memory/RSS bound and backpressure tests (P7, P17)
+  ADD-27 Safe-by-default settings validation (P2)
+  ADD-28 Accessibility gate with axe-core (P8)
+  ADD-29 Markdown XSS corpus (P8)
+  ADD-30 Positive-control in network capture and automated small restore drill in CI (P11, P16)
+
+E3. DEVIATIONS FROM THE ORIGINAL DESIGN (all justified; the Agent applies them as written)
+  DEV-1  Dev host is macOS, prod is Linux: host-level gates split into D/L/M (original assumed Linux only).
+  DEV-2  Alerts use local channels (banner, log, local command) because email needs egress that does not exist.
+  DEV-3  Compression only on static assets; SSE paths are never compressed/buffered.
+  DEV-4  Per-conversation stream lock is a session-level advisory lock on a dedicated connection (a
+         transaction-level lock would pin a transaction for the whole stream).
+  DEV-5  One backend process (original: 2 gunicorn workers) because the design keeps authoritative in-memory state.
+  DEV-6  conversation_keys is versioned (PK conversation_id, key_version) with a 4-byte dek_id identity so
+         the ciphertext header and rotation both work.
+  DEV-7  KEK check blob added to detect wrong passphrase/keyfile.
+  DEV-8  Added tables/columns the design needed but did not define: key_registry, preauth_tokens,
+         auth_throttle, user_settings, users.totp_last_step, users.must_change_password, embedding_model,
+         locked_at on jobs.
+  DEV-9  audit_checkpoints so retention can delete old chain rows without breaking verification.
+  DEV-10 Placeholder kinds are letters only (no underscore) so the placeholder grammar is unambiguous.
+  DEV-11 No ephemeral column in conversations: temporary chats never touch the database.
+  DEV-12 Optional "keep a secret in session RAM in LOCAL_ONLY" feature of the original is NOT built.
+  DEV-13 Backend never reads Squid logs; reconciliation runs as a separate read-only job.
+  DEV-14 Unbound runs on port 53 via a namespaced sysctl because Squid cannot target another DNS port.
+
+E4. AUDIT REGISTER (30 reviews of the source design performed while writing this file; each finding is
+    resolved by the cited phase/section. These are design reviews; runtime proof comes from the gates.)
+  01 Host OS mismatch (macOS dev vs Linux-only controls) -> B4, DEV-1
+  02 Caddy on net_public has an internet route -> C1.3 last forward rule, E17
+  03 Compression could buffer SSE -> C1.4, DEV-3
+  04 Email alerts impossible with closed egress -> P15, DEV-2
+  05 Multi-worker vs in-memory state (KEK, limits, index) -> B7, DEV-5
+  06 Cipher header dek_id vs per-conversation key rotation -> C2/C3, DEV-6
+  07 DEK_global storage undefined -> key_registry, DEV-8
+  08 Missing tables for pre-auth, throttle, settings, key registry -> C2, DEV-8
+  09 Transaction advisory lock held for whole stream -> C6, DEV-4
+  10 Placeholder grammar vs underscore in kinds -> C7, DEV-10
+  11 Validation errors echo secrets -> R-066, P2
+  12 Unbound non-root port 53 and Squid DNS port limits -> C1.2, DEV-14
+  13 Unbound refuse zone vs CNAME chains uncertainty -> C1.2 fallback, V5
+  14 Containers reaching host services (INPUT chain) -> C1.3, ADD-06
+  15 Secret file ownership across multiple uids; macOS differences -> C1.5
+  16 Postgres extension creation privilege and role split -> P3, P4
+  17 Model names/prices unknown to the Agent -> B7 seeded disabled, no invention
+  18 Mock provider/test router leaking into production -> B7, ADD-08
+  19 Nested directory, case-insensitive FS, line endings on macOS -> P1, R-045
+  20 Native wheels for arm64 vs amd64 -> R-052, verify_wheels.sh
+  21 Second OCR engine feasibility per architecture -> P12 fail-closed mode
+  22 Embedding runtime unspecified -> P13 benchmark rule
+  23 Supply-chain freshness policy -> R-070
+  24 CPU-bound redactor vs 2 s timeout -> P9 process pool, kill/recycle
+  25 Trusted Types default policy vs build tooling -> P8 D2
+  26 Audit chain concurrency -> C4 advisory lock
+  27 CI-green protocol gaps (clean clone, flaky tests, workflow drift) -> A5
+  28 AES-GCM nonce budget for global keys -> C3 counters
+  29 Retention vs hash-chain verification -> audit_checkpoints, DEV-9
+  30 Final stub procedure and trace-free history -> FINALIZATION, GX1
+
+E5. OWNER DECISIONS (the Agent asks in plain text, one question at a time, and waits)
+  OD-1  Production host (hardware, OS) and VPN choice (default Tailscale, optional WireGuard) - Phase 3/16
+  OD-2  Local model(s) to enable after the benchmark report - Phase 11
+  OD-3  Embedding runtime if benchmark results are within 2 points of each other - Phase 13
+  OD-4  Second OCR engine if benchmark is tied - Phase 12
+  OD-5  Persian TTS approach (local engine voice, OS voice, or disabled) - Phase 14
+  OD-6  Attended vs unattended unlock in production - Phase 5/16
+  OD-7  What the pre-existing nested PrivateForge/ directory is (only if it looks like a repository) - Phase 1
+  OD-8  spaCy English model md vs lg only if the borderline rule triggers - Phase 9
+  OD-9  Offsite backup target type - Phase 16
+  OD-10 OpenAI model IDs, context windows and prices per profile: ONLY the owner sets them with pfctl models set
+  OD-11 Shamir secret sharing for escrow: yes/no - Phase 16
+  The Agent never decides pricing policy, never chooses model names, never changes security thresholds.
+
+E6. OUT OF SCOPE FOR THIS DIRECTIVE (do not build; do not stub)
+  Live voice over WebSocket, code execution sandbox, web search proxy, image generation, WebAuthn/passkeys,
+  TPM sealing, ROI masks, full SLSA provenance, multi-user/sharing, plugins/connectors/custom GPT-like
+  features, native mobile apps, Mermaid/KaTeX rendering, cloud STT/TTS, in-session secret retention.
+
+E7. FIRST COMMAND CHECKLIST FOR THE OWNER (informational; the Agent ignores this block)
+  1) Place this file as AGENT_DIRECTIVE.txt in the repository root, commit, push.
+  2) Tell the Agent: "Read AGENT_DIRECTIVE.txt, obey PART A, execute PHASE 1, then hard stop."
+  3) After each report, review, then issue the next phase command.
+##END-PART-E##
+
+================================================================================
+END OF DIRECTIVE
 ================================================================================
