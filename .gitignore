@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# Coverage
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+coverage.xml
+lcov.info
+
+# Build output
+build/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+secrets/
+run/
+
+# Key material (synthetic fixtures under tests/fixtures/ are allowed)
+*.pem
+*.key
+!tests/fixtures/**/*.pem
+!tests/fixtures/**/*.key
+
+# Models and volumes
+models/
+volumes/
+
+# OS and IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
