@@ -1,0 +1,15 @@
+AGENT_DIRECTIVE.txt — Mandatory Rules for the Development Agent | Project PrivateForge
+Version: 0.1 (Initial)
+Date: 2025-12-19
+Absolute Rules
+Do not delete any file unless explicitly instructed in this document.
+Do not invent or add any feature that is not specified in the approved documents.
+Never write secrets, API keys, tokens, passwords, or any sensitive data into code, logs, commits, or files.
+Before running any test or CI, thoroughly review all changes under a microscope. If any potential issue exists, fix it first. A red or failing test is unacceptable.
+Commit after every meaningful change. At the end of each phase you must push and ensure the entire CI pipeline is fully green.
+Follow Fail-Closed behavior: on any ambiguity or error, choose the most restrictive and safest path.
+Language Rule
+All project files, code, comments, commit messages, and this directive must be written in English only.
+Session Start
+The agent must read this file completely at the beginning of every work session.
+================================================================================
