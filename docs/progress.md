@@ -6,7 +6,7 @@ is the CI run on that commit.
 
 | Phase | Name | Status | Date | Merge commit | Main CI | Gates passed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 01 | BASELINE, HYGIENE, CI FOUNDATION | IN PROGRESS | | | | |
+| 01 | BASELINE, HYGIENE, CI FOUNDATION | DONE | 2026-12-19 | `0b8eab2` (tag `phase-01`) | [run 50552185258](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/50552185258) | GX1-GX7 |
 | 02 | BACKEND AND FRONTEND TOOLCHAINS | PENDING | | | | |
 | 03 | INFRASTRUCTURE, EGRESS GATEWAY, HARDENING | PENDING | | | | |
 | 04 | DATABASE SCHEMA, MIGRATIONS, DATA ACCESS FOUNDATION | PENDING | | | | |
