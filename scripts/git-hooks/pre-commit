@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Pre-commit hook. Install once per clone:  git config core.hooksPath scripts/git-hooks
+# Runs the trace scan and gitleaks on staged changes plus the hygiene checks and
+# linters that exist so far. Never bypass with --no-verify (R-011).
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+scripts/check_traces.sh --staged
+scripts/run_gitleaks.sh --staged
+scripts/check_case_collisions.sh
+scripts/check_modes.sh
+scripts/check_line_endings.sh
+
+shell_files=()
+while IFS= read -r -d '' f; do
+  case "$f" in
+    *.sh | scripts/git-hooks/*) shell_files+=("$f") ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+if [[ ${#shell_files[@]} -gt 0 ]]; then
+  scripts/run_shellcheck.sh "${shell_files[@]}"
+fi
+
+if grep -Eq '^(\.github/workflows/|scripts/ci_local\.sh$)' < <(git diff --cached --name-only); then
+  scripts/check_workflow_parity.sh
+  scripts/run_actionlint.sh
+fi
