@@ -1,0 +1,19 @@
+# Runbooks
+
+Bodies are written in the phases that implement them.
+
+| ID | Title |
+| --- | --- |
+| RB-01 | OpenAI key rotation |
+| RB-02 | Suspected compromise |
+| RB-03 | Deploy/rollback |
+| RB-04 | Restore |
+| RB-05 | KEK/DEK rotation |
+| RB-06 | Offline TOTP reset |
+| RB-07 | Egress maintenance |
+| RB-08 | Disk full |
+| RB-09 | Purge/export |
+| RB-10 | Escrow/break-glass drill |
+| RB-11 | Budget breaker trip |
+| RB-12 | Audit/WORM mismatch |
+| RB-13 | STT/TTS failure |
