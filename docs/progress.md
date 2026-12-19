@@ -1,0 +1,25 @@
+# Progress
+
+One row per phase (R-061). "Merge commit" is the main commit after the
+fast-forward merge of the phase branch (the commit tagged `phase-NN`); "Main CI"
+is the CI run on that commit.
+
+| Phase | Name | Status | Date | Merge commit | Main CI | Gates passed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 01 | BASELINE, HYGIENE, CI FOUNDATION | IN PROGRESS | | | | |
+| 02 | BACKEND AND FRONTEND TOOLCHAINS | PENDING | | | | |
+| 03 | INFRASTRUCTURE, EGRESS GATEWAY, HARDENING | PENDING | | | | |
+| 04 | DATABASE SCHEMA, MIGRATIONS, DATA ACCESS FOUNDATION | PENDING | | | | |
+| 05 | CRYPTO AND KEY MANAGEMENT | PENDING | | | | |
+| 06 | AUTHENTICATION, SESSIONS, CSRF, RE-AUTH, AUDIT CHAIN | PENDING | | | | |
+| 07 | PROVIDERS, CHAT CORE, STREAMING, BUDGET BREAKER | PENDING | | | | |
+| 08 | FRONTEND SPA | PENDING | | | | |
+| 09 | REDACTOR ENGINE | PENDING | | | | |
+| 10 | PRIVACY GATEWAY INTEGRATION AND ROUTER | PENDING | | | | |
+| 11 | LOCAL MODEL (FULL PROFILE), LOCAL_ONLY PROOF | PENDING | | | | |
+| 12 | FILES, IMAGES, SCREENSHOTS, DOCUMENTS | PENDING | | | | |
+| 13 | RAG, MEMORY, PROJECTS, REPOSITORY IMPORT, TEMPORARY CHAT | PENDING | | | | |
+| 14 | VOICE (DICTATION AND READ-ALOUD, LOCAL ONLY) | PENDING | | | | |
+| 15 | OBSERVABILITY, ALERTS, USAGE, RETENTION, ADMIN UI | PENDING | | | | |
+| 16 | BACKUP/DR, DUAL CONTROL, WORM DIGEST, EXPORT | PENDING | | | | |
+| 17 | HARDENING, RELEASE GATE, ATTESTATION | PENDING | | | | |
