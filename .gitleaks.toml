@@ -1,0 +1,10 @@
+# gitleaks configuration (GX5). Default rules plus a path-scoped allowlist:
+# only synthetic fixtures under tests/fixtures/ may contain secret-shaped strings.
+title = "PrivateForge gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic test fixtures only (valid format, invalid value)"
+paths = ['''^tests/fixtures/''']
