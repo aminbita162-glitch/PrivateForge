@@ -1,0 +1,284 @@
+# PrivateForge compose stack (C1.5, B8, B9). Enforced by tests/infra/test_compose_policy.py.
+# Start: scripts/up.sh (preflight -> secrets -> certs -> docker compose --profile core up --wait).
+# Image digests come from infra/IMAGES.lock; own images build from digest-pinned bases.
+name: pf
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+  pids_limit: 256
+
+services:
+  caddy:
+    <<: *hardening
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    profiles: ["core", "full"]
+    user: "1000:1000"
+    group_add: ["10100"]
+    read_only: true
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    ports:
+      - "${PF_VPN_BIND_IP:?set PF_VPN_BIND_IP}:443:8443"
+    environment:
+      XDG_CONFIG_HOME: /config
+      XDG_DATA_HOME: /data
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./run/certs/caddy:/certs:ro
+      - ./frontend/dist:/srv:ro
+    tmpfs:
+      - /config:uid=1000,gid=1000,mode=0700
+      - /data:uid=1000,gid=1000,mode=0700
+      - /tmp
+    networks:
+      - net_public
+      - net_web
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--no-check-certificate", "https://127.0.0.1:8443/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  backend:
+    <<: *hardening
+    build:
+      context: ./backend
+      target: backend
+    image: pf-backend:local
+    profiles: ["core", "full"]
+    user: "10001:10001"
+    group_add: ["10100"]
+    read_only: true
+    mem_limit: 1g
+    cpus: 2.0
+    environment:
+      PF_ENV: development
+      OPENAI_BASE_URL: https://api.openai.com/v1
+      PF_EGRESS_PROXY_HOST: egress-gateway:3128
+      PF_EGRESS_PROXY_AUTH_FILE: /run/secrets/egress_proxy_auth
+      NO_PROXY: postgres,ollama,stt,tts,localhost,127.0.0.1
+    secrets:
+      - openai_api_key
+      - kek_keyfile
+      - db_password
+      - egress_proxy_auth
+      - pepper
+    tmpfs:
+      - /tmp
+    networks:
+      - net_web
+      - net_data
+      - net_llm
+      - net_egress_in
+    depends_on:
+      postgres:
+        condition: service_healthy
+      egress-gateway:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8000, timeout=3); c.request('GET', '/api/v1/health'); raise SystemExit(0 if c.getresponse().status == 200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  worker:
+    <<: *hardening
+    build:
+      context: ./backend
+      target: worker
+    image: pf-worker:local
+    profiles: ["core", "full"]
+    user: "10002:10002"
+    group_add: ["10100"]
+    read_only: true
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      PF_ENV: development
+    secrets:
+      - kek_keyfile
+      - db_password
+      - pepper
+    tmpfs:
+      - /tmp
+      - /run/pf-worker:uid=10002,gid=10002,mode=0700
+    networks:
+      - net_data
+      - net_llm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.workers.main", "--check"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  postgres:
+    <<: *hardening
+    image: pgvector/pgvector:0.8.7-pg16-trixie@sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8
+    profiles: ["core", "full"]
+    user: "999:999"
+    group_add: ["10100"]
+    mem_limit: 1g
+    cpus: 2.0
+    entrypoint: ["/pf/entrypoint.sh"]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./infra/postgres/entrypoint.sh:/pf/entrypoint.sh:ro
+      - ./infra/postgres/pg_hba.conf:/pf/pg_hba.conf:ro
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      - ./infra/postgres/init_roles.sh:/docker-entrypoint-initdb.d/20-init-roles.sh:ro
+      - ./run/certs/postgres:/certs:ro
+    tmpfs:
+      - /tmp
+      - /run/pf-tls:uid=999,gid=999,mode=0700
+      - /var/run/postgresql:uid=999,gid=999,mode=2775
+    networks:
+      - net_data
+    healthcheck:
+      test: ["CMD", "pg_isready", "--quiet", "--host", "/var/run/postgresql", "--username", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  egress-gateway:
+    <<: *hardening
+    build:
+      context: ./infra/egress
+    image: pf-egress-gateway:local
+    profiles: ["core", "full"]
+    user: "13:13"
+    group_add: ["10100"]
+    read_only: true
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    secrets:
+      - egress_proxy_passwd
+    volumes:
+      - squid_logs:/var/log/squid
+    tmpfs:
+      - /tmp
+      - /var/run/squid:uid=13,gid=13,mode=0750
+      - /var/spool/squid:uid=13,gid=13,mode=0750
+    networks:
+      net_egress_in:
+        ipv4_address: 172.30.0.2
+      net_egress_out:
+        ipv4_address: 172.31.0.2
+    depends_on:
+      unbound:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3128"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  unbound:
+    <<: *hardening
+    build:
+      context: ./infra/unbound
+    image: pf-unbound:local
+    profiles: ["core", "full"]
+    user: "101:102"
+    read_only: true
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    tmpfs:
+      - /tmp
+      - /run:uid=101,gid=102,mode=0755
+    networks:
+      net_egress_out:
+        ipv4_address: 172.31.0.3
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/53"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+networks:
+  net_public:
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-pub
+  net_web:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-web
+  net_data:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-data
+  net_llm:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-llm
+  net_egress_in:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-egin
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  net_egress_out:
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-out
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
+
+volumes:
+  pg_data:
+  squid_logs:
+
+secrets:
+  openai_api_key:
+    file: ./run/secrets/openai_api_key
+  kek_keyfile:
+    file: ./run/secrets/kek_keyfile
+  db_password:
+    file: ./run/secrets/db_password
+  egress_proxy_auth:
+    file: ./run/secrets/egress_proxy_auth
+  egress_proxy_passwd:
+    file: ./run/secrets/egress_proxy_passwd
+  pepper:
+    file: ./run/secrets/pepper
