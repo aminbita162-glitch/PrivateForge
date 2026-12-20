@@ -147,9 +147,7 @@ class KeyRegistry(Base):
     kek_id: Mapped[int] = mapped_column(nullable=False)
     dek_id: Mapped[int | None] = mapped_column(unique=True)
     wrapped: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
-    enc_count: Mapped[int] = mapped_column(
-        BigInteger, nullable=False, server_default=text("0")
-    )
+    enc_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
