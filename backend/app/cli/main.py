@@ -76,10 +76,14 @@ async def _with_lock(engine: AsyncEngine, key: str, run: Callable[[], Awaitable[
 
 
 async def cmd_migrate(settings: Settings) -> int:
-    """pfctl migrate: alembic upgrade head as pf_owner, one at a time."""
+    """pfctl migrate: alembic upgrade head as pf_owner, one at a time.
+
+    alembic runs in a worker thread: its env.py drives its own event loop with
+    asyncio.run, which cannot nest inside this coroutine's loop.
+    """
 
     async def run() -> None:
-        command.upgrade(alembic_config(), "head")
+        await asyncio.to_thread(command.upgrade, alembic_config(), "head")
 
     rc = await _with_lock(
         create_db_engine(settings, user=MIGRATION_USER), advisory.MIGRATION_LOCK, run

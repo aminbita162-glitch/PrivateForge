@@ -70,13 +70,15 @@ class User(Base):
     must_change_password: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
     totp_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     totp_enabled: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
-    totp_last_step: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
+    totp_last_step: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=text("0")
+    )
     role: Mapped[str] = mapped_column(Text, nullable=False)
     is_active: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    last_login_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RecoveryCode(Base):
@@ -88,7 +90,7 @@ class RecoveryCode(Base):
         UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     code_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    used_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Session(Base):
@@ -108,8 +110,8 @@ class Session(Base):
     last_seen_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
     idle_expires_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
     abs_expires_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
-    revoked_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
-    reauth_until: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
+    reauth_until: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
     reauth_scope: Mapped[str | None] = mapped_column(Text)
 
 
@@ -124,7 +126,7 @@ class PreauthToken(Base):
     ip_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
     ua_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
     expires_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
-    used_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuthThrottle(Base):
@@ -132,7 +134,7 @@ class AuthThrottle(Base):
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     failures: Mapped[int] = mapped_column(nullable=False)
-    locked_until: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    locked_until: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -145,11 +147,13 @@ class KeyRegistry(Base):
     kek_id: Mapped[int] = mapped_column(nullable=False)
     dek_id: Mapped[int | None] = mapped_column(unique=True)
     wrapped: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
-    enc_count: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
+    enc_count: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=text("0")
+    )
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    retired_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    retired_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ModelProfile(Base):
@@ -224,6 +228,7 @@ class Conversation(Base):
             name="fk_active_leaf",
             deferrable=True,
             initially="DEFERRED",
+            use_alter=True,
         ),
     )
 
@@ -245,7 +250,7 @@ class Conversation(Base):
     updated_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    deleted_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ConversationKey(Base):
@@ -260,7 +265,7 @@ class ConversationKey(Base):
     dek_wrapped: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     kek_id: Mapped[int] = mapped_column(nullable=False)
     dek_id: Mapped[int] = mapped_column(Integer, Identity(always=True), unique=True, nullable=False)
-    retired_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    retired_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Message(Base):
@@ -304,7 +309,7 @@ class Message(Base):
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    completed_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class MessageChunk(Base):
@@ -362,7 +367,7 @@ class File(Base):
     object_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     sha256: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     mime: Mapped[str] = mapped_column(Text, nullable=False)
-    size: Mapped[int] = mapped_column(nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     original_name_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     scan_status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'PENDING'"))
     scan_engine: Mapped[str] = mapped_column(
@@ -376,7 +381,7 @@ class File(Base):
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
-    deleted_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ObjectPurgeQueue(Base):
@@ -394,7 +399,7 @@ class Attachment(Base):
     message_id: Mapped[Any] = mapped_column(
         UUID, ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
     )
-    file_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("files.id"), primary_key=True)
+    file_id: Mapped[Any] = mapped_column(UUID, ForeignKey("files.id"), primary_key=True)
 
 
 class ImageApproval(Base):
@@ -414,7 +419,7 @@ class ImageApproval(Base):
     sanitized_sha256: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     state: Mapped[str] = mapped_column(Text, nullable=False)
     expires_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
-    decided_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class PseudonymMap(Base):
@@ -562,7 +567,7 @@ class AuditCheckpoint(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     chain: Mapped[str] = mapped_column(Text, nullable=False)
-    last_deleted_id: Mapped[int] = mapped_column(nullable=False)
+    last_deleted_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     chain_hash: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     ts: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

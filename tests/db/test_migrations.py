@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import Settings
 from app.db.drift import schema_drift
-from app.db.engine import MIGRATION_USER, create_db_engine
+from app.db.engine import create_migration_engine
 from conftest import alembic_for
 
 
@@ -24,9 +24,7 @@ def test_upgrade_downgrade_upgrade_on_fresh_database(
     command.upgrade(config, "head")
 
     async def seeds() -> list[tuple[str, str, bool]]:
-        engine = create_db_engine(
-            db_settings.model_copy(update={"db_name": scratch_db}), user=MIGRATION_USER
-        )
+        engine = create_migration_engine(db_settings, database=scratch_db)
         try:
             async with engine.connect() as conn:
                 rows = await conn.execute(
@@ -52,13 +50,15 @@ async def test_schema_drift_is_empty(app_engine: AsyncEngine) -> None:
     assert await schema_drift(app_engine) == []
 
 
-async def test_no_drift_after_full_cycle(db_settings: Settings, scratch_db: str) -> None:
+def test_no_drift_after_full_cycle(db_settings: Settings, scratch_db: str) -> None:
     """The scratch database, cycled to head, also matches the models (G32)."""
     command.upgrade(alembic_for(db_settings, scratch_db), "head")
-    engine = create_db_engine(
-        db_settings.model_copy(update={"db_name": scratch_db}), user=MIGRATION_USER
-    )
-    try:
-        assert await schema_drift(engine) == []
-    finally:
-        await engine.dispose()
+
+    async def drift() -> list[str]:
+        engine = create_migration_engine(db_settings, database=scratch_db)
+        try:
+            return await schema_drift(engine)
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(drift()) == []

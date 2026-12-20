@@ -49,11 +49,11 @@ async def test_enable_with_unset_model_rejected(
     """CHECK: is_enabled stays false while model_id is 'UNSET'."""
     profile_id = await _profile_id(app_session, "Fast")
     with pytest.raises(IntegrityError):
-        async with app_session.begin():
-            await app_session.execute(
-                text("UPDATE model_profiles SET is_enabled = true WHERE id = :id"),
-                {"id": profile_id},
-            )
+        await app_session.execute(
+            text("UPDATE model_profiles SET is_enabled = true WHERE id = :id"),
+            {"id": profile_id},
+        )
+    await app_session.rollback()
 
 
 async def test_openai_enable_without_prices_rejected(
@@ -62,14 +62,14 @@ async def test_openai_enable_without_prices_rejected(
     """CHECK: an openai profile needs model_id, context window AND prices."""
     profile_id = await _profile_id(app_session, "Standard")
     with pytest.raises(IntegrityError):
-        async with app_session.begin():
-            await app_session.execute(
-                text(
-                    "UPDATE model_profiles SET is_enabled = true, model_id = 'm',"
-                    " context_window = 100 WHERE id = :id"
-                ),
-                {"id": profile_id},
-            )
+        await app_session.execute(
+            text(
+                "UPDATE model_profiles SET is_enabled = true, model_id = 'm',"
+                " context_window = 100 WHERE id = :id"
+            ),
+            {"id": profile_id},
+        )
+    await app_session.rollback()
 
 
 async def test_local_enable_without_prices_allowed_then_rolled_back(

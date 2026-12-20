@@ -147,11 +147,11 @@ def upgrade() -> None:
         """,
         """
         CREATE TABLE budget_state (
-            window text NOT NULL,
+            "window" text NOT NULL,
             window_start timestamptz NOT NULL,
             spent_usd numeric(12,6) NOT NULL DEFAULT 0,
             reserved_usd numeric(12,6) NOT NULL DEFAULT 0,
-            PRIMARY KEY (window, window_start)
+            PRIMARY KEY ("window", window_start)
         )
         """,
     )

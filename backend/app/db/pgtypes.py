@@ -3,12 +3,17 @@
 These are minimal column-type declarations so migrations and model metadata
 render and compare the same DDL; no pgvector Python package is part of the
 B5 stack. They contain no logic beyond rendering the type name.
+
+Registering them in the PostgreSQL dialect's ischema_names makes reflection
+return these types instead of an unrecognized-type warning, so the schema
+drift check (G32) can compare citext/vector columns.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from sqlalchemy import dialects
 from sqlalchemy.types import UserDefinedType
 
 
@@ -36,3 +41,9 @@ class VECTOR(UserDefinedType[bytes]):
 
     def __hash__(self) -> int:
         return hash((VECTOR, self.dimension))
+
+
+# Reflection support: the PostgreSQL dialect looks up extension types by name.
+pg_base = dialects.postgresql.base
+pg_base.ischema_names["citext"] = CITEXT
+pg_base.ischema_names["vector"] = VECTOR

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool, Pool
 
 from app.core.config import Settings
 
@@ -55,19 +56,33 @@ def ssl_context(ca_file: Path) -> ssl.SSLContext:
     return context
 
 
-def create_db_engine(settings: Settings, *, user: str | None = None) -> AsyncEngine:
-    """Async engine for the given role with the D2 hardening options."""
-    return create_async_engine(
-        db_url_for(settings, user=user or settings.db_user),
-        pool_size=POOL_SIZE,
-        max_overflow=0,
-        pool_pre_ping=True,
-        connect_args={
+def create_db_engine(
+    settings: Settings, *, user: str | None = None, poolclass: type[Pool] | None = None
+) -> AsyncEngine:
+    """Async engine for the given role with the D2 hardening options.
+
+    A custom poolclass (migrations use NullPool) replaces the sized pool.
+    """
+    options: dict[str, object] = {
+        "pool_pre_ping": True,
+        "connect_args": {
             "ssl": ssl_context(settings.db_ca_file),
             "timeout": CONNECT_TIMEOUT_S,
             "server_settings": {"statement_timeout": str(settings.db_statement_timeout_ms)},
         },
-    )
+    }
+    if poolclass is None:
+        options["pool_size"] = POOL_SIZE
+        options["max_overflow"] = 0
+    else:
+        options["poolclass"] = poolclass
+    return create_async_engine(db_url_for(settings, user=user or settings.db_user), **options)
+
+
+def create_migration_engine(settings: Settings, *, database: str | None = None) -> AsyncEngine:
+    """Engine for migrations as pf_owner (NullPool: one connection at a time)."""
+    effective = settings if database is None else settings.model_copy(update={"db_name": database})
+    return create_db_engine(effective, user=MIGRATION_USER, poolclass=NullPool)
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

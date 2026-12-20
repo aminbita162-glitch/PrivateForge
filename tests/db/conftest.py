@@ -23,12 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.cli.main import alembic_config
 from app.core.config import Settings
-from app.db.engine import (
-    MIGRATION_USER,
-    create_db_engine,
-    create_session_factory,
-    db_url_for,
-)
+from app.db.engine import MIGRATION_USER, create_db_engine, create_session_factory
 from app.db.models import User
 from app.db.tx import transaction
 from app.db.uuid7 import new_id
@@ -55,11 +50,9 @@ def scratch_db(db_settings: Settings) -> str:
 
 
 def alembic_for(settings: Settings, database: str) -> Config:
-    """Alembic Config pointing the migration URL at `database` (as pf_owner)."""
+    """Alembic Config pointing the migrations at `database` (default: pf)."""
     config = alembic_config()
-    config.attributes["db_url"] = db_url_for(
-        settings.model_copy(update={"db_name": database}), user=MIGRATION_USER
-    )
+    config.attributes["db_name"] = database
     return config
 
 
@@ -115,11 +108,28 @@ class UserRow:
 
 @pytest_asyncio.fixture
 async def make_user(app_session: AsyncSession, cleanup: Cleanup) -> AsyncIterator[UserRow]:
-    """Create one synthetic user (registered for cleanup) and yield it."""
+    """Create one synthetic user (with cascade-safe cleanup) and yield it.
+
+    Cleanup runs in reverse registration order, so the user delete is
+    registered first and executed last: conversation-less files, then
+    conversations (cascading to messages/chunks/keys/pseudonyms), then the
+    user itself.
+    """
     marker = new_id().hex
     email = f"u{marker}@test.invalid"
     user = User(id=new_id(), email=email, password_hash="x" * 32, role="user")
     async with transaction(app_session):
         app_session.add(user)
+    by_email = "SELECT id FROM users WHERE email = :email"
     cleanup("DELETE FROM users WHERE email = :email", {"email": email})
+    cleanup(
+        "DELETE FROM conversations WHERE user_id IN (SELECT id FROM users"
+        " WHERE email = :email)",
+        {"email": email},
+    )
+    cleanup(
+        "DELETE FROM files WHERE conversation_id IS NULL AND user_id IN"
+        " (SELECT id FROM users WHERE email = :email)",
+        {"email": email},
+    )
     yield UserRow(marker=marker, email=email, user_id=user.id)
