@@ -23,7 +23,23 @@ docs/                   baseline, progress, verify, ADRs, runbooks, registers
 infra/                  IMAGES.lock (pinned container digests); later infra files
 scripts/                hygiene checks, ci_local.sh, git-hooks/
 tests/hygiene/          self-tests of the hygiene checks
-backend/  frontend/     added in Phase 2
+backend/                FastAPI app (app/), tests/, hashed requirements*.txt
+frontend/               Vite + React + TypeScript SPA, package-lock.json
+```
+
+## Toolchains
+
+Python (`.python-version`) and Node (`.nvmrc`) run inside digest-pinned containers
+(`infra/IMAGES.lock`) both locally and in CI, so versions are identical on every
+machine. Virtual environments live in `.cache/ci/` (ignored). Python dependencies
+are locked with hashes by `scripts/lock.sh` and installed with `--require-hashes`;
+Node dependencies are installed with `npm ci` from `frontend/package-lock.json`.
+
+```
+make backend     # install, ruff, mypy, pytest + coverage report
+make frontend    # npm ci, eslint, tsc, vitest, build, dist CSP check
+make audit       # pip-audit, npm audit, trivy
+make lock        # regenerate backend/requirements*.txt
 ```
 
 ## Local CI
@@ -36,7 +52,7 @@ bash, Docker (pinned tool containers are pulled by digest).
 make ci          # scripts/ci_local.sh (mirror of CI, fresh clone)
 make hygiene     # hygiene checks on the working copy
 make lint        # shellcheck + actionlint (pinned containers)
-make test        # self-tests of the hygiene checks
+make test        # hygiene self-tests, backend and frontend tests
 ```
 
 `scripts/verify_tools.sh` prints local tool versions and fails if a pinned
