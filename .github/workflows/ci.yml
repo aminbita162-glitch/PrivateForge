@@ -70,7 +70,7 @@ jobs:
         run: scripts/backend.sh typecheck # parity:backend-typecheck
       - name: pytest with coverage (network none)
         run: scripts/backend.sh test # parity:backend-test
-      - name: Coverage thresholds (report-only until Phase 4)
+      - name: Coverage thresholds (R-068, enforced from Phase 4)
         run: scripts/backend.sh coverage # parity:backend-coverage
       - name: Lock drift
         run: scripts/verify_locks.sh # parity:backend-locks
@@ -114,6 +114,8 @@ jobs:
         run: scripts/frontend.sh audit # parity:npm-audit
       - name: Trivy fs (HIGH/CRITICAL)
         run: scripts/run_trivy.sh # parity:trivy
+      - name: Verify image pins (V1)
+        run: scripts/verify_images.sh # parity:verify-images
 
   net:
     name: net
@@ -147,6 +149,8 @@ jobs:
         run: scripts/net.sh egress # parity:net-egress
       - name: Smoke test through the published port (G36)
         run: scripts/net.sh smoke # parity:net-smoke
+      - name: Database schema and migrations (G32, V4)
+        run: scripts/net.sh db # parity:net-db
       - name: Container hardening (G22)
         run: scripts/check_hardening.sh # parity:net-hardening
       - name: Collect squid/unbound logs (kept only if secret-free)

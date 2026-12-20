@@ -7,17 +7,19 @@ B5 stack. They contain no logic beyond rendering the type name.
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy.types import UserDefinedType
 
 
-class CITEXT(UserDefinedType):
+class CITEXT(UserDefinedType[str]):
     """The citext extension type (case-insensitive text)."""
 
-    def get_col_spec(self) -> str:
+    def get_col_spec(self, **kw: Any) -> str:  # noqa: ANN401 - supertype signature
         return "CITEXT"
 
 
-class VECTOR(UserDefinedType):
+class VECTOR(UserDefinedType[bytes]):
     """The pgvector embedding type with a fixed dimension (1024, C2)."""
 
     def __init__(self, dimension: int) -> None:
@@ -26,7 +28,7 @@ class VECTOR(UserDefinedType):
             raise ValueError(msg)
         self.dimension = dimension
 
-    def get_col_spec(self) -> str:
+    def get_col_spec(self, **kw: Any) -> str:  # noqa: ANN401 - supertype signature
         return f"VECTOR({self.dimension})"
 
     def __eq__(self, other: object) -> bool:

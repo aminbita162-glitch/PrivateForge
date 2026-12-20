@@ -16,13 +16,13 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
     LargeBinary,
     MetaData,
     Numeric,
-    String,
     Text,
     UniqueConstraint,
     func,
@@ -62,23 +62,16 @@ def _ts() -> Mapped[Any]:
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("role IN ('owner','admin','user')", name="role"),)
 
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     email: Mapped[CITEXT] = mapped_column(CITEXT, nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    must_change_password: Mapped[bool] = mapped_column(
-        nullable=False, server_default=text("true")
-    )
+    must_change_password: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
     totp_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     totp_enabled: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
-    totp_last_step: Mapped[int] = mapped_column(
-        nullable=False, server_default=text("0")
-    )
-    role: Mapped[str] = mapped_column(
-        Text,
-        CheckConstraint("role IN ('owner','admin','user')", name="role"),
-        nullable=False,
-    )
+    totp_last_step: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
+    role: Mapped[str] = mapped_column(Text, nullable=False)
     is_active: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -88,9 +81,7 @@ class User(Base):
 
 class RecoveryCode(Base):
     __tablename__ = "recovery_codes"
-    __table_args__ = (
-        UniqueConstraint("user_id", "code_hash", name="uq_recovery_codes_user_code"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "code_hash", name="uq_recovery_codes_user_code"),)
 
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     user_id: Mapped[Any] = mapped_column(
@@ -147,19 +138,14 @@ class AuthThrottle(Base):
 
 class KeyRegistry(Base):
     __tablename__ = "key_registry"
+    __table_args__ = (CheckConstraint("kind IN ('KEK_CHECK','DEK_GLOBAL','K_AUDIT')", name="kind"),)
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
-    kind: Mapped[str] = mapped_column(
-        Text,
-        CheckConstraint("kind IN ('KEK_CHECK','DEK_GLOBAL','K_AUDIT')", name="kind"),
-        nullable=False,
-    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
     kek_id: Mapped[int] = mapped_column(nullable=False)
     dek_id: Mapped[int | None] = mapped_column(unique=True)
     wrapped: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
-    enc_count: Mapped[int] = mapped_column(
-        nullable=False, server_default=text("0")
-    )
+    enc_count: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -174,19 +160,14 @@ class ModelProfile(Base):
             " AND (provider = 'local' OR (price_in IS NOT NULL AND price_out IS NOT NULL)))",
             name="enable",
         ),
+        CheckConstraint("provider IN ('openai','local')", name="provider"),
     )
 
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
-    provider: Mapped[str] = mapped_column(
-        Text,
-        CheckConstraint("provider IN ('openai','local')", name="provider"),
-        nullable=False,
-    )
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
     api_flavor: Mapped[str | None] = mapped_column(Text)
-    model_id: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("'UNSET'")
-    )
+    model_id: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'UNSET'"))
     params: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'")
     )
@@ -211,6 +192,12 @@ class SystemPrompt(Base):
 
 class Project(Base):
     __tablename__ = "projects"
+    __table_args__ = (
+        CheckConstraint(
+            "default_sensitivity IN ('PUBLIC','SENSITIVE','LOCAL_ONLY')",
+            name="default_sensitivity",
+        ),
+    )
 
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     user_id: Mapped[Any] = mapped_column(
@@ -218,17 +205,9 @@ class Project(Base):
     )
     name_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     instructions_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
-    default_profile_id: Mapped[Any | None] = mapped_column(
-        UUID, ForeignKey("model_profiles.id")
-    )
+    default_profile_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("model_profiles.id"))
     default_sensitivity: Mapped[str] = mapped_column(
-        Text,
-        CheckConstraint(
-            "default_sensitivity IN ('PUBLIC','SENSITIVE','LOCAL_ONLY')",
-            name="default_sensitivity",
-        ),
-        nullable=False,
-        server_default=text("'SENSITIVE'"),
+        Text, nullable=False, server_default=text("'SENSITIVE'")
     )
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -238,14 +217,11 @@ class Project(Base):
 class Conversation(Base):
     __tablename__ = "conversations"
     __table_args__ = (
-        CheckConstraint(
-            "sensitivity IN ('PUBLIC','SENSITIVE','LOCAL_ONLY')", name="sensitivity"
-        ),
-        ForeignKey(
+        CheckConstraint("sensitivity IN ('PUBLIC','SENSITIVE','LOCAL_ONLY')", name="sensitivity"),
+        ForeignKeyConstraint(
             ["active_leaf_id"],
             ["messages.id"],
             name="fk_active_leaf",
-            ondelete="RESTRICT",
             deferrable=True,
             initially="DEFERRED",
         ),
@@ -258,13 +234,9 @@ class Conversation(Base):
     )
     title_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     sensitivity: Mapped[str] = mapped_column(Text, nullable=False)
-    model_profile_id: Mapped[Any | None] = mapped_column(
-        UUID, ForeignKey("model_profiles.id")
-    )
-    system_prompt_id: Mapped[Any | None] = mapped_column(
-        UUID, ForeignKey("system_prompts.id")
-    )
-    active_leaf_id: Mapped[Any | None] = mapped_column(UUID, use_alter=True)
+    model_profile_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("model_profiles.id"))
+    system_prompt_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("system_prompts.id"))
+    active_leaf_id: Mapped[Any | None] = mapped_column(UUID)
     pinned: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
     archived: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
     created_at: Mapped[Any] = mapped_column(
@@ -287,9 +259,7 @@ class ConversationKey(Base):
     key_version: Mapped[int] = mapped_column(primary_key=True)
     dek_wrapped: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     kek_id: Mapped[int] = mapped_column(nullable=False)
-    dek_id: Mapped[int] = mapped_column(
-        Integer, Identity(always=True), unique=True, nullable=False
-    )
+    dek_id: Mapped[int] = mapped_column(Integer, Identity(always=True), unique=True, nullable=False)
     retired_at: Mapped[Any] = mapped_column(DateTime(timezone=True))
 
 
@@ -297,9 +267,7 @@ class Message(Base):
     __tablename__ = "messages"
     __table_args__ = (
         UniqueConstraint("parent_id", "branch_index", name="uq_messages_parent_branch"),
-        CheckConstraint(
-            "role IN ('user','assistant','system','tool')", name="role"
-        ),
+        CheckConstraint("role IN ('user','assistant','system','tool')", name="role"),
         CheckConstraint(
             "status IN ('CREATED','PRIVACY_CHECK','AWAITING_APPROVAL','QUEUED',"
             "'STREAMING','COMPLETED','PARTIAL','CANCELLED','FAILED')",
@@ -329,9 +297,7 @@ class Message(Base):
     key_version: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     error_code: Mapped[str | None] = mapped_column(Text)
-    model_profile_id: Mapped[Any | None] = mapped_column(
-        UUID, ForeignKey("model_profiles.id")
-    )
+    model_profile_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("model_profiles.id"))
     tokens_in: Mapped[int | None] = mapped_column()
     tokens_out: Mapped[int | None] = mapped_column()
     cost_usd: Mapped[float | None] = mapped_column(Numeric(12, 6))
@@ -375,15 +341,12 @@ class IdempotencyKey(Base):
 class File(Base):
     __tablename__ = "files"
     __table_args__ = (
+        CheckConstraint("key_scope IN ('conversation','user_global')", name="key_scope"),
         CheckConstraint(
-            "key_scope IN ('conversation','user_global')", name="key_scope"
+            "scan_status IN ('PENDING','CLEAN','INFECTED','ERROR')",
+            name="scan_status",
         ),
-        CheckConstraint(
-            "scan_status IN ('PENDING','CLEAN','INFECTED','ERROR')", name="scan_status"
-        ),
-        CheckConstraint(
-            "scan_engine IN ('clamav','sandbox-only')", name="scan_engine"
-        ),
+        CheckConstraint("scan_engine IN ('clamav','sandbox-only')", name="scan_engine"),
         CheckConstraint(
             "(key_scope = 'conversation') = (conversation_id IS NOT NULL)",
             name="scope_conversation",
@@ -401,9 +364,7 @@ class File(Base):
     mime: Mapped[str] = mapped_column(Text, nullable=False)
     size: Mapped[int] = mapped_column(nullable=False)
     original_name_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
-    scan_status: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("'PENDING'")
-    )
+    scan_status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'PENDING'"))
     scan_engine: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'sandbox-only'")
     )
@@ -507,9 +468,7 @@ class Document(Base):
 
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     user_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("users.id"))
-    file_id: Mapped[Any | None] = mapped_column(
-        UUID, ForeignKey("files.id", ondelete="CASCADE")
-    )
+    file_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("files.id", ondelete="CASCADE"))
     title_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     status: Mapped[str | None] = mapped_column(Text)
 
@@ -552,9 +511,7 @@ class DocChunk(Base):
 class UsageLedger(Base):
     __tablename__ = "usage_ledger"
 
-    id: Mapped[int] = mapped_column(
-        BigInteger, Identity(), primary_key=True
-    )
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     user_id: Mapped[Any | None] = mapped_column(UUID)
     ts: Mapped[Any | None] = mapped_column(DateTime(timezone=True))
     model_profile_id: Mapped[Any | None] = mapped_column(UUID)
@@ -567,7 +524,7 @@ class EgressAudit(Base):
     __tablename__ = "egress_audit"
     __table_args__ = (Index("ix_egress_audit_ts", "ts"),)
 
-    id: Mapped[int] = mapped_column(BigIntegerWithIdentity, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     ts: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
     conversation_id: Mapped[Any | None] = mapped_column(
         UUID, ForeignKey("conversations.id", ondelete="SET NULL")
@@ -580,9 +537,7 @@ class EgressAudit(Base):
     status: Mapped[str | None] = mapped_column(Text)
     policy_version: Mapped[str | None] = mapped_column(Text)
     ruleset_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
-    sanitized_image_sha256: Mapped[list[bytes] | None] = mapped_column(
-        ARRAY(LargeBinary)
-    )
+    sanitized_image_sha256: Mapped[list[bytes] | None] = mapped_column(ARRAY(LargeBinary))
     attest_key_id: Mapped[int | None] = mapped_column()
     attestation: Mapped[bytes | None] = mapped_column(LargeBinary)
 
@@ -591,7 +546,7 @@ class AuditLog(Base):
     __tablename__ = "audit_log"
     __table_args__ = (Index("ix_audit_log_ts", "ts"),)
 
-    id: Mapped[int] = mapped_column(BigIntegerWithIdentity, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     ts: Mapped[Any] = mapped_column(DateTime(timezone=True), nullable=False)
     actor: Mapped[Any | None] = mapped_column(UUID)
     action: Mapped[str] = mapped_column(Text, nullable=False)
@@ -603,11 +558,9 @@ class AuditLog(Base):
 
 class AuditCheckpoint(Base):
     __tablename__ = "audit_checkpoints"
-    __table_args__ = (
-        CheckConstraint("chain IN ('audit_log','egress_audit')", name="chain"),
-    )
+    __table_args__ = (CheckConstraint("chain IN ('audit_log','egress_audit')", name="chain"),)
 
-    id: Mapped[int] = mapped_column(BigIntegerWithIdentity, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     chain: Mapped[str] = mapped_column(Text, nullable=False)
     last_deleted_id: Mapped[int] = mapped_column(nullable=False)
     chain_hash: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
@@ -655,9 +608,7 @@ class BudgetState(Base):
     __tablename__ = "budget_state"
 
     window: Mapped[str] = mapped_column(Text, primary_key=True)
-    window_start: Mapped[Any] = mapped_column(
-        DateTime(timezone=True), primary_key=True
-    )
+    window_start: Mapped[Any] = mapped_column(DateTime(timezone=True), primary_key=True)
     spent_usd: Mapped[float] = mapped_column(
         Numeric(12, 6), nullable=False, server_default=text("0")
     )

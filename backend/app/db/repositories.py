@@ -8,16 +8,13 @@ of sessions inside transactions opened by the caller (app.db.tx).
 from __future__ import annotations
 
 import uuid
-from typing import Generic, TypeVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Base
 
-ModelT = TypeVar("ModelT", bound=Base)
 
-
-class Repository(Generic[ModelT]):
+class Repository[ModelT: Base]:
     """Generic repository bound to one mapped class and one session."""
 
     model: type[ModelT]

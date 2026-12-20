@@ -57,7 +57,7 @@ case "$cmd" in
     ;;
   coverage)
     pf_container python none backend "$venv/bin/python" /work/scripts/check_coverage.py \
-      --mode report /work/.cache/ci/coverage.json
+      --mode enforce /work/.cache/ci/coverage.json
     ;;
   audit)
     ensure_tools

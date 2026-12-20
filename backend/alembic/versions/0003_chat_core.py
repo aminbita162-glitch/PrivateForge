@@ -6,6 +6,7 @@ Revises: 0002
 
 from __future__ import annotations
 
+import sqlalchemy as sa
 from alembic import op
 
 revision = "0003"
@@ -128,9 +129,11 @@ def upgrade() -> None:
                 'CANCELLED','FAILED'))
         )
         """,
-        "CREATE INDEX ix_messages_conversation_id_created_at ON messages (conversation_id, created_at)",
+        "CREATE INDEX ix_messages_conversation_id_created_at"
+        " ON messages (conversation_id, created_at)",
         "CREATE INDEX ix_messages_parent_id ON messages (parent_id)",
-        "CREATE UNIQUE INDEX uq_messages_root_branch ON messages (conversation_id, branch_index) WHERE parent_id IS NULL",
+        "CREATE UNIQUE INDEX uq_messages_root_branch"
+        " ON messages (conversation_id, branch_index) WHERE parent_id IS NULL",
         # C2: active_leaf_id FK is deferrable so a conversation and its first
         # message can be inserted in one transaction.
         "ALTER TABLE conversations ADD CONSTRAINT fk_active_leaf"
@@ -159,9 +162,12 @@ def upgrade() -> None:
         "CREATE INDEX ix_idempotency_keys_expires_at ON idempotency_keys (expires_at)",
     )
     for profile_id, display_name, provider in SEED_PROFILES:
-        op.execute(
-            "INSERT INTO model_profiles (id, display_name, provider, params, is_enabled)"
-            f" VALUES ('{profile_id}', '{display_name}', '{provider}', '{{}}', false)"
+        op.get_bind().execute(
+            sa.text(
+                "INSERT INTO model_profiles (id, display_name, provider, params, is_enabled)"
+                " VALUES (:id, :display_name, :provider, '{}'::jsonb, false)"
+            ),
+            {"id": profile_id, "display_name": display_name, "provider": provider},
         )
 
 

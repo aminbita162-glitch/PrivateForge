@@ -9,4 +9,4 @@ import uuid_utils
 
 def new_id() -> uuid.UUID:
     """Return a new UUIDv7 (time-ordered, 48-bit unix-ms prefix)."""
-    return uuid_utils.uuid7()
+    return uuid.UUID(str(uuid_utils.uuid7()))

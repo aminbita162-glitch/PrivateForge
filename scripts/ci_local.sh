@@ -71,6 +71,7 @@ run_step frontend-dist-csp scripts/frontend.sh dist-csp
 run_step pip-audit scripts/backend.sh audit
 run_step npm-audit scripts/frontend.sh audit
 run_step trivy scripts/run_trivy.sh
+run_step verify-images scripts/verify_images.sh
 
 # job: net (steps after a failure still run so the stack is always torn down)
 run_step net-tools scripts/net.sh tools
@@ -83,6 +84,7 @@ run_step net-up scripts/net.sh up
 run_step net-nft scripts/net.sh nft
 run_step net-egress scripts/net.sh egress
 run_step net-smoke scripts/net.sh smoke
+run_step net-db scripts/net.sh db
 run_step net-hardening scripts/check_hardening.sh
 run_step net-logs scripts/net.sh logs
 run_step net-down scripts/net.sh down

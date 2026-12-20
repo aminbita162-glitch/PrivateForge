@@ -160,13 +160,9 @@ def upgrade() -> None:
         f"GRANT SELECT, INSERT, UPDATE, DELETE ON {table} TO pf_app"
         for table in APP_TABLES
     ]
-    grants += [
-        f"GRANT SELECT, INSERT ON {table} TO pf_app" for table in AUDIT_TABLES
-    ]
+    grants += [f"GRANT SELECT, INSERT ON {table} TO pf_app" for table in AUDIT_TABLES]
     grants += [f"REVOKE UPDATE, DELETE ON {table} FROM pf_app" for table in AUDIT_TABLES]
-    grants += [
-        f"GRANT USAGE ON SEQUENCE {sequence} TO pf_app" for sequence in SEQUENCES
-    ]
+    grants += [f"GRANT USAGE ON SEQUENCE {sequence} TO pf_app" for sequence in SEQUENCES]
     _run(
         *grants,
         "ALTER DEFAULT PRIVILEGES FOR ROLE pf_owner IN SCHEMA public"

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # CI job "net" steps (Phase 3 D6), identical locally (scripts/ci_local.sh) and in CI.
-# Usage: scripts/net.sh tools|lint|up|nft|egress|smoke|logs|down
+# Usage: scripts/net.sh tools|lint|up|nft|egress|smoke|db|logs|down
 #   tools   host tools present (CI runner: missing htpasswd/nft are installed with apt)
 #   lint    docker compose config (hermetic env), negative control, policy tests
 #   up      secrets/certs (via sudo on Linux when needed) then scripts/up.sh
 #   nft     Linux: render infra/nft/pf.nft and load it (sudo nft); other hosts: SKIP-DEV
 #   egress  tests/net/egress_test.sh (with --require-linux on Linux)
 #   smoke   tests/net/smoke_test.sh
+#   db      V4 secret files, pfctl migrate + db-check, tests/db against the compose
+#           postgres (G32); a scratch database is created for the migration cycle
 #   logs    collect squid/unbound logs into .cache/ci/net-logs; kept only if secret-free
 #   down    docker compose down -v (only a stack this checkout started) and nft cleanup
 # Safety: a "pf" stack, or "pf" volumes, from another checkout are never touched.
@@ -149,6 +151,46 @@ case "$cmd" in
   smoke)
     tests/net/smoke_test.sh
     ;;
+  db)
+    if [[ ! -f "$marker" ]]; then
+      echo "FAIL: net db: the stack is not up (scripts/net.sh up)" >&2
+      exit 1
+    fi
+    # V4: the live secret tree must be group 10100 mode 0440 (Linux).
+    scripts/check_secret_files.sh
+    image="$(pf_image python)"
+    if ! docker network inspect pf_net_data >/dev/null 2>&1; then
+      echo "FAIL: net db: compose network pf_net_data not found" >&2
+      exit 1
+    fi
+    scratch="pf_migrate_test"
+    db_env=(
+      -e PF_DB_HOST=postgres -e PF_DB_PORT=5432 -e PF_DB_NAME=pf -e PF_DB_USER=pf_app
+      -e "PF_DB_PASSWORD_FILE=$root/run/secrets/db_password"
+      -e "PF_DB_CA_FILE=$root/run/certs/ca.pem"
+    )
+    db_run() {
+      docker run --rm --network pf_net_data --user "$(id -u):$(id -g)" --group-add 10100 \
+        -e HOME=/tmp -e LC_ALL=C.UTF-8 -e TZ=UTC -e PYTHONDONTWRITEBYTECODE=1 \
+        "${db_env[@]}" -v "$root:/work" "$@"
+    }
+    psql_root() {
+      docker compose --profile core exec -T postgres psql --no-psqlrc --quiet \
+        --username postgres --dbname postgres "$@"
+    }
+    psql_root -c "DROP DATABASE IF EXISTS $scratch" -c "CREATE DATABASE $scratch OWNER pf_owner"
+    rc=0
+    db_run -w /work/backend "$image" /work/.cache/ci/venv/bin/python -m app.cli.main migrate || rc=$?
+    db_run -w /work/backend "$image" /work/.cache/ci/venv/bin/python -m app.cli.main db-check || rc=$?
+    db_run -e "PF_TEST_MIGRATION_DB=$scratch" -e PYTHONPATH=/work/backend -w /work "$image" \
+      /work/.cache/ci/venv/bin/python -m pytest -c tests/pytest.ini --rootdir tests tests/db || rc=$?
+    psql_root -c "DROP DATABASE IF EXISTS $scratch" || true
+    if [[ $rc -ne 0 ]]; then
+      echo "FAIL: net db: schema, migrations or db tests failed" >&2
+      exit "$rc"
+    fi
+    echo "net db: PASS (V4, pfctl migrate + db-check, G32, tests/db)"
+    ;;
   logs)
     rm -rf "$logs"
     mkdir -p "$logs"
@@ -183,7 +225,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 tools|lint|up|nft|egress|smoke|logs|down" >&2
+    echo "usage: $0 tools|lint|up|nft|egress|smoke|db|logs|down" >&2
     exit 2
     ;;
 esac

@@ -58,9 +58,7 @@ def _out(message: str) -> None:
     sys.stdout.write(message + "\n")
 
 
-async def _with_lock(
-    engine: AsyncEngine, key: str, run: Callable[[], Awaitable[None]]
-) -> int:
+async def _with_lock(engine: AsyncEngine, key: str, run: Callable[[], Awaitable[None]]) -> int:
     """Run `run` while holding the session advisory lock `key` on one connection."""
     lock_conn: AsyncConnection = await engine.connect()
     try:
@@ -83,8 +81,9 @@ async def cmd_migrate(settings: Settings) -> int:
     async def run() -> None:
         command.upgrade(alembic_config(), "head")
 
-    rc = await _with_lock(create_db_engine(settings, user=MIGRATION_USER),
-                          advisory.MIGRATION_LOCK, run)
+    rc = await _with_lock(
+        create_db_engine(settings, user=MIGRATION_USER), advisory.MIGRATION_LOCK, run
+    )
     if rc == 0:
         _out("pfctl: migrations applied (head)")
     return rc
@@ -108,16 +107,12 @@ async def collect_problems(engine: AsyncEngine) -> list[str]:
     expected_tables = set(metadata.tables)
     async with engine.connect() as conn:
         extensions = {
-            str(row[0])
-            for row in await conn.execute(text("SELECT extname FROM pg_extension"))
+            str(row[0]) for row in await conn.execute(text("SELECT extname FROM pg_extension"))
         }
         for extension in REQUIRED_EXTENSIONS:
             if extension not in extensions:
                 problems.append(f"missing extension: {extension}")
-        roles = {
-            str(row[0])
-            for row in await conn.execute(text("SELECT rolname FROM pg_roles"))
-        }
+        roles = {str(row[0]) for row in await conn.execute(text("SELECT rolname FROM pg_roles"))}
         for role in REQUIRED_ROLES:
             if role not in roles:
                 problems.append(f"missing role: {role}")
@@ -135,9 +130,7 @@ async def collect_problems(engine: AsyncEngine) -> list[str]:
         for table in sorted(expected_tables & live_tables):
             granted = await _acl_privileges(conn, table, int(role_oid))
             wanted = set(
-                AUDIT_TABLE_PRIVILEGES
-                if table in AUDIT_INSERT_ONLY
-                else APP_TABLE_PRIVILEGES
+                AUDIT_TABLE_PRIVILEGES if table in AUDIT_INSERT_ONLY else APP_TABLE_PRIVILEGES
             )
             missing = wanted - granted
             if missing:

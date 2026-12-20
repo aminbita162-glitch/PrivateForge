@@ -28,8 +28,8 @@ python_version = "3.12"
 strict = true
 warn_unreachable = true
 files = [
-  "app", "tests", "../scripts/check_coverage.py", "../scripts/lib/verify_wheels.py",
-  "../tests/infra", "../tests/net",
+  "app", "alembic", "tests", "../scripts/check_coverage.py", "../scripts/lib/verify_wheels.py",
+  "../tests/infra", "../tests/net", "../tests/db",
 ]
 plugins = ["pydantic.mypy"]
 
@@ -43,6 +43,8 @@ minversion = "9.0"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["-ra", "--strict-markers", "--strict-config", "-p", "no:cacheprovider"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
   "error",
   # Listed in docs/SUPPRESSIONS.md: third-party import-time deprecation inside
@@ -58,5 +60,5 @@ source = ["app"]
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
-# R-068 thresholds are evaluated by scripts/check_coverage.py: report-only until
-# Phase 4, failing from Phase 4 on.
+# R-068 thresholds are evaluated by scripts/check_coverage.py and enforced by
+# scripts/backend.sh coverage since Phase 4 (backend total line >= 80%).

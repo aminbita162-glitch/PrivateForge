@@ -40,7 +40,8 @@ def upgrade() -> None:
             created_at timestamptz NOT NULL DEFAULT now(),
             deleted_at timestamptz,
             CONSTRAINT ck_files_key_scope CHECK (key_scope IN ('conversation','user_global')),
-            CONSTRAINT ck_files_scan_status CHECK (scan_status IN ('PENDING','CLEAN','INFECTED','ERROR')),
+            CONSTRAINT ck_files_scan_status CHECK (
+                scan_status IN ('PENDING','CLEAN','INFECTED','ERROR')),
             CONSTRAINT ck_files_scan_engine CHECK (scan_engine IN ('clamav','sandbox-only')),
             CONSTRAINT ck_files_scope_conversation CHECK (
                 (key_scope = 'conversation') = (conversation_id IS NOT NULL))

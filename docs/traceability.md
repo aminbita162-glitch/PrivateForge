@@ -39,3 +39,17 @@ Maps each requirement / gate to its implementation and its test or check.
 | D2 secrets and certificates | 3 | scripts/render_secrets.sh, scripts/gen_certs.sh | tests/infra/test_scripts.sh | |
 | D1 worker placeholder | 3 | backend/app/workers/main.py | backend/tests/test_worker.py; compose healthcheck | |
 | V2 V3 V5 | 3 | docs/verify.md | CI net job | |
+| C2 migrations 0001-0006 | 4 | backend/alembic/versions/*, backend/alembic/env.py | tests/db/test_migrations.py (upgrade/downgrade/upgrade, drift); CI net-db | |
+| G32 schema drift | 4 | backend/app/db/models.py, app/db/drift.py | tests/db/test_migrations.py; pfctl db-check; CI net-db | |
+| D2 engine/session TLS verify-full | 4 | backend/app/db/engine.py | backend/tests/test_db.py; tests/db (real TLS); CI net-db | |
+| D2 transaction helper, advisory locks | 4 | backend/app/db/tx.py, app/db/advisory.py | backend/tests/test_db.py; tests/db/test_db_check.py | |
+| D2 repository skeletons | 4 | backend/app/db/repositories.py | backend/tests/test_db.py (import + metadata) | |
+| D3 pfctl migrate / db-check | 4 | backend/app/cli/main.py | backend/tests/test_cli.py; tests/db/test_db_check.py; CI net-db | |
+| D4 health db ok/down | 4 | backend/app/api/v1/health.py, app/main.py | backend/tests/test_health.py; tests/net/smoke_test.sh (db ok) | |
+| C2 grants (pf_app insert-only audit) | 4 | migration 0006 | tests/db/test_audit_grants.py; pfctl db-check | |
+| Files purge trigger | 4 | migration 0004 | tests/db/test_schema_integrity.py | |
+| fk_active_leaf deferrable | 4 | migration 0003 | tests/db/test_active_leaf.py | |
+| Conversation cascade / crypto-shred basis | 4 | migration 0001-0006 FKs | tests/db/test_cascade.py | |
+| R-068 coverage (enforced) | 4 | scripts/check_coverage.py, scripts/backend.sh coverage | CI backend-coverage | |
+| V1 image pins | 1-4 | infra/IMAGES.lock, scripts/verify_images.sh | tests/infra/test_compose_policy.py; CI verify-images | |
+| V4 secret file permissions | 3-4 | scripts/render_secrets.sh, scripts/check_secret_files.sh | tests/infra/test_scripts.sh; CI net-db | |

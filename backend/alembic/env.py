@@ -8,7 +8,6 @@ migration cycle at a scratch database without touching PF_* settings).
 from __future__ import annotations
 
 import asyncio
-from typing import Any
 
 from alembic import context
 from sqlalchemy import URL, pool
