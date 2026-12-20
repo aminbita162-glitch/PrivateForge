@@ -43,10 +43,33 @@ run_step case-collisions scripts/check_case_collisions.sh
 run_step modes scripts/check_modes.sh
 run_step line-endings scripts/check_line_endings.sh
 run_step parity scripts/check_workflow_parity.sh
+run_step toolchain-pins scripts/check_toolchain_pins.sh
 run_step selftest tests/hygiene/test_checks.sh
 run_step shellcheck scripts/run_shellcheck.sh
 run_step actionlint scripts/run_actionlint.sh
 run_step gitleaks scripts/run_gitleaks.sh --history
+
+# job: backend
+run_step backend-install scripts/backend.sh install
+run_step backend-lint scripts/backend.sh lint
+run_step backend-typecheck scripts/backend.sh typecheck
+run_step backend-test scripts/backend.sh test
+run_step backend-coverage scripts/backend.sh coverage
+run_step backend-locks scripts/verify_locks.sh
+run_step backend-wheels scripts/verify_wheels.sh
+
+# job: frontend
+run_step frontend-install scripts/verify_npm_lock.sh
+run_step frontend-lint scripts/frontend.sh lint
+run_step frontend-typecheck scripts/frontend.sh typecheck
+run_step frontend-test scripts/frontend.sh test
+run_step frontend-build scripts/frontend.sh build
+run_step frontend-dist-csp scripts/frontend.sh dist-csp
+
+# job: deps-audit
+run_step pip-audit scripts/backend.sh audit
+run_step npm-audit scripts/frontend.sh audit
+run_step trivy scripts/run_trivy.sh
 
 if [[ ${#failed[@]} -ne 0 ]]; then
   echo "ci_local: FAIL (${failed[*]})"

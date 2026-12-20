@@ -3,6 +3,7 @@ name: CI
 # Every run step of a job except "all-green" carries "# parity:<id>" and has an
 # identical "run_step <id> <command>" line in scripts/ci_local.sh (R-050).
 # Actions are pinned by full commit SHA (R-054); only actions/* by GitHub.
+# Toolchains run in digest-pinned containers (infra/IMAGES.lock), identical to local.
 
 on:
   push:
@@ -41,6 +42,8 @@ jobs:
         run: scripts/check_line_endings.sh # parity:line-endings
       - name: Workflow parity with ci_local.sh (GX3)
         run: scripts/check_workflow_parity.sh # parity:parity
+      - name: Toolchain pin consistency
+        run: scripts/check_toolchain_pins.sh # parity:toolchain-pins
       - name: Hygiene check self-tests
         run: tests/hygiene/test_checks.sh # parity:selftest
       - name: shellcheck (GX6)
@@ -50,9 +53,71 @@ jobs:
       - name: gitleaks over full history (GX5)
         run: scripts/run_gitleaks.sh --history # parity:gitleaks
 
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install hashed requirements (uv, --require-hashes)
+        run: scripts/backend.sh install # parity:backend-install
+      - name: ruff check and format --check
+        run: scripts/backend.sh lint # parity:backend-lint
+      - name: mypy --strict
+        run: scripts/backend.sh typecheck # parity:backend-typecheck
+      - name: pytest with coverage (network none)
+        run: scripts/backend.sh test # parity:backend-test
+      - name: Coverage thresholds (report-only until Phase 4)
+        run: scripts/backend.sh coverage # parity:backend-coverage
+      - name: Lock drift
+        run: scripts/verify_locks.sh # parity:backend-locks
+      - name: Wheels for manylinux x86_64 and aarch64
+        run: scripts/verify_wheels.sh # parity:backend-wheels
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: npm ci with unchanged lockfile
+        run: scripts/verify_npm_lock.sh # parity:frontend-install
+      - name: eslint
+        run: scripts/frontend.sh lint # parity:frontend-lint
+      - name: tsc --noEmit
+        run: scripts/frontend.sh typecheck # parity:frontend-typecheck
+      - name: vitest
+        run: scripts/frontend.sh test # parity:frontend-test
+      - name: vite build
+        run: scripts/frontend.sh build # parity:frontend-build
+      - name: dist has no inline script or style
+        run: scripts/frontend.sh dist-csp # parity:frontend-dist-csp
+
+  deps-audit:
+    name: deps-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: pip-audit
+        run: scripts/backend.sh audit # parity:pip-audit
+      - name: npm audit (production, high)
+        run: scripts/frontend.sh audit # parity:npm-audit
+      - name: Trivy fs (HIGH/CRITICAL)
+        run: scripts/run_trivy.sh # parity:trivy
+
   all-green:
     name: all-green
-    needs: [hygiene]
+    needs: [hygiene, backend, frontend, deps-audit]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -62,4 +127,4 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           printf '%s\n' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          printf '%s\n' "$NEEDS_JSON" | jq -e 'length > 0 and all(.[]; .result == "success")' >/dev/null
+          printf '%s\n' "$NEEDS_JSON" | jq -e 'length == 4 and all(.[]; .result == "success")' >/dev/null
