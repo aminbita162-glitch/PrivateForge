@@ -127,6 +127,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Host tools (htpasswd, openssl, nft on Linux)
+        run: scripts/net.sh tools # parity:net-tools
       - name: Infrastructure script self-tests
         run: tests/infra/test_scripts.sh # parity:net-infra-selftest
       - name: npm ci (frontend dist is served by caddy)
@@ -157,6 +159,7 @@ jobs:
           name: net-logs
           path: .cache/ci/net-logs/
           if-no-files-found: ignore
+          include-hidden-files: true
           retention-days: 7
       - name: Tear down (compose down -v, nft table removed)
         if: always()

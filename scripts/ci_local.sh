@@ -73,6 +73,7 @@ run_step npm-audit scripts/frontend.sh audit
 run_step trivy scripts/run_trivy.sh
 
 # job: net (steps after a failure still run so the stack is always torn down)
+run_step net-tools scripts/net.sh tools
 run_step net-infra-selftest tests/infra/test_scripts.sh
 run_step net-frontend-install scripts/frontend.sh install
 run_step net-frontend-build scripts/frontend.sh build

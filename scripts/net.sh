@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # CI job "net" steps (Phase 3 D6), identical locally (scripts/ci_local.sh) and in CI.
-# Usage: scripts/net.sh lint|up|nft|egress|smoke|logs|down
+# Usage: scripts/net.sh tools|lint|up|nft|egress|smoke|logs|down
+#   tools   host tools present (CI runner: missing htpasswd/nft are installed with apt)
 #   lint    docker compose config (hermetic env), negative control, policy tests
 #   up      secrets/certs (via sudo on Linux when needed) then scripts/up.sh
 #   nft     Linux: render infra/nft/pf.nft and load it (sudo nft); other hosts: SKIP-DEV
@@ -47,6 +48,42 @@ compose_hermetic() {
 
 cmd="${1:-}"
 case "$cmd" in
+  tools)
+    missing=()
+    for tool in docker openssl htpasswd curl git; do
+      command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+    done
+    if [[ $linux -eq 1 ]] && ! command -v nft >/dev/null 2>&1; then
+      missing+=(nft)
+    fi
+    if [[ ${#missing[@]} -gt 0 && $linux -eq 1 && "${CI:-}" == true ]]; then
+      pkgs=()
+      for tool in "${missing[@]}"; do
+        case "$tool" in
+          htpasswd) pkgs+=(apache2-utils) ;;
+          nft) pkgs+=(nftables) ;;
+          *) pkgs+=("$tool") ;;
+        esac
+      done
+      sudo -n apt-get update -qq
+      sudo -n apt-get install -y -qq --no-install-recommends "${pkgs[@]}"
+      missing=()
+    fi
+    if [[ ${#missing[@]} -gt 0 ]]; then
+      echo "FAIL: missing host tools: ${missing[*]}" >&2
+      exit 1
+    fi
+    docker compose version
+    openssl version
+    if [[ $linux -eq 1 ]]; then
+      nft --version
+      # Diagnostics for the C1.3 forward rules: with br_netfilter active, traffic
+      # between containers on one bridge also traverses the inet forward hook.
+      echo "br_netfilter loaded: $(grep -c '^br_netfilter ' /proc/modules || true)"
+      sysctl net.bridge.bridge-nf-call-iptables 2>/dev/null || echo "net.bridge.bridge-nf-call-iptables: n/a"
+    fi
+    echo "PASS: host tools present"
+    ;;
   lint)
     mkdir -p "$root/.cache/ci"
     compose_hermetic --profile core config --quiet
@@ -85,12 +122,8 @@ case "$cmd" in
       exit 0
     fi
     if ! command -v nft >/dev/null 2>&1; then
-      if [[ "${CI:-}" == true ]]; then
-        sudo -n apt-get install -y --no-install-recommends nftables >/dev/null
-      else
-        echo "FAIL: nft not installed" >&2
-        exit 1
-      fi
+      echo "FAIL: nft not installed (scripts/net.sh tools)" >&2
+      exit 1
     fi
     scripts/render_nft.sh
     as_root nft -c -f run/nft/pf.nft
@@ -143,7 +176,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 lint|up|nft|egress|smoke|logs|down" >&2
+    echo "usage: $0 tools|lint|up|nft|egress|smoke|logs|down" >&2
     exit 2
     ;;
 esac
