@@ -120,11 +120,9 @@ async def make_user(app_session: AsyncSession, cleanup: Cleanup) -> AsyncIterato
     user = User(id=new_id(), email=email, password_hash="x" * 32, role="user")
     async with transaction(app_session):
         app_session.add(user)
-    by_email = "SELECT id FROM users WHERE email = :email"
     cleanup("DELETE FROM users WHERE email = :email", {"email": email})
     cleanup(
-        "DELETE FROM conversations WHERE user_id IN (SELECT id FROM users"
-        " WHERE email = :email)",
+        "DELETE FROM conversations WHERE user_id IN (SELECT id FROM users WHERE email = :email)",
         {"email": email},
     )
     cleanup(

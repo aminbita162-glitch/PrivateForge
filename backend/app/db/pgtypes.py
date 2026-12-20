@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import dialects
+from sqlalchemy.dialects import postgresql as pg_dialects
 from sqlalchemy.types import UserDefinedType
 
 
@@ -44,6 +44,6 @@ class VECTOR(UserDefinedType[bytes]):
 
 
 # Reflection support: the PostgreSQL dialect looks up extension types by name.
-pg_base = dialects.postgresql.base
+pg_base = pg_dialects.base
 pg_base.ischema_names["citext"] = CITEXT
 pg_base.ischema_names["vector"] = VECTOR
