@@ -19,8 +19,9 @@ git clone --quiet --no-local "$src" "$tmp/repo"
 cd "$tmp/repo"
 git checkout --quiet --detach "$rev"
 
-# Same environment as the CI workflow (R-052f).
+# Same environment as the CI workflow (R-052f; job "net": PF_VPN_BIND_IP, PF_VPN_IFACE).
 export LC_ALL=C.UTF-8 TZ=UTC
+export PF_VPN_BIND_IP=127.0.0.1 PF_VPN_IFACE=lo
 
 failed=()
 run_step() {
@@ -70,6 +71,20 @@ run_step frontend-dist-csp scripts/frontend.sh dist-csp
 run_step pip-audit scripts/backend.sh audit
 run_step npm-audit scripts/frontend.sh audit
 run_step trivy scripts/run_trivy.sh
+
+# job: net (steps after a failure still run so the stack is always torn down)
+run_step net-infra-selftest tests/infra/test_scripts.sh
+run_step net-frontend-install scripts/frontend.sh install
+run_step net-frontend-build scripts/frontend.sh build
+run_step net-backend-install scripts/backend.sh install
+run_step net-compose-lint scripts/net.sh lint
+run_step net-up scripts/net.sh up
+run_step net-nft scripts/net.sh nft
+run_step net-egress scripts/net.sh egress
+run_step net-smoke scripts/net.sh smoke
+run_step net-hardening scripts/check_hardening.sh
+run_step net-logs scripts/net.sh logs
+run_step net-down scripts/net.sh down
 
 if [[ ${#failed[@]} -ne 0 ]]; then
   echo "ci_local: FAIL (${failed[*]})"

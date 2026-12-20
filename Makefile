@@ -1,5 +1,5 @@
 # Thin wrappers over scripts/ (see README.md).
-.PHONY: ci lint test hygiene backend frontend audit lock
+.PHONY: ci lint test hygiene backend frontend audit lock up down net
 
 ci:
 	scripts/ci_local.sh
@@ -46,3 +46,18 @@ audit:
 
 lock:
 	scripts/lock.sh
+
+up:
+	scripts/up.sh
+
+down:
+	docker compose --profile core down
+
+net:
+	tests/infra/test_scripts.sh
+	scripts/net.sh lint
+	scripts/net.sh up
+	scripts/net.sh nft
+	scripts/net.sh egress
+	scripts/net.sh smoke
+	scripts/check_hardening.sh

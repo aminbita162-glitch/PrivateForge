@@ -115,9 +115,56 @@ jobs:
       - name: Trivy fs (HIGH/CRITICAL)
         run: scripts/run_trivy.sh # parity:trivy
 
+  net:
+    name: net
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PF_VPN_BIND_IP: 127.0.0.1
+      PF_VPN_IFACE: lo
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Infrastructure script self-tests
+        run: tests/infra/test_scripts.sh # parity:net-infra-selftest
+      - name: npm ci (frontend dist is served by caddy)
+        run: scripts/frontend.sh install # parity:net-frontend-install
+      - name: vite build (mounted read-only at /srv)
+        run: scripts/frontend.sh build # parity:net-frontend-build
+      - name: Python venv for the policy tests
+        run: scripts/backend.sh install # parity:net-backend-install
+      - name: Compose lint and policy-as-code tests (G36, ADD-12)
+        run: scripts/net.sh lint # parity:net-compose-lint
+      - name: Preflight, secrets, certs, build, up --wait (G36)
+        run: scripts/net.sh up # parity:net-up
+      - name: Load the nftables ruleset (sudo nft, Linux)
+        run: scripts/net.sh nft # parity:net-nft
+      - name: Egress tests E1-E17 --require-linux (G07, G31)
+        run: scripts/net.sh egress # parity:net-egress
+      - name: Smoke test through the published port (G36)
+        run: scripts/net.sh smoke # parity:net-smoke
+      - name: Container hardening (G22)
+        run: scripts/check_hardening.sh # parity:net-hardening
+      - name: Collect squid/unbound logs (kept only if secret-free)
+        if: always()
+        run: scripts/net.sh logs # parity:net-logs
+      - name: Upload squid/unbound logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: net-logs
+          path: .cache/ci/net-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Tear down (compose down -v, nft table removed)
+        if: always()
+        run: scripts/net.sh down # parity:net-down
+
   all-green:
     name: all-green
-    needs: [hygiene, backend, frontend, deps-audit]
+    needs: [hygiene, backend, frontend, deps-audit, net]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -127,4 +174,4 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           printf '%s\n' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          printf '%s\n' "$NEEDS_JSON" | jq -e 'length == 4 and all(.[]; .result == "success")' >/dev/null
+          printf '%s\n' "$NEEDS_JSON" | jq -e 'length == 5 and all(.[]; .result == "success")' >/dev/null
