@@ -1,0 +1,180 @@
+"""pfctl command line entry point (Phase 4 D3): migrate and db-check.
+
+argparse only (Typer is not allowed, D3). Migrations run as pf_owner guarded
+by a session-level advisory lock so only one pfctl migrate can run at a time.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Final
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from app.core.config import Settings
+from app.db import advisory
+from app.db.drift import schema_drift
+from app.db.engine import MIGRATION_USER, create_db_engine
+from app.db.models import AUDIT_INSERT_ONLY, metadata
+
+#: Exit code when the migration lock is held by another process.
+LOCK_HELD: Final = 1
+#: Backend directory (holds alembic.ini).
+BACKEND_DIR: Final = Path(__file__).resolve().parents[2]
+#: Extensions the schema requires (C2: created by the init script).
+REQUIRED_EXTENSIONS: Final = ("citext", "vector")
+#: Roles the schema requires (C2).
+REQUIRED_ROLES: Final = ("pf_owner", "pf_app")
+#: Privileges pf_app must have on application tables (C2).
+APP_TABLE_PRIVILEGES: Final = ("SELECT", "INSERT", "UPDATE", "DELETE")
+#: Privileges pf_app must have on the audit tables (C2).
+AUDIT_TABLE_PRIVILEGES: Final = ("SELECT", "INSERT")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The pfctl argument parser."""
+    parser = argparse.ArgumentParser(prog="pfctl", description="PrivateForge control CLI")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers.add_parser("migrate", help="run alembic upgrade head as pf_owner")
+    subparsers.add_parser("db-check", help="verify extensions, roles, grants and schema")
+    return parser
+
+
+def alembic_config() -> Config:
+    """Alembic configuration for this checkout (URL comes from PF_* settings)."""
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    return config
+
+
+def _out(message: str) -> None:
+    sys.stdout.write(message + "\n")
+
+
+async def _with_lock(
+    engine: AsyncEngine, key: str, run: Callable[[], Awaitable[None]]
+) -> int:
+    """Run `run` while holding the session advisory lock `key` on one connection."""
+    lock_conn: AsyncConnection = await engine.connect()
+    try:
+        if not await advisory.try_session_lock(lock_conn, key):
+            _out(f"pfctl: another process holds the {key} lock; nothing done")
+            return LOCK_HELD
+        try:
+            await run()
+        finally:
+            await advisory.session_unlock(lock_conn, key)
+    finally:
+        await lock_conn.close()
+        await engine.dispose()
+    return 0
+
+
+async def cmd_migrate(settings: Settings) -> int:
+    """pfctl migrate: alembic upgrade head as pf_owner, one at a time."""
+
+    async def run() -> None:
+        command.upgrade(alembic_config(), "head")
+
+    rc = await _with_lock(create_db_engine(settings, user=MIGRATION_USER),
+                          advisory.MIGRATION_LOCK, run)
+    if rc == 0:
+        _out("pfctl: migrations applied (head)")
+    return rc
+
+
+async def _acl_privileges(conn: AsyncConnection, table: str, role_oid: int) -> set[str]:
+    """Privileges `role_oid` holds on `public.table` (plain ACL inspection)."""
+    result = await conn.execute(
+        text(
+            "SELECT acl.privilege_type FROM pg_class c, aclexplode(c.relacl) AS acl"
+            " WHERE c.oid = to_regclass(:table) AND acl.grantee = :role_oid"
+        ),
+        {"table": f"public.{table}", "role_oid": role_oid},
+    )
+    return {str(row[0]) for row in result}
+
+
+async def collect_problems(engine: AsyncEngine) -> list[str]:
+    """db-check logic: every rule violation as one line (empty = healthy)."""
+    problems: list[str] = []
+    expected_tables = set(metadata.tables)
+    async with engine.connect() as conn:
+        extensions = {
+            str(row[0])
+            for row in await conn.execute(text("SELECT extname FROM pg_extension"))
+        }
+        for extension in REQUIRED_EXTENSIONS:
+            if extension not in extensions:
+                problems.append(f"missing extension: {extension}")
+        roles = {
+            str(row[0])
+            for row in await conn.execute(text("SELECT rolname FROM pg_roles"))
+        }
+        for role in REQUIRED_ROLES:
+            if role not in roles:
+                problems.append(f"missing role: {role}")
+        live_tables = {
+            str(row[0])
+            for row in await conn.execute(
+                text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+            )
+        }
+        for table in sorted(expected_tables - live_tables):
+            problems.append(f"missing table: {table}")
+        role_oid = (
+            await conn.execute(text("SELECT oid FROM pg_roles WHERE rolname = 'pf_app'"))
+        ).scalar_one()
+        for table in sorted(expected_tables & live_tables):
+            granted = await _acl_privileges(conn, table, int(role_oid))
+            wanted = set(
+                AUDIT_TABLE_PRIVILEGES
+                if table in AUDIT_INSERT_ONLY
+                else APP_TABLE_PRIVILEGES
+            )
+            missing = wanted - granted
+            if missing:
+                problems.append(f"pf_app missing {sorted(missing)} on {table}")
+    for diff in await schema_drift(engine):
+        problems.append(f"schema drift: {diff}")
+    return problems
+
+
+async def cmd_db_check(settings: Settings) -> int:
+    """pfctl db-check: extensions, roles, grants and schema match the models."""
+    engine = create_db_engine(settings, user=MIGRATION_USER)
+    problems = await collect_problems(engine)
+    await engine.dispose()
+    for problem in problems:
+        _out(f"pfctl db-check: {problem}")
+    if problems:
+        return 1
+    _out("pfctl db-check: extensions, roles, grants and schema OK")
+    return 0
+
+
+async def _dispatch(args: argparse.Namespace) -> int:
+    settings = Settings()
+    if args.command == "migrate":
+        return await cmd_migrate(settings)
+    if args.command == "db-check":
+        return await cmd_db_check(settings)
+    msg = f"unknown command: {args.command}"
+    raise ValueError(msg)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """pfctl entry point; returns the process exit code."""
+    args = build_parser().parse_args(argv)
+    return asyncio.run(_dispatch(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

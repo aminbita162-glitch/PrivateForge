@@ -72,6 +72,8 @@ services:
       - db_password
       - egress_proxy_auth
       - pepper
+    volumes:
+      - ./run/certs/postgres:/certs/postgres:ro
     tmpfs:
       - /tmp
     networks:
