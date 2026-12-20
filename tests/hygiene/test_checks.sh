@@ -166,6 +166,25 @@ d="$(new_repo)"; write_parity_fixture "$d" "scripts/run_gitleaks.sh --history"
 sed -i.bak 's#run: scripts/check_modes.sh \# parity:modes#run: | \# parity:modes#' "$d/.github/workflows/ci.yml"
 expect fail "parity: multi-line CI run step" "$d" scripts/check_workflow_parity.sh
 
+# --- check_toolchain_pins.sh -----------------------------------------------
+write_pins_fixture() {
+  local dir="$1" node_engine="$2"
+  printf '3.12.16\n' >"$dir/.python-version"
+  printf '26.15.0\n' >"$dir/.nvmrc"
+  digest="sha256:$(printf '%064d' 0)"
+  printf 'python python:3.12.16-slim %s 2000-01-01 x\nnode node:26.15.0-slim %s 2000-01-01 x\n' \
+    "$digest" "$digest" >"$dir/infra/IMAGES.lock"
+  mkdir -p "$dir/frontend" "$dir/backend"
+  printf '{\n  "engines": {\n    "node": "%s"\n  }\n}\n' "$node_engine" >"$dir/frontend/package.json"
+  printf 'requires-python = "==3.12.*"\n' >"$dir/backend/pyproject.toml"
+}
+d="$(new_repo)"; write_pins_fixture "$d" "26.15.0"; commit_all "$d"
+expect pass "pins: consistent toolchain pins" "$d" scripts/check_toolchain_pins.sh
+d="$(new_repo)"; write_pins_fixture "$d" "26.14.0"; commit_all "$d"
+expect fail "pins: engines.node differs from .nvmrc" "$d" scripts/check_toolchain_pins.sh
+d="$(new_repo)"; write_pins_fixture "$d" "26.15.0"; printf '3.12.15\n' >"$d/.python-version"; commit_all "$d"
+expect fail "pins: python image differs from .python-version" "$d" scripts/check_toolchain_pins.sh
+
 # --- scripts/lib/images.sh --------------------------------------------------
 d="$(new_repo)"
 digest="sha256:$(printf '%064d' 0)"

@@ -22,8 +22,8 @@ htmlcov/
 coverage.xml
 lcov.info
 
-# Build output
-build/
+# Build output and toolchain caches
+.cache/
 
 # Environment and secrets
 .env
