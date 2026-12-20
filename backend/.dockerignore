@@ -1,0 +1,6 @@
+# Only the runtime requirements and the app package enter the image build context.
+*
+!requirements.txt
+!app/
+**/__pycache__
+**/*.pyc
