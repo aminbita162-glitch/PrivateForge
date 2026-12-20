@@ -44,8 +44,8 @@ case "$cmd" in
     ;;
   lint)
     pf_container python none backend bash -euo pipefail -c "
-      $venv/bin/ruff check --config pyproject.toml . ../scripts
-      $venv/bin/ruff format --config pyproject.toml --check . ../scripts"
+      $venv/bin/ruff check --config pyproject.toml . ../scripts ../tests
+      $venv/bin/ruff format --config pyproject.toml --check . ../scripts ../tests"
     ;;
   typecheck)
     pf_container python none backend "$venv/bin/mypy"
