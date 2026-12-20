@@ -28,7 +28,7 @@ linux=0
 as_root() {
   if [[ $linux -eq 1 && "$(id -u)" -ne 0 ]]; then
     # git refuses a repository owned by another user unless it is a safe.directory.
-    sudo -n env "PATH=$PATH" "PF_DOMAIN=${PF_DOMAIN:-}" GIT_CONFIG_COUNT=1 \
+    sudo -n env "PATH=$PATH" "PF_DOMAIN=${PF_DOMAIN:-}" "PF_VPN_IFACE=${PF_VPN_IFACE:-}" GIT_CONFIG_COUNT=1 \
       GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$root" "$@"
   else
     "$@"
@@ -125,7 +125,14 @@ case "$cmd" in
       echo "FAIL: nft not installed (scripts/net.sh tools)" >&2
       exit 1
     fi
-    scripts/render_nft.sh
+    # run/ is root-owned on Linux once secrets are rendered (group 10100), so the
+    # ruleset is rendered as root too.
+    as_root scripts/render_nft.sh
+    iface="${PF_VPN_IFACE:-tailscale0}"
+    if ! grep -qF "iifname != \"$iface\" ct status dnat" run/nft/pf.nft; then
+      echo "FAIL: rendered ruleset does not use VPN interface $iface" >&2
+      exit 1
+    fi
     as_root nft -c -f run/nft/pf.nft
     as_root nft -f run/nft/pf.nft
     as_root nft list table inet pf
