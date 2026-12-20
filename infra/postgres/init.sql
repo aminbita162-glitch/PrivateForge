@@ -13,3 +13,7 @@ CREATE ROLE pf_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYP
 \connect template1
 CREATE EXTENSION IF NOT EXISTS citext;
 CREATE EXTENSION IF NOT EXISTS vector;
+
+-- Application database (C2): owned by pf_owner, the migration role. Extensions
+-- are inherited from template1; migration 0001 asserts their presence.
+CREATE DATABASE pf OWNER pf_owner;
