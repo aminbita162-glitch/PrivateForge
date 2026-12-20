@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Backend toolchain steps, all inside the pinned python container (infra/IMAGES.lock).
+# Virtual environments live in .cache/ci/ (gitignored build output).
+# Network is enabled only for steps that need the package index.
+# Usage: scripts/backend.sh install-tools|install|lint|typecheck|test|coverage|audit
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+# shellcheck source=scripts/lib/images.sh
+source "$root/scripts/lib/images.sh"
+# shellcheck source=scripts/lib/containers.sh
+source "$root/scripts/lib/containers.sh"
+
+tools=/work/.cache/ci/tools
+venv=/work/.cache/ci/venv
+
+install_tools() {
+  rm -rf .cache/ci/tools
+  mkdir -p .cache/ci
+  pf_container python bridge backend bash -euo pipefail -c "
+    python -m venv $tools
+    $tools/bin/python -m pip install --quiet --no-deps --require-hashes \
+      --only-binary=:all: --no-cache-dir -r requirements-tools.txt"
+}
+
+ensure_tools() {
+  if [[ ! -x .cache/ci/tools/bin/uv ]]; then
+    install_tools
+  fi
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  install-tools)
+    install_tools
+    ;;
+  install)
+    ensure_tools
+    rm -rf .cache/ci/venv
+    pf_container python bridge backend bash -euo pipefail -c "
+      python -m venv --without-pip $venv
+      $tools/bin/uv pip sync --quiet --python $venv/bin/python --require-hashes \
+        --no-build --strict requirements-dev.txt"
+    ;;
+  lint)
+    pf_container python none backend bash -euo pipefail -c "
+      $venv/bin/ruff check --config pyproject.toml . ../scripts
+      $venv/bin/ruff format --config pyproject.toml --check . ../scripts"
+    ;;
+  typecheck)
+    pf_container python none backend "$venv/bin/mypy"
+    ;;
+  test)
+    pf_container python none backend env COVERAGE_FILE=/tmp/.coverage \
+      "$venv/bin/python" -m pytest --cov --cov-report=term-missing \
+      --cov-report=json:/work/.cache/ci/coverage.json
+    ;;
+  coverage)
+    pf_container python none backend "$venv/bin/python" /work/scripts/check_coverage.py \
+      --mode report /work/.cache/ci/coverage.json
+    ;;
+  audit)
+    ensure_tools
+    pf_container python bridge backend "$tools/bin/pip-audit" --strict --require-hashes \
+      --disable-pip --progress-spinner off \
+      -r requirements.txt -r requirements-dev.txt -r requirements-tools.txt
+    ;;
+  *)
+    echo "usage: $0 install-tools|install|lint|typecheck|test|coverage|audit" >&2
+    exit 2
+    ;;
+esac

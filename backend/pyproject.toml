@@ -1,0 +1,58 @@
+[project]
+name = "privateforge-backend"
+version = "0.0.0"
+description = "PrivateForge backend"
+requires-python = "==3.12.*"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F", "I", "B", "UP", "S", "N", "SIM", "RUF", "PT", "T20", "BLE", "ANN",
+  "C4", "PIE", "RET", "PL",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# Listed in docs/SUPPRESSIONS.md: pytest uses bare assert; tests compare literal status codes.
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+files = ["app", "tests", "../scripts/check_coverage.py", "../scripts/lib/verify_wheels.py"]
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-p", "no:cacheprovider"]
+filterwarnings = [
+  "error",
+  # Listed in docs/SUPPRESSIONS.md: third-party import-time deprecation inside
+  # opentelemetry-api (pulled in by fastapi); not caused by project code.
+  "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+]
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+# R-068 thresholds are evaluated by scripts/check_coverage.py: report-only until
+# Phase 4, failing from Phase 4 on.

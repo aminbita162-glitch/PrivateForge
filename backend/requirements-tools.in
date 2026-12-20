@@ -1,0 +1,4 @@
+# Toolchain bootstrap (installer and auditor), installed with pip --require-hashes.
+# Lock: scripts/lock.sh
+pip-audit==2.10.1
+uv==0.13.13
