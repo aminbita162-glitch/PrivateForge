@@ -17,7 +17,8 @@ classifiers, npm `license`).
 | pydantic-settings | 2.16.4 | PF_ settings (Phase 2 D1) | MIT | 2 |
 | alembic | 1.20.1 | migrations 0001-0006 (Phase 4 D1) | MIT | 4 |
 | asyncpg | 0.32.0 | async PostgreSQL driver, TLS (B5, Phase 4 D2) | Apache-2.0 | 4 |
-| sqlalchemy[asyncio] | 2.1.10 | async engine/session, models (B5, Phase 4 D2) | MIT | 4 |
+| sqlalchemy | 2.1.10 | async engine/session, models (B5, Phase 4 D2) | MIT | 4 |
+| greenlet | 3.5.6 | async bridge required by sqlalchemy async (companion, KG-016) | MIT AND PSF-2.0 | 4 |
 | structlog | 26.1.0 | structured logging (B5) | MIT OR Apache-2.0 | 2 |
 | uuid-utils | 1.3.0 | UUIDv7 (B5) | BSD-3-Clause | 2 |
 | uvicorn | 0.55.0 | ASGI server, one process (B5, B7) | BSD-3-Clause | 2 |
@@ -25,9 +26,10 @@ classifiers, npm `license`).
 Notable transitive: opentelemetry-api 1.46.1 (Apache-2.0) is a hard requirement of
 fastapi. It is the no-op API only (no SDK, no exporter installed; a test asserts
 this) and FastAPI telemetry is disabled explicitly in `app/main.py`.
-Phase 4 transitives of the database stack: greenlet 3.5.6 (MIT AND PSF-2.0,
-pulled by the sqlalchemy[asyncio] extra, KG-016), Mako 1.4.3 (MIT, alembic
-templates), typing-extensions 4.16.0 (PSF-2.0, already present).
+Phase 4 transitives of the database stack: Mako 1.4.3 (MIT, alembic
+templates), typing-extensions 4.16.0 (PSF-2.0, already present). greenlet
+3.5.6 is pinned directly (KG-016): the lock gate requires exact pins, so the
+sqlalchemy `[asyncio]` extra is expressed as an explicit companion pin.
 
 ## Backend development (backend/requirements-dev.in)
 
