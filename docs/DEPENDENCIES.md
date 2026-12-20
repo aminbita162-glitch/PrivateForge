@@ -79,3 +79,30 @@ this) and FastAPI telemetry is disabled explicitly in `app/main.py`.
 
 Container digests: `infra/IMAGES.lock`. Local tools installed with Homebrew
 (shellcheck, age, sops) are listed in `docs/BASELINE.md`.
+
+## Container images and services (infra/IMAGES.lock, Phase 3)
+
+Pinned by multi-arch index digest (R-072); release at least 14 days old (R-070).
+Licences from the upstream repository licence metadata or the Debian copyright file.
+
+| Name | Version | Purpose | License | Phase added |
+| --- | --- | --- | --- | --- |
+| caddy (official image) | 2.11.9-alpine (release 2026-11-05) | reverse proxy, TLS, static SPA (B5, C1.4) | Apache-2.0 | 3 |
+| pgvector/pgvector | 0.8.7-pg16-trixie (PostgreSQL 16.16; 1.0.0 is younger than 14 days) | database (B5, C2) | PostgreSQL License (permissive) | 3 |
+| debian | trixie-20261123-slim | base of the egress-gateway and unbound images | DFSG (per package) | 3 |
+| python | 3.12.16-slim-trixie (Phase 2 pin) | base of the backend and worker images | PSF-2.0 | 3 |
+
+## Debian packages in own images (Phase 3, KG-007)
+
+| Name | Version | Image | Purpose | License | Phase added |
+| --- | --- | --- | --- | --- | --- |
+| squid | 6.13-2+deb13u4 | egress-gateway | CONNECT-only proxy with basic auth (C1.1) | GPL-2.0 (separate container service, R-071) | 3 |
+| unbound | 1.26.3-0+deb13u1 | unbound | resolver, DNS over TLS (C1.2) | BSD-3-Clause | 3 |
+| ca-certificates | trixie | unbound | trust store for DoT upstream verification | MPL-2.0 / GPL-2.0+ (data) | 3 |
+
+## CI actions (Phase 3)
+
+| Name | Version | Purpose | License | Phase added |
+| --- | --- | --- | --- | --- |
+| actions/upload-artifact | v7.0.2 (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`) | upload secret-free squid/unbound logs (Phase 3 D6) | MIT | 3 |
+

@@ -18,11 +18,15 @@ The layout is created progressively, phase by phase (see `docs/progress.md`).
 AGENT_DIRECTIVE.txt     development directive (single source of requirements)
 README.md  Makefile  .gitignore  .gitattributes  .editorconfig
 .python-version  .nvmrc  .gitleaks.toml
-.github/workflows/      CI (jobs: hygiene, all-green)
+.github/workflows/      CI (jobs: hygiene, backend, frontend, deps-audit, net, all-green)
 docs/                   baseline, progress, verify, ADRs, runbooks, registers
-infra/                  IMAGES.lock (pinned container digests); later infra files
+docker-compose.yml      CORE stack (caddy, backend, worker, postgres, egress-gateway, unbound)
+.env.example            non-secret compose settings (PF_VPN_BIND_IP, PF_DOMAIN, PF_VPN_IFACE)
+infra/                  IMAGES.lock; caddy/, egress/ (squid), unbound/, postgres/, nft/
 scripts/                hygiene checks, ci_local.sh, git-hooks/
 tests/hygiene/          self-tests of the hygiene checks
+tests/infra/            compose policy tests, infrastructure script self-tests
+tests/net/              egress (E1-E17), smoke, reconciliation tool
 backend/                FastAPI app (app/), tests/, hashed requirements*.txt
 frontend/               Vite + React + TypeScript SPA, package-lock.json
 ```
@@ -70,3 +74,23 @@ The hook runs the trace scan and gitleaks on staged changes plus the hygiene
 checks and linters. It must never be bypassed.
 
 Copyright (c) Amin Azimi. All rights reserved.
+
+## Running the stack (CORE profile)
+
+Only caddy publishes a port: `${PF_VPN_BIND_IP}:443`. The backend reaches the
+internet only through the egress gateway (Squid, `api.openai.com` only), whose
+resolver is Unbound (DNS over TLS). On a Linux host `infra/nft/pf.nft` adds the
+host firewall (see `docs/runbooks/rb-07-egress-maintenance.md`).
+
+```
+export PF_VPN_BIND_IP=127.0.0.1     # DEV; never 0.0.0.0
+scripts/frontend.sh install && scripts/frontend.sh build
+scripts/up.sh                       # preflight, secrets, certificates, compose up --wait
+tests/net/egress_test.sh            # E1-E17 (SKIP-DEV for nft checks on macOS)
+tests/net/smoke_test.sh             # headers, CSP, API through the published port
+scripts/check_hardening.sh          # docker inspect hardening checks
+docker compose --profile core down
+```
+
+Secrets are generated into `run/secrets/` and certificates into `run/certs/`
+(both ignored by git, never printed). The internal CA is `run/certs/ca.pem`.
