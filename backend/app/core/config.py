@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     openai_store: bool = False
     unlock_mode: Literal["attended", "unattended"] = "unattended"
     kek_keyfile: Path | None = None
+    # Database connection (C2, Phase 4): TLS verify-full via the internal CA.
+    db_host: str = "postgres"
+    db_port: int = 5432
+    db_name: str = "pf"
+    db_user: str = "pf_app"
+    db_password_file: Path = Path("/run/secrets/db_password")
+    db_ca_file: Path = Path("/certs/postgres/ca.pem")
+    db_statement_timeout_ms: int = 5000
 
     @model_validator(mode="after")
     def _refuse_unsafe_combinations(self) -> Self:
