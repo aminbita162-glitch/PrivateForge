@@ -6,6 +6,9 @@
 actionlint    rhysd/actionlint:1.7.12              sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667  2026-12-19  GitHub workflow linter (Phase 1 hygiene, GX4)
 gitleaks      ghcr.io/gitleaks/gitleaks:v8.30.1    sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f  2026-12-19  Secret scanner over history and staged changes (Phase 1, GX5)
 shellcheck    koalaman/shellcheck:v0.12.0          sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149  2026-12-19  Shell script linter (Phase 1 hygiene, GX6)
-python        python:3.12.16-slim-trixie          sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14  2026-12-19  Backend toolchain: install, lint, type check, tests, locks (Phase 2)
+python        python:3.12.16-slim-trixie          sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14  2026-12-19  Backend toolchain: install, lint, type check, tests, locks (Phase 2); base of the backend/worker images and net probes (Phase 3)
 node          node:26.15.0-trixie-slim            sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818  2026-12-19  Frontend toolchain: npm ci, lint, type check, tests, build (Phase 2)
 trivy         aquasec/trivy:0.77.0                sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36  2026-12-19  Filesystem vulnerability scan HIGH/CRITICAL (Phase 2 deps-audit)
+caddy         caddy:2.11.9-alpine                  sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0  2026-12-20  Reverse proxy and static SPA, TLS (Phase 3, C1.4); runs as 1000:1000
+postgres      pgvector/pgvector:0.8.7-pg16-trixie  sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8  2026-12-20  PostgreSQL 16 + pgvector (Phase 3 D1, C2); runs as 999:999
+debian        debian:trixie-20261123-slim          sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0  2026-12-20  Base of the own egress-gateway (squid) and unbound images (Phase 3 D1)
