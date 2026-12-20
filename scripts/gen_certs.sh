@@ -89,4 +89,7 @@ pf_secret_finish "$dir/caddy/key.pem"
 install -m 0444 "$work/postgres.crt" "$dir/postgres/server.crt"
 cp "$work/postgres.key" "$dir/postgres/server.key"
 pf_secret_finish "$dir/postgres/server.key"
+# The public CA travels with the postgres server pair: database clients
+# (backend, tests) mount this directory read-only for TLS verify-full.
+install -m 0444 "$work/ca.pem" "$dir/postgres/ca.pem"
 echo "gen_certs: CA and server certificates written to $dir (SAN caddy: $san)"

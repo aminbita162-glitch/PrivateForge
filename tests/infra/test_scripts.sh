@@ -124,6 +124,7 @@ if [[ "$san_caddy" == *"DNS:localhost"* && "$san_caddy" == *"IP Address:127.0.0.
 san_pg="$(openssl x509 -in "$certs/postgres/server.crt" -noout -text | grep -A1 'Subject Alternative Name' | tail -n 1 | tr -d ' ')"
 if [[ "$san_pg" == "DNS:postgres" ]]; then ok "gen_certs: postgres SAN is postgres"; else bad "gen_certs: postgres SAN ($san_pg)"; fi
 if [[ "$(mode_of "$certs/caddy/key.pem")" == 440 && "$(mode_of "$certs/postgres/server.key")" == 440 && "$(mode_of "$certs/ca/ca.key")" == 400 ]]; then ok "gen_certs: private keys 0440 (CA key 0400)"; else bad "gen_certs: key modes"; fi
+if [[ "$(mode_of "$certs/postgres/ca.pem")" == 444 ]]; then ok "gen_certs: public CA next to the postgres server pair (0444)"; else bad "gen_certs: postgres/ca.pem missing"; fi
 expect_rc nonzero "gen_certs: refuses to overwrite" scripts/gen_certs.sh --dir "$certs"
 expect_rc nonzero "gen_certs: invalid PF_DOMAIN rejected" env 'PF_DOMAIN=bad name;x' scripts/gen_certs.sh --dir "$tmp/c2"
 

@@ -166,8 +166,8 @@ case "$cmd" in
     scratch="pf_migrate_test"
     db_env=(
       -e PF_DB_HOST=postgres -e PF_DB_PORT=5432 -e PF_DB_NAME=pf -e PF_DB_USER=pf_app
-      -e "PF_DB_PASSWORD_FILE=$root/run/secrets/db_password"
-      -e "PF_DB_CA_FILE=$root/run/certs/ca.pem"
+      -e PF_DB_PASSWORD_FILE=/work/run/secrets/db_password
+      -e PF_DB_CA_FILE=/work/run/certs/ca.pem
     )
     db_run() {
       docker run --rm --network pf_net_data --user "$(id -u):$(id -g)" --group-add 10100 \
