@@ -3,6 +3,7 @@
 Phase 5: local-only envelope encryption using age/sops patterns.
 No network, no external calls. All operations stay on-device.
 """
+
 from __future__ import annotations
 
 import os
