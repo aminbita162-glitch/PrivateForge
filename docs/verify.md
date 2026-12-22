@@ -37,3 +37,4 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | ID | Gate | Phase | Status | Owner instructions |
 | --- | --- | --- | --- | --- |
 | L-03 | nftables ruleset persists across reboot and loads after Docker (C1.3 note 4, G07 L re-run) | 3 | PENDING | On the Linux host: follow RB-07 section 2, reboot, start the stack, run `sudo scripts/check_nft_persist.sh` (all PASS) and `tests/net/egress_test.sh --require-linux`; record the output here. |
+| L-04 | Disk encryption of the PROD host (G08 LUKS part; the envelope-encryption part is CI-verified via net-canary) | 5, 16 | PENDING | On the production host: enable LUKS full-disk encryption (or verify it is active) on the disk holding `pf_pg_data`, the compose volumes and backups; record the evidence (e.g. `lsblk -f` output and the LUKS header status) here. Backup escrow and restore are exercised in Phase 16. |

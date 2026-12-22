@@ -53,3 +53,16 @@ Maps each requirement / gate to its implementation and its test or check.
 | R-068 coverage (enforced) | 4 | scripts/check_coverage.py, scripts/backend.sh coverage | CI backend-coverage | |
 | V1 image pins | 1-4 | infra/IMAGES.lock, scripts/verify_images.sh | tests/infra/test_compose_policy.py; CI verify-images | |
 | V4 secret file permissions | 3-4 | scripts/render_secrets.sh, scripts/check_secret_files.sh | tests/infra/test_scripts.sh; CI net-db | |
+| C3 envelope format, AAD, KEK check | 5 | backend/app/core/crypto/aead.py | tests/core/crypto/test_aead.py (round-trip, tamper, AAD swap, nonce property) | |
+| C3 KEK derivation, kek.meta, key ring | 5 | backend/app/core/crypto/keys.py | tests/core/crypto/test_keys.py | |
+| C3 key registry, counters, rotation | 5 | backend/app/core/crypto/registry.py, app/db/keystore.py | tests/core/crypto/test_registry.py; tests/crypto/test_keystore_sql.py | |
+| C3 chunked file encryption | 5 | backend/app/core/crypto/stream.py | tests/core/crypto/test_stream.py (framing, truncation, reorder) | |
+| D3 sealed columns (*_enc bind guard) | 5 | backend/app/core/crypto/columns.py, app/db/pgtypes.py, app/db/models.py | tests/core/crypto/test_sealed_column.py, test_catalogue.py; tests/crypto/test_keystore_sql.py (bind-time refusal) | |
+| D2 unlock socket, lock gate, key manager | 5 | backend/app/core/crypto/unlock.py, app/core/lockgate.py, app/main.py | tests/core/crypto/test_unlock.py, test_lockgate.py (socket 0600, 423) | |
+| D2 pfctl unlock / init-keys / rekey / rotate | 5 | backend/app/cli/keys.py | tests/core/crypto/test_cli_keys.py; tests/crypto/test_keystore_sql.py (passes on real DB) | |
+| G09 AES-GCM + AAD + tamper [D] | 5 | app/core/crypto/aead.py | tests/core/crypto/test_aead.py; CI backend-test | |
+| G03 canary scan (A4) [D] | 5 | scripts/canary_scan.sh, tests/crypto/canary_run.py | tests/crypto/test_canary_scan.py; CI net-canary (dump, logs, pg_data) | |
+| G08 envelope encryption [D part] | 5 | C3 modules above | CI backend-test, backend-coverage, net-db, net-canary | |
+| G11 rotation dry-runs (partial) | 5 | registry.rotate_*, app/db/encrypted.py | tests/core/crypto/test_registry.py; tests/crypto/test_keystore_sql.py | |
+| G33 crypto-shred prerequisites | 5 | conversation_keys cascade + registry.forget_conversation | tests/crypto/test_keystore_sql.py (shred); tests/db/test_cascade.py | |
+| R-068 crypto coverage 85/75 (D6) | 5 | scripts/check_coverage.py | CI backend-coverage (crypto enforced) | |
