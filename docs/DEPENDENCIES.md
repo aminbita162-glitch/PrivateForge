@@ -20,8 +20,14 @@ classifiers, npm `license`).
 | sqlalchemy | 2.1.10 | async engine/session, models (B5, Phase 4 D2) | MIT | 4 |
 | greenlet | 3.5.6 | async bridge required by sqlalchemy async (companion, KG-016) | MIT AND PSF-2.0 | 4 |
 | structlog | 26.1.0 | structured logging (B5) | MIT OR Apache-2.0 | 2 |
+| argon2-cffi | 25.1.0 | Argon2id KEK derivation (B5, C3, Phase 5) | MIT | 5 |
+| cryptography | 51.0.1 | AES-256-GCM, HKDF, AESGCM primitives (PyCA, B5, C3, Phase 5) | Apache-2.0 OR BSD-3-Clause | 5 |
 | uuid-utils | 1.3.0 | UUIDv7 (B5) | BSD-3-Clause | 2 |
 | uvicorn | 0.55.0 | ASGI server, one process (B5, B7) | BSD-3-Clause | 2 |
+
+Phase 5 transitives of the crypto stack (pulled by argon2-cffi/cryptography,
+licenses from PyPI metadata): argon2-cffi-bindings 26.2.0 (MIT), cffi 2.1.1
+(MIT-0), pycparser 3.12 (BSD-3-Clause, only outside PyPy).
 
 Notable transitive: opentelemetry-api 1.46.1 (Apache-2.0) is a hard requirement of
 fastapi. It is the no-op API only (no SDK, no exporter installed; a test asserts
