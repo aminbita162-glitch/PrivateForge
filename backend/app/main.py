@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 
 from app.api.cookies import AuthResponseMiddleware
+from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.health import router as health_router
@@ -49,6 +50,7 @@ from app.services.chat.service import ChatParts, ChatService
 from app.services.chat.store import ChatStore
 from app.services.providers.registry import ProfileStore, ProviderRegistry
 from app.services.providers.retry import random_jitter
+from app.services.selftest import SelfTest, database_uses_tls
 from app.services.usage.budget import BudgetService, BudgetStore
 
 log = structlog.get_logger("app.db")
@@ -164,6 +166,22 @@ async def release_reservations(budget: BudgetService | None) -> None:
         log.warning("budget.release_failed", error_type=type(exc).__name__)
 
 
+def _install_http(app: FastAPI, clock: Clock) -> None:
+    """Error handlers, routers and middleware."""
+    install_error_handlers(app)
+    app.include_router(health_router)
+    app.include_router(auth_router)
+    app.include_router(chat_router)
+    app.include_router(usage_router)
+    app.include_router(admin_router)
+    # Added last runs first: context, cookies, lock gate, rate limit, body limit.
+    app.add_middleware(BodyLimitMiddleware)
+    app.add_middleware(RateLimitMiddleware, limiter=app.state.rate_limiter)
+    app.add_middleware(LockGateMiddleware, is_unlocked=app.state.key_manager.is_unlocked)
+    app.add_middleware(AuthResponseMiddleware)
+    app.add_middleware(RequestContextMiddleware, clock=clock)
+
+
 def create_app(
     settings: Settings | None = None,
     clock: Clock | None = None,
@@ -201,9 +219,12 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await release_reservations(app.state.budget)
         await app.state.key_manager.start()
+        # In the background: without a route the probe may need its whole timeout.
+        selftest = asyncio.create_task(app.state.selftest.boot())
         try:
             yield
         finally:
+            selftest.cancel()
             if app.state.chat is not None:
                 await app.state.chat.shutdown()
             await app.state.key_manager.stop()
@@ -225,21 +246,14 @@ def create_app(
     app.state.db_engine = db_engine
     app.state.key_manager = key_manager
     app.state.rate_limiter = rate_limiter
+    app.state.selftest = SelfTest(
+        db_tls=partial(database_uses_tls, db_engine), unlocked=key_manager.is_unlocked
+    )
     app.state.auth = build_auth_service(
         resolved_settings, resolved_clock, identities, key_manager.keys
     )
     install_chat(app, resolved_settings, resolved_clock, stores)
-    install_error_handlers(app)
-    app.include_router(health_router)
-    app.include_router(auth_router)
-    app.include_router(chat_router)
-    app.include_router(usage_router)
-    # Added last runs first: context, cookies, lock gate, rate limit, body limit.
-    app.add_middleware(BodyLimitMiddleware)
-    app.add_middleware(RateLimitMiddleware, limiter=rate_limiter)
-    app.add_middleware(LockGateMiddleware, is_unlocked=key_manager.is_unlocked)
-    app.add_middleware(AuthResponseMiddleware)
-    app.add_middleware(RequestContextMiddleware, clock=resolved_clock)
+    _install_http(app, resolved_clock)
     return app
 
 
