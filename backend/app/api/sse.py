@@ -18,10 +18,12 @@ class EventStream(StreamingResponse):
 
     media_type = "text/event-stream"
 
-    def __init__(self, source: EventSource) -> None:
+    def __init__(self, source: EventSource, status_code: int = 200) -> None:
+        # FastAPI's OpenAPI generator reads the response class signature for the
+        # default status code; without this parameter it crashes on SSE routes.
         self._source = source
         self._frames = source.frames()
-        super().__init__(self._frames, headers=_HEADERS)
+        super().__init__(self._frames, status_code=status_code, headers=_HEADERS)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
