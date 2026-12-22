@@ -9,7 +9,7 @@ Bodies are written in the phases that implement them.
 | RB-03 | Deploy/rollback |
 | RB-04 | Restore |
 | RB-05 | KEK/DEK rotation |
-| RB-06 | Offline TOTP reset |
+| RB-06 | Offline TOTP reset ([runbook](rb-06-totp-reset.md), Phase 6) |
 | RB-07 | Egress maintenance ([skeleton](rb-07-egress-maintenance.md), Phase 3) |
 | RB-08 | Disk full |
 | RB-09 | Purge/export |

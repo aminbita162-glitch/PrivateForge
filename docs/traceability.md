@@ -66,3 +66,13 @@ Maps each requirement / gate to its implementation and its test or check.
 | G11 rotation dry-runs (partial) | 5 | registry.rotate_*, app/db/encrypted.py | tests/core/crypto/test_registry.py; tests/crypto/test_keystore_sql.py | |
 | G33 crypto-shred prerequisites | 5 | conversation_keys cascade + registry.forget_conversation | tests/crypto/test_keystore_sql.py (shred); tests/db/test_cascade.py | |
 | R-068 crypto coverage 85/75 (D6) | 5 | scripts/check_coverage.py | CI backend-coverage (crypto enforced) | |
+| G12 Argon2id + TOTP + lockout [D] | 6 | backend/app/services/auth/{passwords,totp,throttle,recovery,service}.py, infra/models.lock, scripts/fetch_data.sh | backend/tests/test_auth_passwords.py, tests/auth/test_login.py; tests/auth/test_auth_sql.py; CI backend-test, net-db | |
+| G13 cookies + CSRF + Origin [D] | 6 | backend/app/api/cookies.py, app/api/deps.py, app/services/auth/{sessions,tokens}.py | backend/tests/auth/test_sessions.py; route audit in test_guards.py | |
+| G16 re-auth [D] | 6 | AuthService.reauth / consume_reauth, require_reauth(scope) | backend/tests/auth/test_sessions.py (scope, single use, expiry, no elevation of the old token) | |
+| G15 rate limits (part; uploads Phase 12) | 6 | backend/app/core/{ratelimit,bodylimit,client}.py | backend/tests/auth/test_guards.py | |
+| C5 auth endpoints | 6 | backend/app/api/v1/auth.py | backend/tests/auth/*; tests/auth/test_auth_sql.py | |
+| D1 auth storage | 6 | backend/app/services/auth/store.py (contract), app/db/authstore.py | tests/auth/test_auth_sql.py (single-use races, atomic counters) | |
+| D2 audit chain, pfctl audit verify | 6 | backend/app/services/audit.py, app/db/auditlog.py, app/cli/admin.py | backend/tests/test_audit_chain.py; tests/auth/test_auth_sql.py (80 parallel appends, tampering, checkpoint) | |
+| D2 key events audited | 6 | backend/app/cli/keys.py, KeyManager.on_unlocked | backend/tests/auth/test_cli_admin.py | |
+| D3 pfctl admin bootstrap / totp-reset / unlock-account, RB-06 | 6 | backend/app/cli/admin.py, docs/runbooks/rb-06-totp-reset.md | backend/tests/auth/test_cli_admin.py; tests/auth/test_auth_sql.py | |
+| R-068 auth coverage 85/75 | 6 | scripts/check_coverage.py | CI backend-coverage (auth enforced) | |
