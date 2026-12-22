@@ -12,7 +12,10 @@ from fastapi import FastAPI
 from fastapi.telemetry import TelemetryConfig
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.api.cookies import AuthResponseMiddleware
+from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
+from app.core.bodylimit import BodyLimitMiddleware
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings
 from app.core.crypto.registry import KeyService, KeyStore
@@ -21,8 +24,15 @@ from app.core.errors import install_error_handlers
 from app.core.lockgate import LockGateMiddleware
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.core.ratelimit import RateLimiter, RateLimitMiddleware
+from app.db.authstore import SqlAuthStore
 from app.db.engine import create_db_engine
 from app.db.keystore import SqlKeyStore
+from app.db.uuid7 import new_id
+from app.services.auth.passwords import Hasher
+from app.services.auth.service import AuthParts, AuthService
+from app.services.auth.store import AuthStore
+from app.services.auth.tokens import Fingerprinter
 
 log = structlog.get_logger("app.db")
 
@@ -59,16 +69,41 @@ def build_key_manager(settings: Settings, store: KeyStore | None) -> KeyManager:
     return KeyManager(KeyService(store) if store is not None else None, settings)
 
 
+def build_auth_service(
+    settings: Settings, clock: Clock, store: AuthStore | None, keys: KeyService | None
+) -> AuthService | None:
+    """The auth service; None (auth routes answer 503) without database or pepper."""
+    if store is None or keys is None:
+        return None
+    try:
+        fingerprints = Fingerprinter(settings.pepper_file.read_bytes())
+    except (OSError, ValueError):
+        log.warning("auth.unavailable", reason="PEPPER_UNUSABLE")
+        return None
+    return AuthService(
+        AuthParts(
+            store=store,
+            clock=clock,
+            hasher=Hasher(test_params=settings.kdf_test_params),
+            fingerprints=fingerprints,
+            keys=keys,
+            new_id=new_id,
+        )
+    )
+
+
 def create_app(
     settings: Settings | None = None,
     clock: Clock | None = None,
     log_stream: TextIO | None = None,
     key_store: KeyStore | None = None,
+    auth_store: AuthStore | None = None,
 ) -> FastAPI:
     """Build the application. Unsafe settings raise before anything starts.
 
     The backend starts LOCKED; the lifespan unlocks it (unattended keyfile) or
-    opens the unlock socket (attended). `key_store` replaces the SQL store in tests.
+    opens the unlock socket (attended). `key_store` and `auth_store` replace
+    the SQL stores in tests.
     """
     resolved_settings = settings or Settings()
     resolved_clock = clock or SystemClock()
@@ -78,6 +113,10 @@ def create_app(
     if store is None and db_engine is not None:
         store = SqlKeyStore(db_engine)
     key_manager = build_key_manager(resolved_settings, store)
+    identities = auth_store
+    if identities is None and db_engine is not None:
+        identities = SqlAuthStore(db_engine, resolved_clock)
+    rate_limiter = RateLimiter(resolved_clock)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -101,9 +140,18 @@ def create_app(
     app.state.settings = resolved_settings
     app.state.db_engine = db_engine
     app.state.key_manager = key_manager
+    app.state.rate_limiter = rate_limiter
+    app.state.auth = build_auth_service(
+        resolved_settings, resolved_clock, identities, key_manager.keys
+    )
     install_error_handlers(app)
     app.include_router(health_router)
+    app.include_router(auth_router)
+    # Added last runs first: context, cookies, lock gate, rate limit, body limit.
+    app.add_middleware(BodyLimitMiddleware)
+    app.add_middleware(RateLimitMiddleware, limiter=rate_limiter)
     app.add_middleware(LockGateMiddleware, is_unlocked=key_manager.is_unlocked)
+    app.add_middleware(AuthResponseMiddleware)
     app.add_middleware(RequestContextMiddleware, clock=resolved_clock)
     return app
 
