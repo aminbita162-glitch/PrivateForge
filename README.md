@@ -94,3 +94,20 @@ docker compose --profile core down
 
 Secrets are generated into `run/secrets/` and certificates into `run/certs/`
 (both ignored by git, never printed). The internal CA is `run/certs/ca.pem`.
+
+## Author
+
+Amin Azimi  
+December 2026  
+Version 1.0  
+Germany  
+
+PrivateForge is a self-hosted, privacy-first language model built for personal use. It is not a cloud AI service, not a multi-tenant platform, and not a general-purpose public chatbot.  
+
+It runs entirely on the owner’s own machine (or private infrastructure) using Docker Compose. All prompts, generations, tokens, embeddings, keys, and application data remain inside the local system. No data is sent to external AI providers, logging services, or third parties.  
+
+PrivateForge does not offer team collaboration, public sharing, or internet-facing multi-user access by design. Its sole purpose is to give the owner a local alternative to commercial language models.  
+
+I built PrivateForge because I use AI heavily every day for coding, debugging, architecture design, and almost every technical task. Commercial services require sending prompts, code, and sensitive context to external servers. I needed a system where every interaction stays on my own hardware, under my full control, with the highest possible level of privacy and security.  
+
+PrivateForge exists so that intensive AI work can continue without ever leaving the owner’s own environment.
