@@ -23,6 +23,8 @@ from app.core.crypto.columns import Sealed
 class CITEXT(UserDefinedType[str]):
     """The citext extension type (case-insensitive text)."""
 
+    cache_ok = True
+
     def get_col_spec(self, **kw: Any) -> str:  # noqa: ANN401 - supertype signature
         return "CITEXT"
 

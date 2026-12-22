@@ -9,7 +9,7 @@ forbidden.
 | backend/pyproject.toml `[tool.ruff.lint.per-file-ignores]` `tests/**` | S101 | pytest assertions are plain `assert` statements | 2 |
 | backend/pyproject.toml `[tool.ruff.lint.per-file-ignores]` `tests/**` | PLR2004 | tests compare literal HTTP status codes and counts | 2 |
 | backend/pyproject.toml `[tool.ruff.lint.per-file-ignores]` `tests/core/crypto/test_unlock.py` | S103 | the negative test deliberately sets a permissive directory mask (0o750) to prove `check_socket_dir` refuses it | 5 |
-| backend/pyproject.toml `[tool.pytest.ini_options] filterwarnings` | DeprecationWarning "The opentelemetry._logs module is deprecated" | third-party import-time warning inside opentelemetry-api (KG-004) | 2 |
+| backend/pyproject.toml `[tool.pytest.ini_options] filterwarnings`; tests/pytest.ini `filterwarnings` (Phase 6: tests/db and tests/auth import the app) | DeprecationWarning "The opentelemetry._logs module is deprecated" | third-party import-time warning inside opentelemetry-api (KG-004) | 2 |
 | backend/app/db/pgtypes.py:17, pgtypes.py:29 | ANN401 | `**kw: Any` is the signature of the sqlalchemy UserDefinedType.get_col_spec supertype being overridden | 4 |
 | backend/app/api/v1/health.py:33 | BLE001 | fail-closed health probe: every connection failure, of any exception type, is reported as "down" | 4 |
 
