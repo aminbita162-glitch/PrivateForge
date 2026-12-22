@@ -1,0 +1,429 @@
+"""Message service (C6): idempotent requests, branching, cancel, resume and stream limits."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
+from typing import Final
+
+import structlog
+
+from app.core.clock import Clock
+from app.core.crypto.compare import secure_compare
+from app.core.crypto.registry import KeyService
+from app.core.errors import ApiError
+from app.core.timing import Sleep
+from app.services.auth.throttle import KeyedLocks
+from app.services.chat.context import TokenCounter, build_context, input_budget
+from app.services.chat.conversations import ConversationService
+from app.services.chat.events import (
+    START_SEQ,
+    EventSource,
+    Outcome,
+    Replay,
+    SseEvent,
+    closing_events,
+    start_event,
+    token_event,
+)
+from app.services.chat.orchestrator import LiveStream, StreamJob, StreamParts
+from app.services.chat.states import (
+    TERMINAL,
+    Status,
+    TransitionConflictError,
+    advance,
+    transition,
+)
+from app.services.chat.store import (
+    ChatStore,
+    ConversationRecord,
+    Exchange,
+    IdempotencyRecord,
+    MessageRecord,
+    Release,
+)
+from app.services.chat.tree import (
+    ParentChoice,
+    next_branch,
+    parent_of_question,
+    path_to,
+    question_to_regenerate,
+)
+from app.services.chat.vault import Vault
+from app.services.providers.base import ErrorCode, Payload, Provider, Turn
+from app.services.providers.registry import (
+    DEFAULT_PROFILE,
+    ModelProfile,
+    ProfileStore,
+    ProviderRegistry,
+)
+from app.services.usage.budget import BudgetRequest, BudgetService, Reservation
+
+MAX_STREAMS: Final = 4
+RETRY_AFTER_S: Final = 5
+IDEMPOTENCY_TTL: Final = timedelta(hours=24)
+
+log = structlog.get_logger("app.chat")
+
+
+@dataclass(frozen=True)
+class ChatParts:
+    """Collaborators of the service."""
+
+    store: ChatStore
+    profiles: ProfileStore
+    budget: BudgetService
+    keys: KeyService
+    registry: ProviderRegistry
+    clock: Clock
+    sleep: Sleep
+    jitter: Callable[[], float]
+    new_id: Callable[[], uuid.UUID]
+    counter: TokenCounter = field(default_factory=TokenCounter)
+
+
+@dataclass(frozen=True)
+class SendRequest:
+    """POST /conversations/{id}/messages."""
+
+    key: str
+    content: str = ""
+    parent: ParentChoice = field(default_factory=ParentChoice)
+    model_profile_id: uuid.UUID | None = None
+    regenerate: bool = False
+    #: Spends a re-authentication; set when this request may exceed the budget caps.
+    authorize_override: Callable[[], Awaitable[None]] | None = None
+
+    def digest(self, conversation_id: uuid.UUID) -> bytes:
+        """SHA-256 of the canonical request (idempotency, C6)."""
+        body = {
+            "conversation_id": str(conversation_id),
+            "content": self.content,
+            "parent_id": str(self.parent.id) if self.parent.given else "active-leaf",
+            "model_profile_id": str(self.model_profile_id),
+            "regenerate": self.regenerate,
+        }
+        text = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(text.encode("utf-8")).digest()
+
+
+@dataclass(frozen=True)
+class _Plan:
+    """Checked before anything is locked."""
+
+    conversation: ConversationRecord
+    request: SendRequest
+    digest: bytes
+    profile: ModelProfile
+    provider: Provider
+
+
+class ChatService:
+    def __init__(self, parts: ChatParts) -> None:
+        self._parts = parts
+        self._store = parts.store
+        self._clock = parts.clock
+        self.vault = Vault(parts.keys)
+        self.conversations = ConversationService(
+            parts.store, self.vault, parts.profiles, parts.clock, parts.new_id
+        )
+        self._stream_parts = StreamParts(
+            store=parts.store,
+            vault=self.vault,
+            budget=parts.budget,
+            clock=parts.clock,
+            sleep=parts.sleep,
+            jitter=parts.jitter,
+            counter=parts.counter,
+        )
+        self._live: dict[uuid.UUID, LiveStream] = {}
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._slots = 0
+        self._keyed = KeyedLocks()
+
+    @property
+    def active_streams(self) -> int:
+        return self._slots
+
+    # -- send ----------------------------------------------------------------
+
+    async def send(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, request: SendRequest
+    ) -> EventSource:
+        """Start an answer, or return the one this Idempotency-Key already started."""
+        conversation = await self.conversations.record(user_id, conversation_id)
+        digest = request.digest(conversation_id)
+        # One process (DEV-5): parallel duplicates wait here until the first one is stored.
+        async with self._keyed.hold(f"{user_id}:{request.key}"):
+            known = await self._store.idempotency(user_id, request.key, self._clock.now())
+            if known is not None:
+                return await self._repeat(known, digest)
+            profile = await self._profile(request.model_profile_id or conversation.model_profile_id)
+            provider = self._parts.registry.provider_for(profile, conversation.sensitivity)
+            return await self._start(_Plan(conversation, request, digest, profile, provider))
+
+    async def _repeat(self, known: IdempotencyRecord, digest: bytes) -> EventSource:
+        if not secure_compare(known.request_hash, digest):
+            raise ApiError(409, "IDEMPOTENCY_CONFLICT")
+        if known.response_message_id is None:
+            raise ApiError(404, "NOT_FOUND")
+        return await self.resume(known.user_id, known.response_message_id, 0)
+
+    async def _profile(self, profile_id: uuid.UUID | None) -> ModelProfile:
+        if profile_id is None:
+            named = [
+                p for p in await self._parts.profiles.list() if p.display_name == DEFAULT_PROFILE
+            ]
+            profile = named[0] if named else None
+        else:
+            profile = await self._parts.profiles.get(profile_id)
+        if profile is None:
+            raise ApiError(422, "MODEL_UNKNOWN")
+        if not profile.is_enabled:
+            raise ApiError(503, "MODEL_DISABLED")
+        return profile
+
+    async def _start(self, plan: _Plan) -> EventSource:
+        if self._slots >= MAX_STREAMS:
+            raise ApiError(429, "TOO_MANY_STREAMS", headers={"Retry-After": str(RETRY_AFTER_S)})
+        self._slots += 1
+        unlock: Release | None = None
+        try:
+            unlock = await self._store.lock_conversation(plan.conversation.id)
+            if unlock is None:
+                raise ApiError(409, "CONVERSATION_BUSY")
+            job = await self._prepare(plan, self._releaser(unlock))
+        except BaseException:
+            self._slots -= 1
+            if unlock is not None:
+                await unlock()
+            raise
+        live = LiveStream(job, self._stream_parts)
+        self._live[job.message.id] = live
+        client = live.subscribe(0)
+        task = asyncio.create_task(live.run())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(lambda _: self._live.pop(job.message.id, None))
+        return client
+
+    def _releaser(self, unlock: Release) -> Release:
+        async def release() -> None:
+            self._slots -= 1
+            await unlock()
+
+        return release
+
+    async def _prepare(self, plan: _Plan, release: Release) -> StreamJob:
+        """Under the conversation lock: place the message, build the payload, reserve, store."""
+        request, conversation, profile = plan.request, plan.conversation, plan.profile
+        dek_id = await self.vault.dek(conversation.id)
+        # Read again: the active leaf may have moved before the lock was taken.
+        conversation = await self.conversations.record(conversation.user_id, conversation.id)
+        messages = await self._settled_messages(conversation.id)
+        leaf = conversation.active_leaf_id
+        if request.regenerate:
+            question = question_to_regenerate(messages, leaf, request.parent)
+            history = [self._turn(row) for row in path_to(messages, question)]
+        else:
+            parent = parent_of_question(messages, leaf, request.parent)
+            history = [self._turn(row) for row in path_to(messages, parent)]
+            history.append(Turn("user", request.content))
+            question = await self._new_message(
+                conversation, dek_id, "user", request.content, Status.COMPLETED
+            )
+            parent_id = None if parent is None else parent.id
+            question = replace(
+                question, parent_id=parent_id, branch_index=next_branch(messages, parent_id)
+            )
+        context = build_context(
+            [self.vault.text(item) for item in await self._store.instructions(conversation)],
+            [turn for turn in history if turn.content],
+            input_budget(profile.context_window or 0, profile.max_output_tokens),
+            self._parts.counter,
+        )
+        payload = Payload(
+            model_id=profile.model_id,
+            api_flavor=profile.flavor,
+            turns=context.turns,
+            max_output_tokens=profile.max_output_tokens,
+            reasoning=profile.reasoning,
+        )
+        answer = await self._new_message(conversation, dek_id, "assistant", "", Status.CREATED)
+        answer = replace(
+            answer,
+            parent_id=question.id,
+            branch_index=next_branch(messages, question.id),
+            model_profile_id=profile.id,
+        )
+        reservation = await self._reserve(plan, payload, context.tokens)
+        now = self._clock.now()
+        exchange = Exchange(
+            question=None if request.regenerate else question,
+            answer=answer,
+            idempotency=IdempotencyRecord(
+                user_id=conversation.user_id,
+                key=request.key,
+                request_hash=plan.digest,
+                response_message_id=answer.id,
+                created_at=now,
+                expires_at=now + IDEMPOTENCY_TTL,
+            ),
+        )
+        try:
+            await self._store.create_exchange(exchange)
+        except BaseException:
+            await self._parts.budget.settle(reservation, None)
+            raise
+        return StreamJob(
+            message=answer,
+            dek_id=dek_id,
+            payload=payload,
+            tokens_in=context.tokens,
+            profile=profile,
+            provider=plan.provider,
+            reservation=reservation,
+            user_id=conversation.user_id,
+            release=release,
+        )
+
+    async def _reserve(self, plan: _Plan, payload: Payload, tokens: int) -> Reservation | None:
+        authorize = plan.request.authorize_override
+        if authorize is not None:
+            await authorize()
+        return await self._parts.budget.reserve(
+            BudgetRequest(
+                profile=plan.profile,
+                tokens_in=tokens,
+                payload_sha256=payload.sha256(),
+                user_repeat=plan.request.regenerate,
+                override=authorize is not None,
+            )
+        )
+
+    def _turn(self, row: MessageRecord) -> Turn:
+        return Turn("assistant" if row.role == "assistant" else "user", self.vault.content(row))
+
+    async def _new_message(
+        self, conversation: ConversationRecord, dek_id: int, role: str, text: str, status: Status
+    ) -> MessageRecord:
+        message_id = self._parts.new_id()
+        return MessageRecord(
+            id=message_id,
+            conversation_id=conversation.id,
+            parent_id=None,
+            branch_index=0,
+            role=role,
+            content_enc=await self.vault.seal_content(dek_id, message_id, text),
+            key_version=self.vault.key_version(dek_id),
+            status=status.value,
+            created_at=self._clock.now(),
+            completed_at=self._clock.now() if status in TERMINAL else None,
+        )
+
+    # -- cancel and resume ---------------------------------------------------
+
+    async def _message(self, user_id: uuid.UUID, message_id: uuid.UUID) -> MessageRecord:
+        row = await self._store.message(user_id, message_id)
+        if row is None or row.role != "assistant":
+            raise ApiError(404, "NOT_FOUND")
+        return row
+
+    async def cancel(self, user_id: uuid.UUID, message_id: uuid.UUID) -> Status:
+        """Stop a running answer; returns the final status (also when it had ended before)."""
+        row = await self._message(user_id, message_id)
+        live = self._live.get(message_id)
+        if live is not None:
+            live.stop(Outcome(Status.CANCELLED))
+            await live.done.wait()
+        elif row.state not in TERMINAL:
+            await self.settle_orphan(row)
+        return (await self._message(user_id, message_id)).state
+
+    async def resume(
+        self, user_id: uuid.UUID, message_id: uuid.UUID, last_event_id: int
+    ) -> EventSource:
+        """Events after `last_event_id`: from the running stream or from the database."""
+        row = await self._message(user_id, message_id)
+        live = self._live.get(message_id)
+        if live is not None:
+            return live.subscribe(last_event_id)
+        await self.vault.dek(row.conversation_id)
+        if row.state not in TERMINAL:
+            await self.settle_orphan(row)
+            row = await self._message(user_id, message_id)
+        events = await self._stored_events(row, last_event_id)
+        return Replay([event for event in events if event.seq > last_event_id])
+
+    async def _stored_events(self, row: MessageRecord, last_event_id: int) -> list[SseEvent]:
+        events = [start_event(row.id)]
+        for seq, value in await self._store.chunks(row.id):
+            events.extend(token_event(n, text) for n, text in self.vault.deltas(row.id, seq, value))
+        content = self.vault.content(row)
+        if content and len(events) == 1:
+            # The chunks are gone (retention): only a complete replay is possible.
+            if last_event_id > START_SEQ:
+                raise ApiError(409, "RESUME_EXPIRED")
+            events.append(token_event(START_SEQ + 1, content))
+        tokens = None
+        if row.tokens_in is not None and row.tokens_out is not None:
+            tokens = (row.tokens_in, row.tokens_out)
+        outcome = Outcome(row.state, row.error_code, tokens)
+        return [*events, *closing_events(events[-1].seq, outcome)]
+
+    async def _settled_messages(self, conversation_id: uuid.UUID) -> list[MessageRecord]:
+        """All messages; answers without a running stream are finished first.
+
+        The caller holds the conversation lock, so nothing else can be running.
+        """
+        rows = await self._store.messages(conversation_id)
+        orphans = [row for row in rows if row.state not in TERMINAL]
+        for row in orphans:
+            await self.settle_orphan(row)
+        return await self._store.messages(conversation_id) if orphans else rows
+
+    async def settle_orphan(self, row: MessageRecord) -> None:
+        """Finish an answer whose stream died with its process, from the stored chunks."""
+        dek_id = await self.vault.dek(row.conversation_id)
+        text = "".join(
+            part
+            for seq, value in await self._store.chunks(row.id)
+            for _, part in self.vault.deltas(row.id, seq, value)
+        )
+        values = {
+            "content_enc": await self.vault.seal_content(dek_id, row.id, text),
+            "error_code": ErrorCode.STREAM_INTERRUPTED.value,
+            "completed_at": self._clock.now(),
+        }
+        target = Status.PARTIAL if text else Status.FAILED
+        try:
+            await advance(self._store, row.id, row.state)
+            await transition(self._store, row.id, Status.STREAMING, target, values)
+        except TransitionConflictError:
+            # Finished by its stream or by a parallel request in the meantime.
+            return
+        log.warning("stream.orphan_settled", message_id=str(row.id), status=target.value)
+
+    # -- end of a conversation or of the process -------------------------------
+
+    async def delete_conversation(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
+        await self.conversations.record(user_id, conversation_id)
+        await self._stop_streams(Outcome(Status.CANCELLED), conversation_id)
+        await self.conversations.delete(user_id, conversation_id)
+
+    async def shutdown(self) -> None:
+        """Store what was received so far; clients can resume after the restart."""
+        await self._stop_streams(Outcome(Status.PARTIAL, ErrorCode.STREAM_INTERRUPTED.value))
+
+    async def _stop_streams(
+        self, outcome: Outcome, conversation_id: uuid.UUID | None = None
+    ) -> None:
+        for live in list(self._live.values()):
+            if conversation_id in (None, live.job.message.conversation_id):
+                live.stop(outcome)
+                await live.done.wait()
