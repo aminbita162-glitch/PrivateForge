@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Final, TextIO
 
 import structlog
@@ -25,10 +26,12 @@ from app.core.lockgate import LockGateMiddleware
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.ratelimit import RateLimiter, RateLimitMiddleware
+from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
 from app.db.engine import create_db_engine
 from app.db.keystore import SqlKeyStore
 from app.db.uuid7 import new_id
+from app.services.audit import Action, AuditEvent
 from app.services.auth.passwords import Hasher
 from app.services.auth.service import AuthParts, AuthService
 from app.services.auth.store import AuthStore
@@ -113,6 +116,10 @@ def create_app(
     if store is None and db_engine is not None:
         store = SqlKeyStore(db_engine)
     key_manager = build_key_manager(resolved_settings, store)
+    if db_engine is not None:
+        key_manager.on_unlocked = partial(
+            SqlAuditLog(db_engine, resolved_clock).append, AuditEvent(Action.KEYS_UNLOCKED)
+        )
     identities = auth_store
     if identities is None and db_engine is not None:
         identities = SqlAuthStore(db_engine, resolved_clock)

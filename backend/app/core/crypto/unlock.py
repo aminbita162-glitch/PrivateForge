@@ -188,6 +188,8 @@ class KeyManager:
         self._keyfile = settings.kek_keyfile
         self._meta_file = settings.kek_meta_file
         self._allow_test_params = settings.kdf_test_params
+        #: Called after every unlock (audit event); when it fails the keys are locked again.
+        self.on_unlocked: Callable[[], Awaitable[None]] | None = None
         self.server: UnlockServer | None = None
         if keys is not None and settings.unlock_mode == "attended":
             self.server = UnlockServer(settings.unlock_socket, self.unlock_with_passphrase)
@@ -214,13 +216,23 @@ class KeyManager:
             return
         await self.unlock_from_keyfile()
 
+    async def _unlock(self, keys: KeyService, kek: bytearray) -> None:
+        await keys.unlock(kek)
+        if self.on_unlocked is None:
+            return
+        try:
+            await self.on_unlocked()
+        except BaseException:
+            keys.lock()
+            raise
+
     async def unlock_from_keyfile(self) -> bool:
         if self.keys is None or self._keyfile is None:
             log.warning("keys.unlock_failed", reason="NO_KEYFILE")
             return False
         try:
             kek = kek_from_keyfile(read_keyfile(self._keyfile))
-            await self.keys.unlock(kek)
+            await self._unlock(self.keys, kek)
         except (CryptoError, SQLAlchemyError, OSError) as exc:
             log.warning("keys.unlock_failed", reason=failure_reason(exc))
             return False
@@ -238,7 +250,7 @@ class KeyManager:
                 keyfile=self._keyfile,
                 allow_test_params=self._allow_test_params,
             )
-            await self.keys.unlock(kek)
+            await self._unlock(self.keys, kek)
         except (CryptoError, SQLAlchemyError, OSError) as exc:
             log.warning("keys.unlock_failed", reason=failure_reason(exc))
             return False

@@ -1,8 +1,8 @@
 """pfctl key commands (Phase 5 D2): unlock, init-keys, rekey, keys rotate-kek / rotate-dek.
 
-All destructive or rotating commands support --dry-run (ADD-14). Audit events
-arrive with Phase 6; until then the commands log metadata only (counts, ids,
-dry_run) - never key material, passphrases, file names or row content.
+All destructive or rotating commands support --dry-run (ADD-14). A completed change is
+written to the audit log (Phase 6 D2). Logs and audit rows carry metadata only (counts,
+ids, dry_run) - never key material, passphrases, file names or row content.
 
 KEK source: unattended mode reads the raw 32-byte kek_keyfile (PF_KEK_KEYFILE);
 attended mode prompts for the passphrase (getpass, TTY, no echo) and uses the
@@ -48,6 +48,7 @@ from app.core.crypto.registry import (
 )
 from app.core.crypto.unlock import kek_for_passphrase, send_passphrase
 from app.db.encrypted import PassReport, RekeyRequest, reencrypt, rekey
+from app.services.audit import Action, AuditEvent, AuditSink
 
 #: Top-level pfctl commands implemented here.
 KEY_COMMANDS: Final = frozenset({"unlock", "init-keys", "rekey", "keys"})
@@ -101,6 +102,12 @@ class KeyContext:
     engine: AsyncEngine | None
     prompt: Prompt = getpass.getpass
     out: Out = write_line
+    audit: AuditSink | None = None
+
+    async def record(self, action: Action, target: str) -> None:
+        """Audit a completed key change (actor NULL = host operator)."""
+        if self.audit is not None:
+            await self.audit.append(AuditEvent(action, target=target))
 
 
 def _prompt_secret(ctx: KeyContext, label: str, *, confirm: bool) -> bytearray:
@@ -201,6 +208,7 @@ async def cmd_init_keys(ctx: KeyContext, *, dry_run: bool) -> int:
         kinds = await keys.initialize(bytes(kek))
     finally:
         zeroize(kek)
+    await ctx.record(Action.KEYS_INITIALIZED, "registry")
     ctx.out(f"pfctl init-keys: created {', '.join(kinds)}")
     return 0
 
@@ -225,6 +233,8 @@ async def cmd_rotate_kek(ctx: KeyContext, *, new_keyfile: str | None, dry_run: b
             plan = await _rotate_attended(ctx, keys)
     finally:
         keys.lock()
+    if not dry_run:
+        await ctx.record(Action.KEYS_KEK_ROTATED, f"kek:{plan.new_kek_id}")
     prefix = "dry-run: would re-wrap" if dry_run else "re-wrapped"
     ctx.out(
         f"pfctl keys rotate-kek: {prefix} {plan.registry_keys} global and "
@@ -295,6 +305,9 @@ async def cmd_rotate_dek(
     finally:
         await keys.flush_counts(force=True)
         keys.lock()
+    if not dry_run:
+        target = kind or KIND_DEK_GLOBAL if conversation is None else str(conversation)
+        await ctx.record(Action.KEYS_DEK_ROTATED, target)
     _report(ctx, "keys rotate-dek", report, dry_run=dry_run)
     return 0
 
@@ -309,6 +322,8 @@ async def cmd_rekey(ctx: KeyContext, request: RekeyRequest) -> int:
         report = await rekey(ctx.engine, keys, request)
     finally:
         keys.lock()
+    if not request.dry_run:
+        await ctx.record(Action.KEYS_REKEYED, f"{request.table}.{request.column}")
     _report(ctx, "rekey", report, dry_run=request.dry_run)
     return 0
 

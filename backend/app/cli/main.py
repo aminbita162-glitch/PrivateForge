@@ -1,4 +1,4 @@
-"""pfctl command line entry point: migrate, db-check (Phase 4 D3) and key commands (Phase 5 D2).
+"""pfctl entry point: migrate, db-check (Phase 4), key commands (Phase 5), admin/audit (Phase 6).
 
 argparse only (Typer is not allowed, D3). Migrations run as pf_owner guarded
 by a session-level advisory lock so only one pfctl migrate can run at a time.
@@ -18,11 +18,28 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from app.cli.keys import KEY_COMMANDS, KeyContext, add_key_commands, run_key_command
+from app.cli.admin import (
+    ADMIN_COMMANDS,
+    AdminContext,
+    AdminError,
+    add_admin_commands,
+    run_admin_command,
+)
+from app.cli.keys import (
+    KEY_COMMANDS,
+    CommandError,
+    KeyContext,
+    add_key_commands,
+    current_kek,
+    run_key_command,
+)
 from app.core.clock import SystemClock
 from app.core.config import Settings
+from app.core.crypto.registry import KeyService
 from app.core.logging import configure_logging
 from app.db import advisory
+from app.db.auditlog import SqlAuditLog
+from app.db.authstore import SqlAuthStore
 from app.db.drift import schema_drift
 from app.db.engine import MIGRATION_USER, create_db_engine
 from app.db.keystore import SqlKeyStore
@@ -49,6 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("migrate", help="run alembic upgrade head as pf_owner")
     subparsers.add_parser("db-check", help="verify extensions, roles, grants and schema")
     add_key_commands(subparsers)
+    add_admin_commands(subparsers)
     return parser
 
 
@@ -169,8 +187,42 @@ async def cmd_keys(args: argparse.Namespace, settings: Settings) -> int:
         return await run_key_command(args, KeyContext(settings=settings, store=None, engine=None))
     engine = create_db_engine(settings)
     try:
-        ctx = KeyContext(settings=settings, store=SqlKeyStore(engine), engine=engine)
+        ctx = KeyContext(
+            settings=settings,
+            store=SqlKeyStore(engine),
+            engine=engine,
+            audit=SqlAuditLog(engine, SystemClock()),
+        )
         return await run_key_command(args, ctx)
+    finally:
+        await engine.dispose()
+
+
+async def cmd_admin(args: argparse.Namespace, settings: Settings) -> int:
+    """Phase 6 admin and audit commands as pf_app."""
+    clock = SystemClock()
+    configure_logging(stream=sys.stderr, clock=clock)
+    engine = create_db_engine(settings)
+
+    async def prove_kek() -> None:
+        keys = KeyService(SqlKeyStore(engine))
+        context = KeyContext(settings=settings, store=keys.store, engine=engine)
+        try:
+            await keys.unlock(await current_kek(context, keys))
+        except CommandError as exc:
+            raise AdminError(str(exc)) from None
+        finally:
+            keys.lock()
+
+    try:
+        ctx = AdminContext(
+            settings=settings,
+            store=SqlAuthStore(engine, clock),
+            audit=SqlAuditLog(engine, clock),
+            clock=clock,
+            prove_kek=prove_kek,
+        )
+        return await run_admin_command(args, ctx)
     finally:
         await engine.dispose()
 
@@ -183,6 +235,8 @@ async def _dispatch(args: argparse.Namespace) -> int:
         return await cmd_db_check(settings)
     if args.command in KEY_COMMANDS:
         return await cmd_keys(args, settings)
+    if args.command in ADMIN_COMMANDS:
+        return await cmd_admin(args, settings)
     msg = f"unknown command: {args.command}"
     raise ValueError(msg)
 
