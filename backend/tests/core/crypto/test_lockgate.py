@@ -53,11 +53,11 @@ async def test_gate_is_dynamic_not_captured_at_startup() -> None:
     app = create_app(settings=Settings(env="test"), key_store=MemoryKeyStore())
     keys = app.state.key_manager.keys
     assert isinstance(keys, KeyService)
-    assert await _status(app, "/api/v1/conversations") == 423
+    assert await _status(app, "/api/v1/does-not-exist") == 423
     kek = os.urandom(32)
     await keys.initialize(kek)
     await keys.unlock(bytearray(kek))
     try:
-        assert await _status(app, "/api/v1/conversations") == 404
+        assert await _status(app, "/api/v1/does-not-exist") == 404
     finally:
         keys.lock()
