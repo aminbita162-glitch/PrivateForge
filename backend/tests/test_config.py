@@ -38,6 +38,7 @@ def test_minimal_safe_production() -> None:
         ({"cookie_secure": False}, "COOKIE_INSECURE"),
         ({**PROD_OPENAI, "cookie_secure": False}, "COOKIE_INSECURE"),
         ({"openai_store": True}, "OPENAI_STORE_NOT_FALSE"),
+        ({"external_provider_enabled": True}, "EXTERNAL_PROVIDER_WITHOUT_PRIVACY_GATEWAY"),
         ({"env": "production", "provider_mode": "openai"}, "MISSING_KEK"),
     ],
 )

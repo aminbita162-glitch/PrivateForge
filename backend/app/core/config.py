@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["development", "test", "production"]
@@ -31,6 +32,11 @@ class Settings(BaseSettings):
     cors_enabled: bool = False
     cookie_secure: bool = True
     openai_store: bool = False
+    # Phase 7: external providers stay refused until the privacy gateway exists (Phase 10).
+    external_provider_enabled: bool = False
+    # ADR-022: monthly cap in USD. 0 (default) refuses every priced request.
+    monthly_budget_usd: Decimal = Field(default=Decimal(0), ge=0, le=100_000)
+    egress_proxy_host: str = "egress-gateway:3128"
     unlock_mode: Literal["attended", "unattended"] = "unattended"
     kek_keyfile: Path | None = None
     # Phase 5 (C3): attended unlock socket, KEK metadata (salt + Argon2 params),
@@ -71,6 +77,8 @@ def unsafe_reasons(settings: Settings) -> list[str]:
         reasons.append("COOKIE_INSECURE")
     if settings.openai_store:
         reasons.append("OPENAI_STORE_NOT_FALSE")
+    if settings.external_provider_enabled:
+        reasons.append("EXTERNAL_PROVIDER_WITHOUT_PRIVACY_GATEWAY")
     if production and settings.unlock_mode == "unattended" and settings.kek_keyfile is None:
         reasons.append("MISSING_KEK")
     if settings.unlock_mode == "attended" and settings.kek_meta_file is None:

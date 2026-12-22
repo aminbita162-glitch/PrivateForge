@@ -1,4 +1,5 @@
-"""pfctl entry point: migrate, db-check (Phase 4), key commands (Phase 5), admin/audit (Phase 6).
+"""pfctl entry point: migrate, db-check (Phase 4), key commands (Phase 5), admin/audit (Phase 6),
+models/budget (Phase 7).
 
 argparse only (Typer is not allowed, D3). Migrations run as pf_owner guarded
 by a session-level advisory lock so only one pfctl migrate can run at a time.
@@ -10,6 +11,7 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Awaitable, Callable
+from functools import partial
 from pathlib import Path
 from typing import Final
 
@@ -33,6 +35,7 @@ from app.cli.keys import (
     current_kek,
     run_key_command,
 )
+from app.cli.ops import OPS_COMMANDS, OpsContext, add_ops_commands, run_ops_command
 from app.core.clock import SystemClock
 from app.core.config import Settings
 from app.core.crypto.registry import KeyService
@@ -40,10 +43,13 @@ from app.core.logging import configure_logging
 from app.db import advisory
 from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
+from app.db.budgetstore import SqlBudgetStore
 from app.db.drift import schema_drift
 from app.db.engine import MIGRATION_USER, create_db_engine
 from app.db.keystore import SqlKeyStore
 from app.db.models import AUDIT_INSERT_ONLY, metadata
+from app.db.profilestore import SqlProfileStore
+from app.services.usage.budget import BudgetService
 
 #: Exit code when the migration lock is held by another process.
 LOCK_HELD: Final = 1
@@ -67,6 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("db-check", help="verify extensions, roles, grants and schema")
     add_key_commands(subparsers)
     add_admin_commands(subparsers)
+    add_ops_commands(subparsers)
     return parser
 
 
@@ -198,29 +205,46 @@ async def cmd_keys(args: argparse.Namespace, settings: Settings) -> int:
         await engine.dispose()
 
 
+async def _prove_kek(settings: Settings, engine: AsyncEngine) -> None:
+    """Raise unless the configured KEK opens the key registry."""
+    keys = KeyService(SqlKeyStore(engine))
+    context = KeyContext(settings=settings, store=keys.store, engine=engine)
+    try:
+        await keys.unlock(await current_kek(context, keys))
+    except CommandError as exc:
+        raise AdminError(str(exc)) from None
+    finally:
+        keys.lock()
+
+
+async def cmd_ops(args: argparse.Namespace, settings: Settings) -> int:
+    """Phase 7 models and budget commands as pf_app."""
+    clock = SystemClock()
+    configure_logging(stream=sys.stderr, clock=clock)
+    engine = create_db_engine(settings)
+    try:
+        ctx = OpsContext(
+            profiles=SqlProfileStore(engine, clock),
+            budget=BudgetService(SqlBudgetStore(engine, clock), clock, settings.monthly_budget_usd),
+            prove_kek=partial(_prove_kek, settings, engine),
+        )
+        return await run_ops_command(args, ctx)
+    finally:
+        await engine.dispose()
+
+
 async def cmd_admin(args: argparse.Namespace, settings: Settings) -> int:
     """Phase 6 admin and audit commands as pf_app."""
     clock = SystemClock()
     configure_logging(stream=sys.stderr, clock=clock)
     engine = create_db_engine(settings)
-
-    async def prove_kek() -> None:
-        keys = KeyService(SqlKeyStore(engine))
-        context = KeyContext(settings=settings, store=keys.store, engine=engine)
-        try:
-            await keys.unlock(await current_kek(context, keys))
-        except CommandError as exc:
-            raise AdminError(str(exc)) from None
-        finally:
-            keys.lock()
-
     try:
         ctx = AdminContext(
             settings=settings,
             store=SqlAuthStore(engine, clock),
             audit=SqlAuditLog(engine, clock),
             clock=clock,
-            prove_kek=prove_kek,
+            prove_kek=partial(_prove_kek, settings, engine),
         )
         return await run_admin_command(args, ctx)
     finally:
@@ -237,6 +261,8 @@ async def _dispatch(args: argparse.Namespace) -> int:
         return await cmd_keys(args, settings)
     if args.command in ADMIN_COMMANDS:
         return await cmd_admin(args, settings)
+    if args.command in OPS_COMMANDS:
+        return await cmd_ops(args, settings)
     msg = f"unknown command: {args.command}"
     raise ValueError(msg)
 

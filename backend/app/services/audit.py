@@ -45,6 +45,8 @@ class Action(StrEnum):
     KEYS_DEK_ROTATED = "keys.dek_rotated"
     KEYS_REKEYED = "keys.rekeyed"
     CONVERSATION_PURGED = "conversation.purged"
+    BUDGET_TRIPPED = "budget.tripped"
+    BUDGET_RESET = "budget.reset"
     ADMIN_BOOTSTRAP = "admin.bootstrap"
     ADMIN_TOTP_RESET = "admin.totp_reset"
     ADMIN_UNLOCK_ACCOUNT = "admin.unlock_account"

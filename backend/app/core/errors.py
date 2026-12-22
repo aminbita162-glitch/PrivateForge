@@ -17,6 +17,7 @@ log = structlog.get_logger("app.errors")
 STATUS_CODES: Final[dict[int, str]] = {
     400: "BAD_REQUEST",
     401: "UNAUTHENTICATED",
+    402: "BUDGET_EXCEEDED",
     403: "FORBIDDEN",
     404: "NOT_FOUND",
     405: "METHOD_NOT_ALLOWED",
