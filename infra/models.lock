@@ -1,0 +1,6 @@
+# Pinned data and model files (R-073). Fetched by scripts/fetch_data.sh with SHA-256
+# verification; never at application runtime. Updating a row is a deliberate commit.
+# Columns (whitespace separated): name, source URL (fixed commit), sha256 of the source,
+# derived file in this repository, sha256 of the derived file.
+# common_passwords: SecLists (MIT), entries that can match the C4 policy only (>= 14 characters).
+common_passwords  https://raw.githubusercontent.com/danielmiessler/SecLists/0aa4d39c6516e68840ed1c0a10a763d2710a7c1d/Passwords/Common-Credentials/Pwdb_top-1000000.txt  e9a88f67aafe65496682dc374559ee714e978bee50314767494c3e37a18c9fc8  backend/app/services/auth/common_passwords.txt  ae132b1e8dd66c4b0cd002700c4d142b2a96564412ff67eb2d4cab9bf7920f32

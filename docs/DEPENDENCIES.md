@@ -19,11 +19,13 @@ classifiers, npm `license`).
 | asyncpg | 0.32.0 | async PostgreSQL driver, TLS (B5, Phase 4 D2) | Apache-2.0 | 4 |
 | sqlalchemy | 2.1.10 | async engine/session, models (B5, Phase 4 D2) | MIT | 4 |
 | greenlet | 3.5.6 | async bridge required by sqlalchemy async (companion, KG-016) | MIT AND PSF-2.0 | 4 |
+| pyotp | 2.12.4 | TOTP, RFC 6238 (B5, C4; 2.12.5 is younger than 14 days) | MIT | 6 |
 | structlog | 26.1.0 | structured logging (B5) | MIT OR Apache-2.0 | 2 |
 | argon2-cffi | 25.1.0 | Argon2id KEK derivation (B5, C3, Phase 5) | MIT | 5 |
 | cryptography | 51.0.1 | AES-256-GCM, HKDF, AESGCM primitives (PyCA, B5, C3, Phase 5) | Apache-2.0 OR BSD-3-Clause | 5 |
 | uuid-utils | 1.3.0 | UUIDv7 (B5) | BSD-3-Clause | 2 |
 | uvicorn | 0.55.0 | ASGI server, one process (B5, B7) | BSD-3-Clause | 2 |
+| zxcvbn | 4.5.0 | password strength estimate, offline (B5, C4) | MIT | 6 |
 
 Phase 5 transitives of the crypto stack (pulled by argon2-cffi/cryptography,
 licenses from PyPI metadata): argon2-cffi-bindings 26.2.0 (MIT), cffi 2.1.1
@@ -49,6 +51,7 @@ sqlalchemy `[asyncio]` extra is expressed as an explicit companion pin.
 | httpx | 0.29.0 | HTTP client, ASGI test transport (B5) | BSD-3-Clause | 2 |
 | ruff | 0.17.6 | lint + format (B5) | MIT | 2 |
 | mypy | 2.4.1 | strict type check (B5) | MIT | 2 |
+| types-zxcvbn | 4.5.0.20261204 | type stubs of zxcvbn (companion, KG-021) | Apache-2.0 | 6 |
 
 ## Backend toolchain (backend/requirements-tools.in)
 
@@ -121,3 +124,8 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | --- | --- | --- | --- | --- |
 | actions/upload-artifact | v7.0.2 (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`) | upload secret-free squid/unbound logs (Phase 3 D6) | MIT | 3 |
 
+## Vendored data (infra/models.lock, Phase 6)
+
+| Name | Version | Purpose | License | Phase added |
+| --- | --- | --- | --- | --- |
+| SecLists `Pwdb_top-1000000.txt` | commit `0aa4d39c6516e68840ed1c0a10a763d2710a7c1d` | common-password check (C4); `scripts/fetch_data.sh` keeps the entries of 14 or more characters in `backend/app/services/auth/common_passwords.txt` | MIT | 6 |
