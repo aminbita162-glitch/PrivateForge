@@ -12,7 +12,7 @@ is the CI run on that commit.
 | 04 | DATABASE SCHEMA, MIGRATIONS, DATA ACCESS FOUNDATION | DONE | 2026-12-21 | `6edf02b` (tag `phase-04`) | [run 50717279411](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/50717279411) | G32, schema drift gate, A5 coverage (db package) |
 | 05 | CRYPTO AND KEY MANAGEMENT | DONE | 2026-12-22 | `629801f` (tag `phase-05`) | [run 51150312768](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51150312768) | G08 [D part] (LUKS part L-04 PENDING), G09, G03 via canary scan (A4), G11 partial (rotation dry-runs; escrow Phase 16), G33 prerequisites; V13 not yet |
 | 06 | AUTHENTICATION, SESSIONS, CSRF, RE-AUTH, AUDIT CHAIN | DONE | 2026-12-22 | `1e7e4ba` (tag `phase-06`) | [run 51166869989](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51166869989) | G12, G13, G16, G15 (rate and body limits; uploads Phase 12), A5 auth coverage >= 85/75, audit chain verification, RB-06; Argon2 time on the target host L-05 PENDING |
-| 07 | PROVIDERS, CHAT CORE, STREAMING, BUDGET BREAKER | PENDING | | | | |
+| 07 | PROVIDERS, CHAT CORE, STREAMING, BUDGET BREAKER | DONE | 2026-12-22 | `2fe7081` (tag `phase-07`) | [run 51182922259](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51182922259) | A-ST1..A-ST4, G06, G39, G04 partial (router skeleton), A1 with CI bounds (strict M-02 PENDING), V9 fixtures (real API M-01 PENDING), ADD-09 |
 | 08 | FRONTEND SPA | PENDING | | | | |
 | 09 | REDACTOR ENGINE | PENDING | | | | |
 | 10 | PRIVACY GATEWAY INTEGRATION AND ROUTER | PENDING | | | | |
