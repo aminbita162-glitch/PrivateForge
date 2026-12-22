@@ -23,6 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.cli.main import alembic_config
 from app.core.config import Settings
+from app.core.crypto import aead
+from app.core.crypto.aead import KEY_BYTES
+from app.core.crypto.columns import Sealed
 from app.db.engine import MIGRATION_USER, create_db_engine, create_session_factory
 from app.db.models import User
 from app.db.tx import transaction
@@ -95,6 +98,25 @@ async def cleanup(owner_engine: AsyncEngine) -> AsyncIterator[Cleanup]:
         for sql, params in reversed(statements):
             await conn.execute(text(sql), params)
         await conn.commit()
+
+
+def sealed_content(
+    row_id: uuid.UUID, *, table: str = "messages", column: str = "content_enc"
+) -> Sealed:
+    """A C3-format ciphertext with a synthetic key (R-013, R-069).
+
+    Phase 5 made every *_enc column a SealedColumn: raw bytes are refused at
+    bind time, so schema tests insert a valid-format, wrong-value ciphertext.
+    """
+    return Sealed(
+        aead.encrypt(
+            b"s" * KEY_BYTES,
+            kek_id=1,
+            dek_id=1,
+            location=aead.Location(table=table, column=column, row_id=row_id),
+            plaintext=b"synthetic",
+        )
+    )
 
 
 class UserRow:

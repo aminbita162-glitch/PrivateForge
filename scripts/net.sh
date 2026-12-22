@@ -7,8 +7,9 @@
 #   nft     Linux: render infra/nft/pf.nft and load it (sudo nft); other hosts: SKIP-DEV
 #   egress  tests/net/egress_test.sh (with --require-linux on Linux)
 #   smoke   tests/net/smoke_test.sh
-#   db      V4 secret files, pfctl migrate + db-check, tests/db against the compose
-#           postgres (G32); a scratch database is created for the migration cycle
+#   db      V4 secret files, pfctl migrate + db-check, tests/db and tests/crypto
+#           against the compose postgres (G32); scratch databases are created
+#           for the migration cycle and the crypto suite
 #   logs    collect squid/unbound logs into .cache/ci/net-logs; kept only if secret-free
 #   down    docker compose down -v (only a stack this checkout started) and nft cleanup
 # Safety: a "pf" stack, or "pf" volumes, from another checkout are never touched.
@@ -164,6 +165,7 @@ case "$cmd" in
       exit 1
     fi
     scratch="pf_migrate_test"
+    crypto="pf_crypto_test"
     db_env=(
       -e PF_DB_HOST=postgres -e PF_DB_PORT=5432 -e PF_DB_NAME=pf -e PF_DB_USER=pf_app
       -e PF_DB_PASSWORD_FILE=/work/run/secrets/db_password
@@ -179,17 +181,24 @@ case "$cmd" in
         --username postgres --dbname postgres "$@"
     }
     psql_root -c "DROP DATABASE IF EXISTS $scratch" -c "CREATE DATABASE $scratch OWNER pf_owner"
+    psql_root -c "DROP DATABASE IF EXISTS $crypto" -c "CREATE DATABASE $crypto OWNER pf_owner"
     rc=0
     db_run -w /work/backend "$image" /work/.cache/ci/venv/bin/python -m app.cli.main migrate || rc=$?
     db_run -w /work/backend "$image" /work/.cache/ci/venv/bin/python -m app.cli.main db-check || rc=$?
     db_run -e "PF_TEST_MIGRATION_DB=$scratch" -e PYTHONPATH=/work/backend -w /work "$image" \
       /work/.cache/ci/venv/bin/python -m pytest -c tests/pytest.ini --rootdir tests tests/db || rc=$?
+    # Phase 5 D4: the crypto suite runs against its own migrated scratch database.
+    db_run -e PF_DB_NAME="$crypto" -w /work/backend "$image" \
+      /work/.cache/ci/venv/bin/python -m app.cli.main migrate || rc=$?
+    db_run -e "PF_CRYPTO_TEST_DB=$crypto" -e PYTHONPATH=/work/backend -w /work "$image" \
+      /work/.cache/ci/venv/bin/python -m pytest -c tests/pytest.ini --rootdir tests tests/crypto || rc=$?
     psql_root -c "DROP DATABASE IF EXISTS $scratch" || true
+    psql_root -c "DROP DATABASE IF EXISTS $crypto" || true
     if [[ $rc -ne 0 ]]; then
-      echo "FAIL: net db: schema, migrations or db tests failed" >&2
+      echo "FAIL: net db: schema, migrations, db or crypto tests failed" >&2
       exit "$rc"
     fi
-    echo "net db: PASS (V4, pfctl migrate + db-check, G32, tests/db)"
+    echo "net db: PASS (V4, pfctl migrate + db-check, G32, tests/db, tests/crypto)"
     ;;
   logs)
     rm -rf "$logs"

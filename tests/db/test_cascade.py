@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.db.models import Conversation, ConversationKey, File, Message
 from app.db.tx import transaction
 from app.db.uuid7 import new_id
-from conftest import Cleanup, UserRow
+from conftest import Cleanup, UserRow, sealed_content
 
 
 async def test_conversation_delete_cascades_and_nulls_egress_audit(
@@ -36,7 +36,7 @@ async def test_conversation_delete_cascades_and_nulls_egress_audit(
                 conversation_id=conversation_id,
                 branch_index=0,
                 role="user",
-                content_enc=b"synthetic",
+                content_enc=sealed_content(message_id),
                 key_version=1,
                 status="CREATED",
             )
@@ -62,14 +62,15 @@ async def test_conversation_delete_cascades_and_nulls_egress_audit(
                 size=1,
             )
         )
+        reply_id = new_id()
         app_session.add(
             Message(
-                id=new_id(),
+                id=reply_id,
                 conversation_id=conversation_id,
                 parent_id=message_id,
                 branch_index=1,
                 role="assistant",
-                content_enc=b"synthetic",
+                content_enc=sealed_content(reply_id),
                 key_version=1,
                 status="COMPLETED",
             )

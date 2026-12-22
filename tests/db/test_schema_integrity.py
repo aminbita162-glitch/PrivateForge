@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.db.models import Conversation, Message
 from app.db.tx import transaction
 from app.db.uuid7 import new_id
-from conftest import Cleanup, UserRow
+from conftest import Cleanup, UserRow, sealed_content
 
 MESSAGES_COLUMNS = {
     "id",
@@ -56,7 +56,7 @@ async def _add_message(
                 parent_id=parent_id,
                 branch_index=branch_index,
                 role="user",
-                content_enc=b"synthetic",
+                content_enc=sealed_content(message_id),
                 key_version=1,
                 status="CREATED",
             )
@@ -99,15 +99,16 @@ async def test_role_and_status_check_constraints(
 ) -> None:
     """role/status CHECKs reject values outside the C2 lists."""
     conversation_id = await _make_conversation(app_session, make_user.id)
+    guest_id = new_id()
     with pytest.raises(IntegrityError):
         async with transaction(app_session):
             app_session.add(
                 Message(
-                    id=new_id(),
+                    id=guest_id,
                     conversation_id=conversation_id,
                     branch_index=0,
                     role="guest",  # not in ('user','assistant','system','tool')
-                    content_enc=b"synthetic",
+                    content_enc=sealed_content(guest_id),
                     key_version=1,
                     status="CREATED",
                 )
