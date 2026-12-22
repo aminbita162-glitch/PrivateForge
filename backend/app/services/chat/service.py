@@ -214,8 +214,10 @@ class ChatService:
 
     def _releaser(self, unlock: Release) -> Release:
         async def release() -> None:
-            self._slots -= 1
-            await unlock()
+            try:
+                await unlock()
+            finally:
+                self._slots -= 1
 
         return release
 

@@ -8,8 +8,8 @@
 #   egress  tests/net/egress_test.sh (with --require-linux on Linux)
 #   smoke   tests/net/smoke_test.sh
 #   db      V4 secret files, pfctl migrate + db-check, tests/db, tests/crypto and
-#           tests/auth against the compose postgres (G32); scratch databases are
-#           created for the migration cycle, the crypto suite and the auth suite
+#           tests/auth, tests/chat and the overhead benchmark against the compose postgres (G32); scratch databases are
+#           created for the migration cycle and the crypto, auth and chat suites
 #   logs    collect squid/unbound logs into .cache/ci/net-logs; kept only if secret-free
 #   down    docker compose down -v (only a stack this checkout started) and nft cleanup
 # Safety: a "pf" stack, or "pf" volumes, from another checkout are never touched.
@@ -97,8 +97,8 @@ case "$cmd" in
     echo "PASS: compose refuses to render without PF_VPN_BIND_IP"
     compose_hermetic --profile core config --format json >"$config"
     pf_container python none . env PF_COMPOSE_CONFIG=/work/.cache/ci/compose-config.json \
-      "PF_COMPOSE_HOST_ROOT=$root" /work/.cache/ci/venv/bin/python -m pytest \
-      -c tests/pytest.ini --rootdir tests tests/infra tests/net
+      "PF_COMPOSE_HOST_ROOT=$root" PYTHONPATH=/work/backend /work/.cache/ci/venv/bin/python -m pytest \
+      -c tests/pytest.ini --rootdir tests tests/infra tests/net tests/contract
     ;;
   up)
     if foreign_stack; then
@@ -167,6 +167,7 @@ case "$cmd" in
     scratch="pf_migrate_test"
     crypto="pf_crypto_test"
     authdb="pf_auth_test"
+    chatdb="pf_chat_test"
     db_env=(
       -e PF_DB_HOST=postgres -e PF_DB_PORT=5432 -e PF_DB_NAME=pf -e PF_DB_USER=pf_app
       -e PF_DB_PASSWORD_FILE=/work/run/secrets/db_password
@@ -184,6 +185,7 @@ case "$cmd" in
     psql_root -c "DROP DATABASE IF EXISTS $scratch" -c "CREATE DATABASE $scratch OWNER pf_owner"
     psql_root -c "DROP DATABASE IF EXISTS $crypto" -c "CREATE DATABASE $crypto OWNER pf_owner"
     psql_root -c "DROP DATABASE IF EXISTS $authdb" -c "CREATE DATABASE $authdb OWNER pf_owner"
+    psql_root -c "DROP DATABASE IF EXISTS $chatdb" -c "CREATE DATABASE $chatdb OWNER pf_owner"
     rc=0
     db_run -w /work/backend "$image" /work/.cache/ci/venv/bin/python -m app.cli.main migrate || rc=$?
     db_run -w /work/backend "$image" /work/.cache/ci/venv/bin/python -m app.cli.main db-check || rc=$?
@@ -199,14 +201,23 @@ case "$cmd" in
       /work/.cache/ci/venv/bin/python -m app.cli.main migrate || rc=$?
     db_run -e "PF_AUTH_TEST_DB=$authdb" -e PYTHONPATH=/work/backend -w /work "$image" \
       /work/.cache/ci/venv/bin/python -m pytest -c tests/pytest.ini --rootdir tests tests/auth || rc=$?
+    # Phase 7 D5: chat, budget and streaming over HTTP; platform overhead with CI bounds (A1).
+    db_run -e PF_DB_NAME="$chatdb" -w /work/backend "$image" \
+      /work/.cache/ci/venv/bin/python -m app.cli.main migrate || rc=$?
+    db_run -e "PF_CHAT_TEST_DB=$chatdb" -e PYTHONPATH=/work/backend -w /work "$image" \
+      /work/.cache/ci/venv/bin/python -m pytest -c tests/pytest.ini --rootdir tests tests/chat || rc=$?
+    db_run -e "PF_CHAT_TEST_DB=$chatdb" -e "PF_BENCH_STRICT=${PF_BENCH_STRICT:-0}" \
+      -e PYTHONPATH=/work/backend:/work/tests/chat -w /work "$image" \
+      /work/.cache/ci/venv/bin/python tests/load/overhead_bench.py || rc=$?
     psql_root -c "DROP DATABASE IF EXISTS $scratch" || true
     psql_root -c "DROP DATABASE IF EXISTS $crypto" || true
     psql_root -c "DROP DATABASE IF EXISTS $authdb" || true
+    psql_root -c "DROP DATABASE IF EXISTS $chatdb" || true
     if [[ $rc -ne 0 ]]; then
-      echo "FAIL: net db: schema, migrations, db, crypto or auth tests failed" >&2
+      echo "FAIL: net db: schema, migrations, db, crypto, auth or chat tests failed" >&2
       exit "$rc"
     fi
-    echo "net db: PASS (V4, pfctl migrate + db-check, G32, tests/db, tests/crypto, tests/auth)"
+    echo "net db: PASS (V4, pfctl migrate + db-check, G32, tests/db, tests/crypto, tests/auth, tests/chat, A1)"
     ;;
   logs)
     rm -rf "$logs"
