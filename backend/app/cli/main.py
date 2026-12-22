@@ -1,4 +1,4 @@
-"""pfctl command line entry point (Phase 4 D3): migrate and db-check.
+"""pfctl command line entry point: migrate, db-check (Phase 4 D3) and key commands (Phase 5 D2).
 
 argparse only (Typer is not allowed, D3). Migrations run as pf_owner guarded
 by a session-level advisory lock so only one pfctl migrate can run at a time.
@@ -18,10 +18,14 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.cli.keys import KEY_COMMANDS, KeyContext, add_key_commands, run_key_command
+from app.core.clock import SystemClock
 from app.core.config import Settings
+from app.core.logging import configure_logging
 from app.db import advisory
 from app.db.drift import schema_drift
 from app.db.engine import MIGRATION_USER, create_db_engine
+from app.db.keystore import SqlKeyStore
 from app.db.models import AUDIT_INSERT_ONLY, metadata
 
 #: Exit code when the migration lock is held by another process.
@@ -44,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("migrate", help="run alembic upgrade head as pf_owner")
     subparsers.add_parser("db-check", help="verify extensions, roles, grants and schema")
+    add_key_commands(subparsers)
     return parser
 
 
@@ -157,12 +162,27 @@ async def cmd_db_check(settings: Settings) -> int:
     return 0
 
 
+async def cmd_keys(args: argparse.Namespace, settings: Settings) -> int:
+    """Phase 5 key commands as pf_app; unlock needs no database."""
+    configure_logging(stream=sys.stderr, clock=SystemClock())
+    if args.command == "unlock":
+        return await run_key_command(args, KeyContext(settings=settings, store=None, engine=None))
+    engine = create_db_engine(settings)
+    try:
+        ctx = KeyContext(settings=settings, store=SqlKeyStore(engine), engine=engine)
+        return await run_key_command(args, ctx)
+    finally:
+        await engine.dispose()
+
+
 async def _dispatch(args: argparse.Namespace) -> int:
     settings = Settings()
     if args.command == "migrate":
         return await cmd_migrate(settings)
     if args.command == "db-check":
         return await cmd_db_check(settings)
+    if args.command in KEY_COMMANDS:
+        return await cmd_keys(args, settings)
     msg = f"unknown command: {args.command}"
     raise ValueError(msg)
 
