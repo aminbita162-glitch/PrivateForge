@@ -29,6 +29,23 @@ STATUS_CODES: Final[dict[int, str]] = {
     503: "SERVICE_UNAVAILABLE",
 }
 
+
+class ApiError(StarletteHTTPException):
+    """An HTTP error with its own envelope code; carries no user content."""
+
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        *,
+        details: object | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(status_code=status_code, headers=headers)
+        self.code = code
+        self.details = details
+
+
 _SAFE_LOC_PART: Final = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 _MASKED: Final = "*"
 
@@ -90,7 +107,9 @@ def sanitize_validation_errors(errors: object) -> list[dict[str, object]]:
 async def _http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     status = exc.status_code if isinstance(exc, StarletteHTTPException) else 500
     headers = exc.headers if isinstance(exc, StarletteHTTPException) else None
-    body = error_body(code_for_status(status), HTTPStatus(status).phrase, request_id_of(request))
+    code = exc.code if isinstance(exc, ApiError) else code_for_status(status)
+    details = exc.details if isinstance(exc, ApiError) else None
+    body = error_body(code, HTTPStatus(status).phrase, request_id_of(request), details)
     return JSONResponse(body, status_code=status, headers=headers)
 
 

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     unlock_socket: Path = Path("/run/pf/unlock.sock")
     kek_meta_file: Path | None = None
     kdf_test_params: bool = False
+    # Install pepper (C1.5): keyed hashes of client addresses and account keys (C4).
+    pepper_file: Path = Path("/run/secrets/pepper")
     # Database connection (C2, Phase 4): TLS verify-full via the internal CA.
     db_host: str = "postgres"
     db_port: int = 5432
