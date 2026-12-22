@@ -10,7 +10,7 @@ is the CI run on that commit.
 | 02 | BACKEND AND FRONTEND TOOLCHAINS | DONE | 2026-12-20 | `67efa29` (tag `phase-02`) | [run 50561350270](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/50561350270) | A5 partial (coverage report), A6, supply-chain, lock drift, dist-CSP |
 | 03 | INFRASTRUCTURE, EGRESS GATEWAY, HARDENING | DONE | 2026-12-20 | `0eb7c3c` (tag `phase-03`) | [run 50573171768](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/50573171768) (attempt 2; attempt 1 hit a registry 502 while pulling the node image) | A2/G07 (E1-E17, L re-run L-03 PENDING), G22, G31 (E12, E15), G36, V2 V3 V5 PASS, V1 V4 V6 V7 recorded (KG-005) |
 | 04 | DATABASE SCHEMA, MIGRATIONS, DATA ACCESS FOUNDATION | DONE | 2026-12-21 | `6edf02b` (tag `phase-04`) | [run 50717279411](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/50717279411) | G32, schema drift gate, A5 coverage (db package) |
-| 05 | CRYPTO AND KEY MANAGEMENT | PENDING | | | | |
+| 05 | CRYPTO AND KEY MANAGEMENT | DONE | 2026-12-22 | `629801f` (tag `phase-05`) | [run 51150312768](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51150312768) | G08 [D part] (LUKS part L-04 PENDING), G09, G03 via canary scan (A4), G11 partial (rotation dry-runs; escrow Phase 16), G33 prerequisites; V13 not yet |
 | 06 | AUTHENTICATION, SESSIONS, CSRF, RE-AUTH, AUDIT CHAIN | PENDING | | | | |
 | 07 | PROVIDERS, CHAT CORE, STREAMING, BUDGET BREAKER | PENDING | | | | |
 | 08 | FRONTEND SPA | PENDING | | | | |
