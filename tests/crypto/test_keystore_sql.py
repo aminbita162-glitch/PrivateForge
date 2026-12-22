@@ -17,6 +17,7 @@ from uuid import UUID
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
+from sqlalchemy.exc import StatementError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.crypto.aead import KEY_BYTES, DecryptionError
@@ -56,6 +57,7 @@ async def scratch(session: AsyncSession, cleanup: Cleanup) -> AsyncIterator[Scra
             role="user",
         )
     )
+    await session.commit()  # the user row must exist before its conversation
     conversation_id = new_id()
     session.add(Conversation(id=conversation_id, user_id=user_id, sensitivity="SENSITIVE"))
     await session.commit()
@@ -65,7 +67,12 @@ async def scratch(session: AsyncSession, cleanup: Cleanup) -> AsyncIterator[Scra
 
 
 async def seal_message(
-    session: AsyncSession, keys: KeyService, conversation_id: UUID, content: str
+    session: AsyncSession,
+    keys: KeyService,
+    conversation_id: UUID,
+    content: str,
+    *,
+    branch_index: int = 0,
 ) -> tuple[UUID, bytes]:
     """Insert one message whose content_enc is sealed by the service."""
     message_id = new_id()
@@ -79,6 +86,7 @@ async def seal_message(
         Message(
             id=message_id,
             conversation_id=conversation_id,
+            branch_index=branch_index,
             role="user",
             content_enc=sealed,
             key_version=keys.key_version_of(dek_id),
@@ -123,17 +131,22 @@ async def test_plaintext_is_refused_at_bind_time(
             status="CREATED",
         )
     )
-    with pytest.raises(PlaintextRefusedError):
+    with pytest.raises(StatementError) as excinfo:
         await session.commit()
+    assert isinstance(excinfo.value.orig, PlaintextRefusedError)
     await session.rollback()
 
 
 async def test_conversation_rotation_keeps_both_versions(
     session: AsyncSession, keys: KeyService, scratch: Scratch
 ) -> None:
-    old_id, old_blob = await seal_message(session, keys, scratch.conversation_id, "version one")
+    old_id, old_blob = await seal_message(
+        session, keys, scratch.conversation_id, "version one", branch_index=0
+    )
     await keys.rotate_conversation(scratch.conversation_id)
-    new_id, new_blob = await seal_message(session, keys, scratch.conversation_id, "version two")
+    new_id, new_blob = await seal_message(
+        session, keys, scratch.conversation_id, "version two", branch_index=1
+    )
     versions = (
         await session.execute(
             text("SELECT key_version FROM messages WHERE id IN (:a, :b)"),
@@ -188,9 +201,10 @@ async def test_rotate_kek_on_sql_rows(
         await session.execute(text("SELECT kek_id, retired_at IS NULL FROM conversation_keys"))
     ).all()
     assert rows == [(plan.new_kek_id, True)]
-    # a fresh service with the new KEK reads everything
+    # a fresh service with the new KEK reads everything (lazy conversation load)
     fresh = KeyService(store)
     await fresh.unlock(bytearray(new_kek))
+    await fresh.load_all_conversations()
     assert fresh.open(table="messages", column="content_enc", row_id=message_id, blob=blob)
     stale = KeyService(store)
     with pytest.raises(WrongKekError):
@@ -223,15 +237,18 @@ async def test_enc_count_persistence_keeps_the_maximum(
 
 
 async def test_alarm_threshold_blocks_writes(
-    store: SqlKeyStore, kek: bytes, scratch: Scratch
+    keys: KeyService, store: SqlKeyStore, kek: bytes, scratch: Scratch
 ) -> None:
+    """The counted keys (DEK_global, K_AUDIT) refuse use at the threshold (C3)."""
+    await keys.conversation_dek(scratch.conversation_id)  # keep the fixture's registry active
+    keys.lock()
     limited = KeyService(store, alarm_threshold=1)
     await limited.unlock(bytearray(kek))
-    dek_id = await limited.conversation_dek(scratch.conversation_id)
+    dek_id = limited.active_global()
     row_id = new_id()
     await limited.seal(
         dek_id=dek_id,
-        table="messages",
+        table="memory_items",
         column="content_enc",
         row_id=row_id,
         plaintext=b"first",
@@ -239,7 +256,7 @@ async def test_alarm_threshold_blocks_writes(
     with pytest.raises(EncryptionLimitError):
         await limited.seal(
             dek_id=dek_id,
-            table="messages",
+            table="memory_items",
             column="content_enc",
             row_id=row_id,
             plaintext=b"second",
@@ -281,7 +298,15 @@ async def test_rekey_pass_after_a_column_migration(
         ),
     )
     assert report.changed == 1
-    plaintext = keys.open(table="conversations", column="title_enc", row_id=row_id, blob=blob)
+    rewritten = bytes(
+        (
+            await session.execute(
+                text("SELECT title_enc FROM conversations WHERE id = :c"), {"c": row_id}
+            )
+        ).scalar_one()
+    )
+    assert rewritten != blob  # the value was re-encrypted, not just moved
+    plaintext = keys.open(table="conversations", column="title_enc", row_id=row_id, blob=rewritten)
     assert plaintext == b"title after migration"
 
 
@@ -290,6 +315,7 @@ async def test_rotate_dek_reencrypts_global_rows(
     engine: AsyncEngine,
     keys: KeyService,
     scratch: Scratch,
+    cleanup: Cleanup,
 ) -> None:
     """pfctl keys rotate-dek moves retired-generation rows to the new DEK."""
     memory_id = new_id()
@@ -304,6 +330,7 @@ async def test_rotate_dek_reencrypts_global_rows(
         {"i": memory_id, "u": scratch.user_id, "c": sealed.blob},
     )
     await session.commit()
+    cleanup("DELETE FROM memory_items WHERE id = :m", {"m": memory_id})
     old_dek = dek_id
     new_dek = await keys.rotate_global()
     assert new_dek is not None

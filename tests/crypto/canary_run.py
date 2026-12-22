@@ -89,8 +89,6 @@ async def _insert_rows(service: KeyService, engine: AsyncEngine, record: dict[st
     conversation_id = new_id()
     message_id = new_id()
     memory_id = new_id()
-    global_dek = service.active_global()
-    conversation_dek = await service.conversation_dek(conversation_id)
     canaries = {
         "title": _canary("title"),
         "message": _canary("message"),
@@ -108,22 +106,23 @@ async def _insert_rows(service: KeyService, engine: AsyncEngine, record: dict[st
                 role="user",
             )
         )
-        session.add(
-            Conversation(
-                id=conversation_id,
-                title_enc=await EncryptedText.seal(
-                    service,
-                    ColumnRef(
-                        table="conversations",
-                        column="title_enc",
-                        row_id=conversation_id,
-                        dek_id=conversation_dek,
-                    ),
-                    canaries["title"],
-                ),
-                sensitivity="SENSITIVE",
-            )
-        )
+        await session.commit()  # the user row must exist before its conversation
+        session.add(Conversation(id=conversation_id, user_id=user_id, sensitivity="SENSITIVE"))
+        await session.commit()  # the conversation row must exist before its DEK
+    # conversation_dek writes a conversation_keys row (FK: the conversation above)
+    conversation_dek = await service.conversation_dek(conversation_id)
+    global_dek = service.active_global()
+    title_sealed = await EncryptedText.seal(
+        service,
+        ColumnRef(
+            table="conversations",
+            column="title_enc",
+            row_id=conversation_id,
+            dek_id=conversation_dek,
+        ),
+        canaries["title"],
+    )
+    async with factory() as session:
         session.add(
             Message(
                 id=message_id,
@@ -174,6 +173,10 @@ async def _insert_rows(service: KeyService, engine: AsyncEngine, record: dict[st
                 ),
             )
         )
+        await session.execute(
+            text("UPDATE conversations SET title_enc = :t WHERE id = :c"),
+            {"t": title_sealed.blob, "c": conversation_id},
+        )
         await session.commit()
     record.update(
         {
@@ -200,10 +203,12 @@ async def cmd_insert(settings: Settings, tokens_path: Path) -> int:
     record: dict[str, Any] = {}
     try:
         try:
+            # unlock takes ownership of the buffer and zeroizes it on failure,
+            # so the retry path reads the keyfile again (never reuse the buffer).
             await service.unlock(kek)
         except NotInitializedError:
-            await service.initialize(bytes(kek))
-            await service.unlock(kek)
+            await service.initialize(bytes(kek_from_keyfile(read_keyfile(settings.kek_keyfile))))
+            await service.unlock(kek_from_keyfile(read_keyfile(settings.kek_keyfile)))
         await _insert_rows(service, engine, record)
         await service.flush_counts(force=True)
     finally:

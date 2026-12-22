@@ -63,13 +63,20 @@ def store(engine: AsyncEngine) -> SqlKeyStore:
 
 
 @pytest_asyncio.fixture
-async def keys(store: SqlKeyStore, kek: bytes) -> AsyncIterator[KeyService]:
-    """A key service unlocked with this session's synthetic KEK."""
+async def keys(store: SqlKeyStore, kek: bytes, engine: AsyncEngine) -> AsyncIterator[KeyService]:
+    """A key service with this session's synthetic KEK in a clean registry.
+
+    The key tables are wiped at teardown so every test initializes its own
+    key set against the shared scratch database.
+    """
     service = KeyService(store)
     await service.initialize(kek)
     await service.unlock(bytearray(kek))
     yield service
     service.lock()
+    async with engine.begin() as conn:
+        await conn.execute(text("DELETE FROM conversation_keys"))
+        await conn.execute(text("DELETE FROM key_registry"))
 
 
 @pytest_asyncio.fixture

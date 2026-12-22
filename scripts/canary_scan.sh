@@ -52,8 +52,11 @@ docker compose --profile core logs --no-color --no-log-prefix backend worker \
   >"$scratch/services.log" 2>&1 || true
 
 # 4) Scan the dump, the logs and the raw pg_data volume (read-only mount).
-docker run --rm --network none --user "$(id -u):$(id -g)" \
+#    Root is required: PGDATA is mode 0700 owned by uid 999, so any other user
+#    would silently scan zero volume files (a false PASS).
+docker run --rm --network none --user 0:0 \
   -e HOME=/tmp -e LC_ALL=C.UTF-8 -e TZ=UTC -e PYTHONDONTWRITEBYTECODE=1 \
+  -e PYTHONPATH=/work/backend \
   -v "$root:/work" -v pf_pg_data:/pgdata:ro -w /work "$image" \
   /work/.cache/ci/venv/bin/python /work/tests/crypto/canary_run.py scan \
   --tokens "$tokens" \
