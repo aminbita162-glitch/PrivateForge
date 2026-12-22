@@ -31,7 +31,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from app.db.pgtypes import CITEXT, VECTOR
+from app.core.crypto.columns import Sealed
+from app.db.pgtypes import CITEXT, VECTOR, SealedColumn
 
 NAMING_CONVENTION: Final[dict[str, str]] = {
     "ix": "ix_%(column_0_label)s",
@@ -68,7 +69,7 @@ class User(Base):
     email: Mapped[CITEXT] = mapped_column(CITEXT, nullable=False, unique=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     must_change_password: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
-    totp_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    totp_secret_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     totp_enabled: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
     totp_last_step: Mapped[int] = mapped_column(
         BigInteger, nullable=False, server_default=text("0")
@@ -188,7 +189,7 @@ class SystemPrompt(Base):
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     user_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("users.id"))
     name: Mapped[str | None] = mapped_column(Text)
-    content_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    content_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     is_default: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
 
 
@@ -205,8 +206,8 @@ class Project(Base):
     user_id: Mapped[Any] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    name_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
-    instructions_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    name_enc: Mapped[Sealed] = mapped_column(SealedColumn(), nullable=False)
+    instructions_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     default_profile_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("model_profiles.id"))
     default_sensitivity: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'SENSITIVE'")
@@ -235,7 +236,7 @@ class Conversation(Base):
     project_id: Mapped[Any | None] = mapped_column(
         UUID, ForeignKey("projects.id", ondelete="SET NULL")
     )
-    title_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    title_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     sensitivity: Mapped[str] = mapped_column(Text, nullable=False)
     model_profile_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("model_profiles.id"))
     system_prompt_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("system_prompts.id"))
@@ -296,7 +297,7 @@ class Message(Base):
     )
     branch_index: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
     role: Mapped[str] = mapped_column(Text, nullable=False)
-    content_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    content_enc: Mapped[Sealed] = mapped_column(SealedColumn(), nullable=False)
     key_version: Mapped[int] = mapped_column(nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     error_code: Mapped[str | None] = mapped_column(Text)
@@ -317,7 +318,7 @@ class MessageChunk(Base):
         UUID, ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
     )
     seq: Mapped[int] = mapped_column(primary_key=True)
-    delta_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    delta_enc: Mapped[Sealed] = mapped_column(SealedColumn(), nullable=False)
 
 
 class IdempotencyKey(Base):
@@ -366,7 +367,7 @@ class File(Base):
     sha256: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     mime: Mapped[str] = mapped_column(Text, nullable=False)
     size: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    original_name_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    original_name_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     scan_status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'PENDING'"))
     scan_engine: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'sandbox-only'")
@@ -374,7 +375,7 @@ class File(Base):
     parse_status: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'PENDING'")
     )
-    ocr_text_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    ocr_text_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     derived_from: Mapped[Any | None] = mapped_column(UUID, ForeignKey("files.id"))
     created_at: Mapped[Any] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -428,7 +429,7 @@ class PseudonymMap(Base):
     )
     placeholder: Mapped[str] = mapped_column(Text, primary_key=True)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
-    original_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    original_enc: Mapped[Sealed] = mapped_column(SealedColumn(), nullable=False)
 
 
 class UserSetting(Base):
@@ -437,7 +438,7 @@ class UserSetting(Base):
     user_id: Mapped[Any] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    settings_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    settings_enc: Mapped[Sealed] = mapped_column(SealedColumn(), nullable=False)
 
 
 class MemoryItem(Base):
@@ -456,7 +457,7 @@ class MemoryItem(Base):
     user_id: Mapped[Any] = mapped_column(
         UUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    content_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    content_enc: Mapped[Sealed] = mapped_column(SealedColumn(), nullable=False)
     embedding: Mapped[Any | None] = mapped_column(VECTOR(1024))
     embedding_model: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str | None] = mapped_column(Text)
@@ -472,7 +473,7 @@ class Document(Base):
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     user_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("users.id"))
     file_id: Mapped[Any | None] = mapped_column(UUID, ForeignKey("files.id", ondelete="CASCADE"))
-    title_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    title_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     status: Mapped[str | None] = mapped_column(Text)
 
 
@@ -505,7 +506,7 @@ class DocChunk(Base):
         UUID, ForeignKey("documents.id", ondelete="CASCADE")
     )
     idx: Mapped[int | None] = mapped_column()
-    text_enc: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    text_enc: Mapped[Sealed] = mapped_column(SealedColumn(), nullable=False)
     embedding: Mapped[Any | None] = mapped_column(VECTOR(1024))
     embedding_model: Mapped[str | None] = mapped_column(Text)
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
@@ -578,7 +579,7 @@ class Job(Base):
 
     id: Mapped[Any] = mapped_column(UUID, primary_key=True)
     kind: Mapped[str | None] = mapped_column(Text)
-    payload_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    payload_enc: Mapped[Sealed | None] = mapped_column(SealedColumn())
     state: Mapped[str | None] = mapped_column(Text)
     attempts: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
     run_at: Mapped[Any | None] = mapped_column(DateTime(timezone=True))
