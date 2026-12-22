@@ -33,6 +33,7 @@ warn_unreachable = true
 files = [
   "app", "alembic", "tests", "../scripts/check_coverage.py", "../scripts/lib/verify_wheels.py",
   "../tests/infra", "../tests/net", "../tests/db", "../tests/crypto/test_keystore_sql.py",
+  "../tests/crypto/canary_run.py",
 ]
 plugins = ["pydantic.mypy"]
 

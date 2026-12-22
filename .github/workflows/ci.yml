@@ -151,6 +151,8 @@ jobs:
         run: scripts/net.sh smoke # parity:net-smoke
       - name: Database schema and migrations (G32, V4)
         run: scripts/net.sh db # parity:net-db
+      - name: Canary scan of dump, logs and volume (G03)
+        run: scripts/canary_scan.sh # parity:net-canary
       - name: Container hardening (G22)
         run: scripts/check_hardening.sh # parity:net-hardening
       - name: Collect squid/unbound logs (kept only if secret-free)

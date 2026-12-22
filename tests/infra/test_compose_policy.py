@@ -297,6 +297,7 @@ def test_backend_proxy_environment() -> None:
     assert env["OPENAI_BASE_URL"] == "https://api.openai.com/v1"
     assert env["PF_EGRESS_PROXY_HOST"] == "egress-gateway:3128"
     assert env["PF_EGRESS_PROXY_AUTH_FILE"] == "/run/secrets/egress_proxy_auth"
+    assert env["PF_KEK_KEYFILE"] == "/run/secrets/kek_keyfile"
     no_proxy = set(str(env["NO_PROXY"]).split(","))
     assert {"postgres", "ollama", "stt", "tts"} <= no_proxy
     for name in CORE:
