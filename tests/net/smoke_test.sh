@@ -55,7 +55,7 @@ done
 check "$( [[ -z "$(header index Server)" ]] && echo yes || echo no)" "no Server header"
 
 status="$(get health /api/v1/health)"
-check "$( [[ "$status" == 200 && "$(cat "$tmp/health.b")" == '{"status":"ok","db":"ok"}' ]] && echo yes || echo no)" \
+check "$( [[ "$status" == 200 && "$(cat "$tmp/health.b")" == '{"status":"ok","db":"ok","keys":"locked"}' ]] && echo yes || echo no)" \
   "GET /api/v1/health => $status $(cat "$tmp/health.b")"
 check "$( [[ -n "$(header health X-Request-Id)" ]] && echo yes || echo no)" "API response carries X-Request-Id"
 
