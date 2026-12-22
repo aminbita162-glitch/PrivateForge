@@ -72,6 +72,16 @@ sqlalchemy `[asyncio]` extra is expressed as an explicit companion pin.
 | --- | --- | --- | --- | --- |
 | react | 18.3.1 | UI (B5, React 18) | MIT | 2 |
 | react-dom | 18.3.1 | UI rendering (B5) | MIT | 2 |
+| @tanstack/react-query | 5.108.4 | server state (B5, Phase 8 D1); 5.108.5+ is younger than the lock cutoff | MIT | 8 |
+| zustand | 5.1.0 | client state (B5, Phase 8 D1) | MIT | 8 |
+| react-markdown | 10.1.0 | markdown rendering (B5, Phase 8 D4) | MIT | 8 |
+| remark-gfm | 4.0.1 | tables in markdown (companion of react-markdown, KG-030) | MIT | 8 |
+| rehype-sanitize | 6.0.0 | hardened sanitization schema (B5, Phase 8 D4) | MIT | 8 |
+| dompurify | 3.5.1 | Trusted Types default policy allow-list (B5, Phase 8 D2) | (MPL-2.0 OR Apache-2.0) | 8 |
+| highlight.js | 11.12.0 | class-based code highlighting (B5, Phase 8 D4) | BSD-3-Clause | 8 |
+| react-i18next | 18.0.3 | fa/en catalogs (B5, Phase 8 D5) | MIT | 8 |
+| i18next | 27.2.11 | i18n core (companion of react-i18next, KG-030) | MIT | 8 |
+| vazirmatn | 33.0.3 | self-hosted Persian/Latin font (B5, Phase 8 D4); OFL font asset, not linked code (KG-030) | SIL OFL 1.1 | 8 |
 
 ## Frontend development (frontend/package.json devDependencies)
 
@@ -85,6 +95,9 @@ sqlalchemy `[asyncio]` extra is expressed as an explicit companion pin.
 | @eslint/js | 10.0.1 | eslint recommended rules (companion, KG-003) | MIT | 2 |
 | typescript-eslint | 8.74.0 | TypeScript parser/rules for eslint (companion, KG-003) | MIT | 2 |
 | vitest | 5.1.2 | unit tests (B5) | MIT | 2 |
+| @vitest/coverage-v8 | 5.1.2 | coverage of the frontend logic (A5, Phase 8) | MIT | 8 |
+| @playwright/test | 1.65.2 | e2e tests (B5, Phase 8 D7/D8) | Apache-2.0 | 8 |
+| @axe-core/playwright | 4.14.1 | accessibility checks in e2e (B5, ADD-28) | MPL-2.0 | 8 |
 | @types/react | 18.3.32 | React 18 type definitions (companion, KG-003) | MIT | 2 |
 | @types/react-dom | 18.3.7 | React DOM 18 type definitions (companion, KG-003) | MIT | 2 |
 | @types/node | 26.6.11 | Node types for tests/config only (companion, KG-003) | MIT | 2 |
