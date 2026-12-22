@@ -19,6 +19,8 @@ classifiers, npm `license`).
 | asyncpg | 0.32.0 | async PostgreSQL driver, TLS (B5, Phase 4 D2) | Apache-2.0 | 4 |
 | sqlalchemy | 2.1.10 | async engine/session, models (B5, Phase 4 D2) | MIT | 4 |
 | greenlet | 3.5.6 | async bridge required by sqlalchemy async (companion, KG-016) | MIT AND PSF-2.0 | 4 |
+| openai | 3.63.0 | official SDK of the configured API provider (B5, C12) | Apache-2.0 | 7 |
+| httpx2 | 2.18.0 | HTTP client the SDK requires; carries proxy, TLS and timeouts (companion, KG-026) | BSD-3-Clause | 7 |
 | pyotp | 2.12.4 | TOTP, RFC 6238 (B5, C4; 2.12.5 is younger than 14 days) | MIT | 6 |
 | structlog | 26.1.0 | structured logging (B5) | MIT OR Apache-2.0 | 2 |
 | argon2-cffi | 25.1.0 | Argon2id KEK derivation (B5, C3, Phase 5) | MIT | 5 |
@@ -30,6 +32,10 @@ classifiers, npm `license`).
 Phase 5 transitives of the crypto stack (pulled by argon2-cffi/cryptography,
 licenses from PyPI metadata): argon2-cffi-bindings 26.2.0 (MIT), cffi 2.1.1
 (MIT-0), pycparser 3.12 (BSD-3-Clause, only outside PyPy).
+
+Phase 7 transitives of the SDK: httpcore2 2.18.0 (BSD-3-Clause), jiter 0.19.0 (MIT),
+sniffio 1.3.1 (MIT OR Apache-2.0), truststore 0.10.5 (MIT); httpx2-jsfetch is locked for
+emscripten only and never installed.
 
 Notable transitive: opentelemetry-api 1.46.1 (Apache-2.0) is a hard requirement of
 fastapi. It is the no-op API only (no SDK, no exporter installed; a test asserts
