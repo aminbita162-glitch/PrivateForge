@@ -298,6 +298,8 @@ def test_backend_proxy_environment() -> None:
     assert env["PF_EGRESS_PROXY_HOST"] == "egress-gateway:3128"
     assert env["PF_EGRESS_PROXY_AUTH_FILE"] == "/run/secrets/egress_proxy_auth"
     assert env["PF_KEK_KEYFILE"] == "/run/secrets/kek_keyfile"
+    # ADR-022: without an owner value nothing priced may be sent.
+    assert env["PF_MONTHLY_BUDGET_USD"] == "0"
     no_proxy = set(str(env["NO_PROXY"]).split(","))
     assert {"postgres", "ollama", "stt", "tts"} <= no_proxy
     for name in CORE:

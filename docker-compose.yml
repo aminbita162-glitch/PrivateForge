@@ -66,6 +66,7 @@ services:
       PF_EGRESS_PROXY_HOST: egress-gateway:3128
       PF_EGRESS_PROXY_AUTH_FILE: /run/secrets/egress_proxy_auth
       PF_KEK_KEYFILE: /run/secrets/kek_keyfile
+      PF_MONTHLY_BUDGET_USD: ${PF_MONTHLY_BUDGET_USD:-0}
       NO_PROXY: postgres,ollama,stt,tts,localhost,127.0.0.1
     secrets:
       - openai_api_key
