@@ -76,3 +76,15 @@ Maps each requirement / gate to its implementation and its test or check.
 | D2 key events audited | 6 | backend/app/cli/keys.py, KeyManager.on_unlocked | backend/tests/auth/test_cli_admin.py | |
 | D3 pfctl admin bootstrap / totp-reset / unlock-account, RB-06 | 6 | backend/app/cli/admin.py, docs/runbooks/rb-06-totp-reset.md | backend/tests/auth/test_cli_admin.py; tests/auth/test_auth_sql.py | |
 | R-068 auth coverage 85/75 | 6 | scripts/check_coverage.py | CI backend-coverage (auth enforced) | |
+| D1 providers: interface, mock, local stub, retry | 7 | backend/app/services/providers/{base,mock,local,retry}.py | backend/tests/providers/test_mock_and_retry.py | |
+| C12 OpenAI adapter, V9 fixtures | 7 | backend/app/services/providers/openai_adapter.py | backend/tests/providers/test_openai_adapter.py; [M] scripts/contract_openai.sh (M-01) | |
+| G06 store=false on every call [D] | 7 | openai_adapter.py, core/config.py (OPENAI_STORE_NOT_FALSE) | test_openai_adapter.py (exact request bodies of both flavors); tests/test_config.py | |
+| D1 model profiles, pfctl models | 7 | backend/app/services/providers/registry.py, app/db/profilestore.py, app/cli/ops.py | backend/tests/usage/test_ops_cli.py; tests/chat/test_chat_sql.py | |
+| G04 (part) router skeleton, external provider refused | 7 | backend/app/services/router/policy.py | test_ops_cli.py (test_route_policy); tests/chat/test_messages.py (LOCAL_ONLY) | |
+| C6 state machine | 7 | backend/app/services/chat/states.py | backend/tests/chat/test_states.py (all 81 pairs, random walks); test_chat_sql.py (race) | |
+| A-ST1..A-ST4 streaming [D] | 7 | backend/app/services/chat/{orchestrator,events,service}.py, app/api/sse.py | backend/tests/chat/test_streaming.py (cancel, resume, backpressure, limits, property test); test_chat_sql.py (HTTP disconnect, locks, pool) | |
+| C6 idempotency, branching, context | 7 | backend/app/services/chat/{service,tree,context}.py | backend/tests/chat/test_messages.py; test_chat_sql.py | |
+| G39 budget circuit breaker [D], RB-11 | 7 | backend/app/services/usage/budget.py, app/db/budgetstore.py | backend/tests/usage/test_budget.py; chat_api/test_routes.py (re-auth); test_chat_sql.py (row locks, pfctl) | |
+| C5 models, conversations, messages, search, usage routes | 7 | backend/app/api/v1/{chat,usage}.py, app/db/chatstore.py | backend/tests/chat_api/test_routes.py; route audit in tests/auth/test_guards.py | |
+| ADD-09 startup self-test, /admin/health | 7 | backend/app/services/selftest.py, app/api/v1/admin.py | backend/tests/chat_api/test_selftest.py; test_chat_sql.py | |
+| A1 platform overhead [D bounds] | 7 | tests/load/overhead_bench.py | CI net-db; strict bounds M-02 | |
