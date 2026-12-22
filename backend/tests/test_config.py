@@ -48,7 +48,33 @@ def test_unsafe_combinations_are_refused(overrides: dict[str, object], reason: s
 
 
 def test_attended_production_needs_no_keyfile() -> None:
-    settings = Settings(env="production", provider_mode="openai", unlock_mode="attended")
+    settings = Settings(
+        env="production",
+        provider_mode="openai",
+        unlock_mode="attended",
+        kek_meta_file=Path("run/kek.meta"),
+    )
+    assert unsafe_reasons(settings) == []
+
+
+def test_attended_mode_requires_a_meta_file() -> None:
+    """Without PF_KEK_META_FILE there is no salt to derive the KEK from."""
+    with pytest.raises(ValidationError, match="MISSING_KEK_META"):
+        Settings(env="test", unlock_mode="attended")
+
+
+def test_production_refuses_reduced_kdf_parameters() -> None:
+    with pytest.raises(ValidationError, match="PRODUCTION_WITH_TEST_KDF_PARAMS"):
+        Settings(
+            env="production",
+            provider_mode="openai",
+            kek_keyfile=Path("/run/k"),
+            kdf_test_params=True,
+        )
+
+
+def test_test_env_allows_reduced_kdf_parameters() -> None:
+    settings = Settings(env="test", kdf_test_params=True)
     assert unsafe_reasons(settings) == []
 
 

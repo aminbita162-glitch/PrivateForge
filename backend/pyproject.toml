@@ -22,6 +22,9 @@ known-first-party = ["app", "tests", "probe", "reconcile"]
 # Listed in docs/SUPPRESSIONS.md: pytest uses bare assert; tests compare literal status codes.
 "tests/**" = ["S101", "PLR2004"]
 "../tests/**" = ["S101", "PLR2004"]
+# Listed in docs/SUPPRESSIONS.md: the socket-dir negative test deliberately sets a
+# permissive mask to prove check_socket_dir refuses it.
+"tests/core/crypto/test_unlock.py" = ["S103"]
 
 [tool.mypy]
 python_version = "3.12"

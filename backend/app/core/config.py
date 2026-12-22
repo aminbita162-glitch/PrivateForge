@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     openai_store: bool = False
     unlock_mode: Literal["attended", "unattended"] = "unattended"
     kek_keyfile: Path | None = None
+    # Phase 5 (C3): attended unlock socket, KEK metadata (salt + Argon2 params),
+    # and the test-only reduced Argon2 parameters that production refuses.
+    unlock_socket: Path = Path("/run/pf/unlock.sock")
+    kek_meta_file: Path | None = None
+    kdf_test_params: bool = False
     # Database connection (C2, Phase 4): TLS verify-full via the internal CA.
     db_host: str = "postgres"
     db_port: int = 5432
@@ -66,4 +71,8 @@ def unsafe_reasons(settings: Settings) -> list[str]:
         reasons.append("OPENAI_STORE_NOT_FALSE")
     if production and settings.unlock_mode == "unattended" and settings.kek_keyfile is None:
         reasons.append("MISSING_KEK")
+    if settings.unlock_mode == "attended" and settings.kek_meta_file is None:
+        reasons.append("MISSING_KEK_META")
+    if production and settings.kdf_test_params:
+        reasons.append("PRODUCTION_WITH_TEST_KDF_PARAMS")
     return reasons

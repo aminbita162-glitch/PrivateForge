@@ -1,7 +1,8 @@
-"""GET /api/v1/health: liveness plus database status only (Phase 4 D4).
+"""GET /api/v1/health: liveness, database status and key state (Phase 4 D4, Phase 5 D2).
 
-Reports {"status": "ok", "db": "ok"|"down"} and no internals: no error detail,
-no reason, no timings (R-063, P7). A failed database probe is not a crash:
+Reports {"status": "ok", "db": "ok"|"down", "keys": "locked"|"unlocked"} and
+no internals: no error detail, no reason, no timings (R-063, P7).
+A failed database probe is not a crash:
 the process is alive, data endpoints fail-closed on their own paths (P1).
 """
 
@@ -13,6 +14,7 @@ from typing import Protocol
 from fastapi import APIRouter, Request
 
 from app.api.v1 import API_PREFIX
+from app.core.crypto.unlock import KeyManager
 
 router = APIRouter(prefix=API_PREFIX)
 
@@ -44,4 +46,6 @@ async def db_probe(engine: ProbeEngine | None) -> str:
 @router.get("/health")
 async def health(request: Request) -> dict[str, str]:
     engine = getattr(request.app.state, "db_engine", None)
-    return {"status": "ok", "db": await db_probe(engine)}
+    manager = getattr(request.app.state, "key_manager", None)
+    keys = manager.state if isinstance(manager, KeyManager) else "locked"
+    return {"status": "ok", "db": await db_probe(engine), "keys": keys}

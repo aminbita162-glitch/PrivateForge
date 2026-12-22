@@ -66,9 +66,11 @@ def test_non_ascii_request_id_is_replaced(client: AppClient) -> None:
     assert parse_request_id(response.headers["x-request-id"]) is not None
 
 
-def test_request_log_contains_metadata_only(client: AppClient, log_stream: io.StringIO) -> None:
-    client.get("/api/v1/health?q=PFCANARYquery", headers={"Cookie": "a=PFCANARYcookie"})
-    client.get("/api/v1/PFCANARYpath")
+def test_request_log_contains_metadata_only(
+    unlocked_client: AppClient, log_stream: io.StringIO
+) -> None:
+    unlocked_client.get("/api/v1/health?q=PFCANARYquery", headers={"Cookie": "a=PFCANARYcookie"})
+    unlocked_client.get("/api/v1/PFCANARYpath")
     records = [r for r in log_records(log_stream) if r["event"] == "request.completed"]
     assert [r["route"] for r in records] == ["/api/v1/health", "<unmatched>"]
     assert [r["status"] for r in records] == [200, 404]

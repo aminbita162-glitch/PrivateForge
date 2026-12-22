@@ -54,8 +54,8 @@ def _assert_envelope(body: dict[str, object], code: str) -> dict[str, object]:
     return error
 
 
-def test_unknown_route_uses_error_envelope(client: AppClient) -> None:
-    response = client.get("/api/v1/does-not-exist")
+def test_unknown_route_uses_error_envelope(unlocked_client: AppClient) -> None:
+    response = unlocked_client.get("/api/v1/does-not-exist")
     assert response.status_code == 404
     error = _assert_envelope(response.json(), "NOT_FOUND")
     assert error["request_id"] == response.headers["x-request-id"]

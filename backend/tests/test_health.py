@@ -17,7 +17,7 @@ def test_health_reports_db_down_without_secret_file(client: AppClient) -> None:
     """No database secret file in the test environment => engine None => down."""
     response = client.get("/api/v1/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "db": "down"}
+    assert response.json() == {"status": "ok", "db": "down", "keys": "locked"}
 
 
 def test_health_reports_db_down_when_ca_is_missing(
@@ -29,7 +29,7 @@ def test_health_reports_db_down_when_ca_is_missing(
     settings = Settings(env="test", db_password_file=password_file)
     app = create_app(settings=settings, clock=clock, log_stream=log_stream)
     response = AppClient(app).get("/api/v1/health")
-    assert response.json() == {"status": "ok", "db": "down"}
+    assert response.json() == {"status": "ok", "db": "down", "keys": "locked"}
 
 
 async def test_db_probe_is_down_for_a_failing_engine() -> None:
@@ -50,6 +50,18 @@ def test_health_exposes_no_server_internals(client: AppClient) -> None:
     assert "x-powered-by" not in response.headers
 
 
-def test_interactive_docs_and_openapi_are_not_served(client: AppClient) -> None:
-    for path in ("/docs", "/redoc", "/openapi.json", "/api/v1/openapi.json"):
+def test_interactive_docs_and_openapi_are_not_served(
+    client: AppClient, unlocked_client: AppClient
+) -> None:
+    for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404
+    # while LOCKED the gate answers 423 before routing; unlocked it must be 404
+    assert client.get("/api/v1/openapi.json").status_code == 423
+    assert unlocked_client.get("/api/v1/openapi.json").status_code == 404
+
+
+def test_health_reports_key_state(unlocked_client: AppClient) -> None:
+    """While unlocked the health endpoint says so; never a reason or detail."""
+    response = unlocked_client.get("/api/v1/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "db": "down", "keys": "unlocked"}
