@@ -68,6 +68,8 @@ jobs:
         run: scripts/backend.sh lint # parity:backend-lint
       - name: mypy --strict
         run: scripts/backend.sh typecheck # parity:backend-typecheck
+      - name: OpenAPI drift gate and generated client (ADD-17)
+        run: scripts/gen_client.sh --check # parity:backend-openapi
       - name: pytest with coverage (network none)
         run: scripts/backend.sh test # parity:backend-test
       - name: Coverage thresholds (R-068, enforced from Phase 4)

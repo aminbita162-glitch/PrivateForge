@@ -1,0 +1,236 @@
+// GENERATED FILE -- do not edit. Regenerate with scripts/gen_client.sh (ADD-17).
+
+export interface AdminHealthReply {
+  checks: Record<string, "ok" | "failed" | "pending" | "disabled">;
+  external_providers: "locked";
+  reasons: string[];
+}
+
+export interface CancelReply {
+  id: string;
+  status: string;
+}
+
+export interface ConversationBody {
+  model_profile_id?: string | null;
+  sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
+  title?: string | null;
+}
+
+export interface ConversationItem {
+  active_leaf_id: string | null;
+  archived: boolean;
+  created_at: string;
+  id: string;
+  model_profile_id: string | null;
+  pinned: boolean;
+  sensitivity: string;
+  title: string | null;
+  updated_at: string;
+}
+
+export interface ConversationPatch {
+  active_leaf_id?: string | null;
+  archived?: boolean;
+  model_profile_id?: string | null;
+  pinned?: boolean;
+  title?: string | null;
+}
+
+export interface ConversationsReply {
+  conversations: ConversationItem[];
+}
+
+export interface EnrollReply {
+  otpauth_uri: string;
+  secret: string;
+}
+
+export interface HTTPValidationError {
+  detail?: ValidationError[];
+}
+
+export interface LoginBody {
+  email: string;
+  password: string;
+}
+
+export interface LoginReply {
+  expires_in: number;
+  token: string;
+  totp_required: boolean;
+}
+
+export interface LoginTotpBody {
+  code?: string | null;
+  token: string;
+}
+
+export interface MeReply {
+  email: string;
+  id: string;
+  must_change_password: boolean;
+  role: string;
+  setup_required: boolean;
+  totp_enabled: boolean;
+}
+
+export interface MessageBody {
+  attachments?: string[];
+  content: string;
+  model_profile_id?: string | null;
+  parent_id?: string | null;
+  regenerate?: boolean;
+}
+
+export interface MessageItem {
+  branch_index: number;
+  completed_at: string | null;
+  content: string;
+  cost_usd: string | null;
+  created_at: string;
+  error_code: string | null;
+  id: string;
+  model_profile_id: string | null;
+  parent_id: string | null;
+  role: string;
+  status: string;
+  tokens_in: number | null;
+  tokens_out: number | null;
+}
+
+export interface ModelItem {
+  context_window: number | null;
+  display_name: string;
+  id: string;
+  is_enabled: boolean;
+  max_output_tokens: number;
+  price_in: string | null;
+  price_out: string | null;
+  provider: string;
+  supports_vision: boolean | null;
+}
+
+export interface ModelsReply {
+  models: ModelItem[];
+}
+
+export interface PasswordBody {
+  current_password: string;
+  new_password: string;
+}
+
+export interface ReauthBody {
+  password: string;
+  scope: ReauthScope;
+  totp_code: string;
+}
+
+export interface ReauthReply {
+  reauth_until: string;
+  scope: ReauthScope;
+}
+
+export type ReauthScope = "export" | "purge" | "rotate_keys" | "revoke_other_session" | "policy_change" | "budget_override" | "dual_control";
+
+export interface RecoveryBody {
+  email: string;
+  password: string;
+  recovery_code: string;
+}
+
+export interface RecoveryCodesReply {
+  recovery_codes: string[];
+}
+
+export interface SearchItem {
+  conversation_id: string;
+  message_id: string | null;
+  snippet: string;
+  title: string | null;
+}
+
+export interface SearchReply {
+  hits: SearchItem[];
+}
+
+export interface SessionItem {
+  abs_expires_at: string;
+  created_at: string;
+  current: boolean;
+  id: string;
+  idle_expires_at: string;
+  last_seen_at: string;
+}
+
+export interface SessionsReply {
+  sessions: SessionItem[];
+}
+
+export interface TotalItem {
+  cost_usd: string;
+  model_profile_id: string;
+  requests: number;
+  tokens_in: number;
+  tokens_out: number;
+}
+
+export interface TotpVerifyBody {
+  first_code: string;
+  second_code: string;
+}
+
+export interface TreeReply {
+  active_leaf_id: string | null;
+  messages: MessageItem[];
+}
+
+export interface UsageReply {
+  budget: WindowItem[];
+  circuit_open: string[];
+  month: TotalItem[];
+}
+
+export interface ValidationError {
+  ctx?: Record<string, unknown>;
+  input?: unknown;
+  loc: string | number[];
+  msg: string;
+  type: string;
+}
+
+export interface WindowItem {
+  cap_usd: string;
+  reserved_usd: string;
+  spent_usd: string;
+  start: string;
+  window: string;
+}
+
+export const ROUTE_PATHS = [
+  "/api/v1/admin/health",
+  "/api/v1/auth/login",
+  "/api/v1/auth/login/totp",
+  "/api/v1/auth/logout",
+  "/api/v1/auth/me",
+  "/api/v1/auth/password/change",
+  "/api/v1/auth/reauth",
+  "/api/v1/auth/recovery/use",
+  "/api/v1/auth/sessions",
+  "/api/v1/auth/sessions/{session_id}",
+  "/api/v1/auth/totp/enroll",
+  "/api/v1/auth/totp/verify",
+  "/api/v1/conversations",
+  "/api/v1/conversations/{conversation_id}",
+  "/api/v1/conversations/{conversation_id}/messages",
+  "/api/v1/conversations/{conversation_id}/tree",
+  "/api/v1/health",
+  "/api/v1/messages/{message_id}/cancel",
+  "/api/v1/messages/{message_id}/resume",
+  "/api/v1/models",
+  "/api/v1/search",
+  "/api/v1/usage",
+  "/api/v1/usage/budget/reset",
+] as const;
+
+export type RoutePath = (typeof ROUTE_PATHS)[number];

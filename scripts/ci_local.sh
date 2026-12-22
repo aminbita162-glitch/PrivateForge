@@ -54,6 +54,7 @@ run_step gitleaks scripts/run_gitleaks.sh --history
 run_step backend-install scripts/backend.sh install
 run_step backend-lint scripts/backend.sh lint
 run_step backend-typecheck scripts/backend.sh typecheck
+run_step backend-openapi scripts/gen_client.sh --check
 run_step backend-test scripts/backend.sh test
 run_step backend-coverage scripts/backend.sh coverage
 run_step backend-locks scripts/verify_locks.sh
