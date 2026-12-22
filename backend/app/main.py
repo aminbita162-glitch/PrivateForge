@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from functools import partial
 from typing import Final, TextIO
 
@@ -11,11 +13,15 @@ import structlog
 import uvicorn
 from fastapi import FastAPI
 from fastapi.telemetry import TelemetryConfig
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import NullPool
 
 from app.api.cookies import AuthResponseMiddleware
 from app.api.v1.auth import router as auth_router
+from app.api.v1.chat import router as chat_router
 from app.api.v1.health import router as health_router
+from app.api.v1.usage import router as usage_router
 from app.core.bodylimit import BodyLimitMiddleware
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings
@@ -28,14 +34,22 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.ratelimit import RateLimiter, RateLimitMiddleware
 from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
+from app.db.budgetstore import SqlBudgetStore
+from app.db.chatstore import SqlChatStore
 from app.db.engine import create_db_engine
 from app.db.keystore import SqlKeyStore
+from app.db.profilestore import SqlProfileStore
 from app.db.uuid7 import new_id
 from app.services.audit import Action, AuditEvent
 from app.services.auth.passwords import Hasher
 from app.services.auth.service import AuthParts, AuthService
 from app.services.auth.store import AuthStore
 from app.services.auth.tokens import Fingerprinter
+from app.services.chat.service import ChatParts, ChatService
+from app.services.chat.store import ChatStore
+from app.services.providers.registry import ProfileStore, ProviderRegistry
+from app.services.providers.retry import random_jitter
+from app.services.usage.budget import BudgetService, BudgetStore
 
 log = structlog.get_logger("app.db")
 
@@ -95,6 +109,61 @@ def build_auth_service(
     )
 
 
+@dataclass(frozen=True)
+class ChatStores:
+    """Storage of the chat services; tests pass in-memory twins."""
+
+    chat: ChatStore
+    profiles: ProfileStore
+    budget: BudgetStore
+    #: Engine without a pool for the conversation locks; disposed at shutdown.
+    lock_engine: AsyncEngine | None = None
+
+
+def build_chat_stores(settings: Settings, clock: Clock, engine: AsyncEngine) -> ChatStores:
+    lock_engine = create_db_engine(settings, poolclass=NullPool)
+    return ChatStores(
+        chat=SqlChatStore(engine, lock_engine),
+        profiles=SqlProfileStore(engine, clock),
+        budget=SqlBudgetStore(engine, clock),
+        lock_engine=lock_engine,
+    )
+
+
+def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatStores | None) -> None:
+    """Put the chat services on app.state; without storage the routes answer 503."""
+    app.state.chat = app.state.budget = app.state.profiles = None
+    keys: KeyService | None = app.state.key_manager.keys
+    if stores is None or keys is None:
+        return
+    budget = BudgetService(stores.budget, clock, settings.monthly_budget_usd)
+    app.state.profiles = stores.profiles
+    app.state.budget = budget
+    app.state.chat = ChatService(
+        ChatParts(
+            store=stores.chat,
+            profiles=stores.profiles,
+            budget=budget,
+            keys=keys,
+            registry=ProviderRegistry(settings),
+            clock=clock,
+            sleep=asyncio.sleep,
+            jitter=random_jitter,
+            new_id=new_id,
+        )
+    )
+
+
+async def release_reservations(budget: BudgetService | None) -> None:
+    """Reservations of a crashed process; without the database the next start does it."""
+    if budget is None:
+        return
+    try:
+        await budget.release_orphans()
+    except (SQLAlchemyError, OSError) as exc:
+        log.warning("budget.release_failed", error_type=type(exc).__name__)
+
+
 def create_app(
     settings: Settings | None = None,
     clock: Clock | None = None,
@@ -106,7 +175,7 @@ def create_app(
 
     The backend starts LOCKED; the lifespan unlocks it (unattended keyfile) or
     opens the unlock socket (attended). `key_store` and `auth_store` replace
-    the SQL stores in tests.
+    the SQL stores in tests; tests call install_chat() again with their own stores.
     """
     resolved_settings = settings or Settings()
     resolved_clock = clock or SystemClock()
@@ -123,15 +192,23 @@ def create_app(
     identities = auth_store
     if identities is None and db_engine is not None:
         identities = SqlAuthStore(db_engine, resolved_clock)
+    stores: ChatStores | None = None
+    if db_engine is not None:
+        stores = build_chat_stores(resolved_settings, resolved_clock, db_engine)
     rate_limiter = RateLimiter(resolved_clock)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await release_reservations(app.state.budget)
         await app.state.key_manager.start()
         try:
             yield
         finally:
+            if app.state.chat is not None:
+                await app.state.chat.shutdown()
             await app.state.key_manager.stop()
+            if stores is not None and stores.lock_engine is not None:
+                await stores.lock_engine.dispose()
             if app.state.db_engine is not None:
                 await app.state.db_engine.dispose()
 
@@ -151,9 +228,12 @@ def create_app(
     app.state.auth = build_auth_service(
         resolved_settings, resolved_clock, identities, key_manager.keys
     )
+    install_chat(app, resolved_settings, resolved_clock, stores)
     install_error_handlers(app)
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(chat_router)
+    app.include_router(usage_router)
     # Added last runs first: context, cookies, lock gate, rate limit, body limit.
     app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(RateLimitMiddleware, limiter=rate_limiter)

@@ -1,0 +1,287 @@
+"""Models, conversations, messages (SSE) and search (C5)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Final, Literal, Self
+
+from fastapi import APIRouter, Depends, Header, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.api.deps import Auth, CurrentPrincipal, require_csrf, require_unlocked
+from app.api.sse import EventStream
+from app.api.v1 import API_PREFIX
+from app.core.errors import ApiError
+from app.services.auth.service import ReauthScope
+from app.services.chat.conversations import ConversationView, MessageView
+from app.services.chat.service import ChatService, SendRequest
+from app.services.chat.tree import ParentChoice
+from app.services.providers.registry import ModelProfile, ProfileStore
+
+router = APIRouter(prefix=API_PREFIX)
+
+_CSRF: Final = [Depends(require_csrf)]
+MAX_CONTENT: Final = 200_000
+
+Title = Annotated[str, Field(min_length=1, max_length=200)]
+IdempotencyKey = Annotated[
+    str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9._:-]{16,128}$")
+]
+
+
+def chat_service(
+    request: Request, _unlocked: Annotated[None, Depends(require_unlocked)]
+) -> ChatService:
+    """The process chat service; 503 without a database."""
+    service = request.app.state.chat
+    if not isinstance(service, ChatService):
+        raise ApiError(503, "SERVICE_UNAVAILABLE")
+    return service
+
+
+Chat = Annotated[ChatService, Depends(chat_service)]
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ModelItem(BaseModel):
+    id: uuid.UUID
+    display_name: str
+    provider: str
+    is_enabled: bool
+    supports_vision: bool | None
+    context_window: int | None
+    max_output_tokens: int
+    price_in: Decimal | None
+    price_out: Decimal | None
+
+
+class ModelsReply(BaseModel):
+    models: list[ModelItem]
+
+
+class ConversationBody(_Body):
+    title: Title | None = None
+    sensitivity: Literal["PUBLIC", "SENSITIVE", "LOCAL_ONLY"] = "SENSITIVE"
+    model_profile_id: uuid.UUID | None = None
+
+
+class ConversationPatch(_Body):
+    """Only the fields that are sent change. Sensitivity changes arrive with the gateway."""
+
+    title: Title | None = None
+    pinned: bool = False
+    archived: bool = False
+    model_profile_id: uuid.UUID | None = None
+    active_leaf_id: uuid.UUID | None = None
+
+
+class ConversationItem(BaseModel):
+    id: uuid.UUID
+    title: str | None
+    sensitivity: str
+    model_profile_id: uuid.UUID | None
+    active_leaf_id: uuid.UUID | None
+    pinned: bool
+    archived: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConversationsReply(BaseModel):
+    conversations: list[ConversationItem]
+
+
+class MessageItem(BaseModel):
+    id: uuid.UUID
+    parent_id: uuid.UUID | None
+    branch_index: int
+    role: str
+    content: str
+    status: str
+    error_code: str | None
+    model_profile_id: uuid.UUID | None
+    tokens_in: int | None
+    tokens_out: int | None
+    cost_usd: Decimal | None
+    created_at: datetime
+    completed_at: datetime | None
+
+
+class TreeReply(BaseModel):
+    active_leaf_id: uuid.UUID | None
+    messages: list[MessageItem]
+
+
+class SearchItem(BaseModel):
+    conversation_id: uuid.UUID
+    message_id: uuid.UUID | None
+    title: str | None
+    snippet: str
+
+
+class SearchReply(BaseModel):
+    hits: list[SearchItem]
+
+
+class MessageBody(_Body):
+    """parent_id: omitted = continue at the active leaf, null = new root (edit of the first)."""
+
+    content: Annotated[str, Field(max_length=MAX_CONTENT)]
+    # Files arrive in Phase 12; until then nothing can be attached.
+    attachments: Annotated[list[uuid.UUID], Field(max_length=0)] = []
+    parent_id: uuid.UUID | None = None
+    model_profile_id: uuid.UUID | None = None
+    regenerate: bool = False
+
+    @model_validator(mode="after")
+    def _content_or_regenerate(self) -> Self:
+        if self.regenerate == bool(self.content.strip()):
+            msg = "content is required, and must be empty with regenerate"
+            raise ValueError(msg)
+        return self
+
+
+class CancelReply(BaseModel):
+    id: uuid.UUID
+    status: str
+
+
+def _model(profile: ModelProfile) -> ModelItem:
+    return ModelItem.model_validate(profile, from_attributes=True)
+
+
+def _conversation(view: ConversationView) -> ConversationItem:
+    row = view.row
+    values = {name: getattr(row, name) for name in ConversationItem.model_fields if name != "title"}
+    return ConversationItem.model_validate({**values, "title": view.title})
+
+
+def _message(view: MessageView) -> MessageItem:
+    row = view.row
+    values = {name: getattr(row, name) for name in MessageItem.model_fields if name != "content"}
+    return MessageItem.model_validate({**values, "content": view.content})
+
+
+@router.get("/models")
+async def models(request: Request, _chat: Chat, _principal: CurrentPrincipal) -> ModelsReply:
+    profiles: ProfileStore = request.app.state.profiles
+    return ModelsReply(models=[_model(item) for item in await profiles.list()])
+
+
+@router.post("/conversations", dependencies=_CSRF, status_code=201)
+async def create_conversation(
+    body: ConversationBody, chat: Chat, principal: CurrentPrincipal
+) -> ConversationItem:
+    view = await chat.conversations.create(
+        principal.user.id,
+        title=body.title,
+        sensitivity=body.sensitivity,
+        profile_id=body.model_profile_id,
+    )
+    return _conversation(view)
+
+
+@router.get("/conversations")
+async def list_conversations(chat: Chat, principal: CurrentPrincipal) -> ConversationsReply:
+    views = await chat.conversations.all(principal.user.id)
+    return ConversationsReply(conversations=[_conversation(view) for view in views])
+
+
+@router.get("/conversations/{conversation_id}")
+async def get_conversation(
+    conversation_id: uuid.UUID, chat: Chat, principal: CurrentPrincipal
+) -> ConversationItem:
+    return _conversation(await chat.conversations.get(principal.user.id, conversation_id))
+
+
+@router.patch("/conversations/{conversation_id}", dependencies=_CSRF)
+async def update_conversation(
+    conversation_id: uuid.UUID, body: ConversationPatch, chat: Chat, principal: CurrentPrincipal
+) -> ConversationItem:
+    changes = {name: getattr(body, name) for name in body.model_fields_set}
+    view = await chat.conversations.update(principal.user.id, conversation_id, changes)
+    return _conversation(view)
+
+
+@router.delete("/conversations/{conversation_id}", dependencies=_CSRF, status_code=204)
+async def delete_conversation(
+    conversation_id: uuid.UUID, chat: Chat, principal: CurrentPrincipal
+) -> None:
+    await chat.delete_conversation(principal.user.id, conversation_id)
+
+
+@router.get("/conversations/{conversation_id}/tree")
+async def conversation_tree(
+    conversation_id: uuid.UUID, chat: Chat, principal: CurrentPrincipal
+) -> TreeReply:
+    user_id = principal.user.id
+    conversation = await chat.conversations.record(user_id, conversation_id)
+    views = await chat.conversations.tree(user_id, conversation_id)
+    return TreeReply(
+        active_leaf_id=conversation.active_leaf_id, messages=[_message(view) for view in views]
+    )
+
+
+@router.get("/search")
+async def search(
+    q: Annotated[str, Query(min_length=2, max_length=200)], chat: Chat, principal: CurrentPrincipal
+) -> SearchReply:
+    hits = await chat.conversations.search(principal.user.id, q)
+    return SearchReply(hits=[SearchItem.model_validate(hit, from_attributes=True) for hit in hits])
+
+
+def send_request(
+    body: MessageBody,
+    key: IdempotencyKey,
+    auth: Auth,
+    principal: CurrentPrincipal,
+    budget_override: Annotated[Literal["true"] | None, Header(alias="X-Budget-Override")] = None,
+) -> SendRequest:
+    """Body and headers; X-Budget-Override spends a re-authentication of budget_override."""
+
+    async def spend_reauth() -> None:
+        await auth.consume_reauth(principal, ReauthScope.BUDGET_OVERRIDE)
+
+    return SendRequest(
+        key=key,
+        content=body.content,
+        parent=ParentChoice(given="parent_id" in body.model_fields_set, id=body.parent_id),
+        model_profile_id=body.model_profile_id,
+        regenerate=body.regenerate,
+        authorize_override=spend_reauth if budget_override is not None else None,
+    )
+
+
+@router.post(
+    "/conversations/{conversation_id}/messages", dependencies=_CSRF, response_class=EventStream
+)
+async def send_message(
+    conversation_id: uuid.UUID,
+    request: Annotated[SendRequest, Depends(send_request)],
+    chat: Chat,
+    principal: CurrentPrincipal,
+) -> EventStream:
+    return EventStream(await chat.send(principal.user.id, conversation_id, request))
+
+
+@router.post("/messages/{message_id}/cancel", dependencies=_CSRF)
+async def cancel_message(
+    message_id: uuid.UUID, chat: Chat, principal: CurrentPrincipal
+) -> CancelReply:
+    status = await chat.cancel(principal.user.id, message_id)
+    return CancelReply(id=message_id, status=status.value)
+
+
+@router.post("/messages/{message_id}/resume", dependencies=_CSRF, response_class=EventStream)
+async def resume_message(
+    message_id: uuid.UUID,
+    chat: Chat,
+    principal: CurrentPrincipal,
+    last_event_id: Annotated[int, Header(alias="Last-Event-ID", ge=0, le=2**31)] = 0,
+) -> EventStream:
+    return EventStream(await chat.resume(principal.user.id, message_id, last_event_id))
