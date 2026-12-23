@@ -1,0 +1,25 @@
+# Context cues (C7, layer L5): the value that follows a cue is a secret.
+version: 1
+rules:
+  - id: english_cue
+    kind: password
+    class: S
+    layer: cue
+    check: cue_value
+    pattern: '(?i)(?<![a-z])(?:password|passcode|passphrase|pin(?: code)?|secret|token|api key|access key)(?: for [\w.@-]{1,40})?\s{1,4}(?:is|was)\s{0,4}:?\s{0,4}(?P<quote>["''`])?(?P<value>[^\s"''`]{4,4096}+)'
+  - id: persian_cue
+    kind: password
+    class: S
+    layer: cue
+    check: cue_value
+    pattern: '(?i)(?<!\w)(?:رمز ?(?:عبور|ورود|دوم|پویا)?|گذرواژه|گذر ?واژه|پسورد|پسوورد|کلمه ?عبور|کلید ?(?:api|خصوصی|دسترسی|مخفی|محرمانه)?|توکن|سکرت)(?:\s{1,3}(?!است)[\w.@-]{1,30}){0,3}?\s{0,4}(?:[:=]|\s(?:برابر(?: با)?|هست|اینه|این است))?\s{0,4}(?:(?P<quote>["''`«])(?P<value>[!-~\u0621-\u06cc]{4,4096}+)|(?P<value>(?=[\p{L}-]*+[^\p{L}\s-])[!-~\u0621-\u06cc]{4,4096}+))'
+  - id: seed_phrase
+    kind: seed_phrase
+    class: S
+    layer: cue
+    pattern: '(?i)(?:seed|recovery|mnemonic|backup)(?: (?:phrase|words))?(?: is)?["'']?\s{0,4}[:=]?\s{0,4}["'']?(?P<value>[a-z]{3,8}(?:[ ,]{1,2}[a-z]{3,8}){11,23})(?![a-z])'
+  - id: persian_seed_phrase
+    kind: seed_phrase
+    class: S
+    layer: cue
+    pattern: '(?i)(?:عبارت|کلمات) ?(?:بازیابی|امنیتی)[^a-z\n]{0,20}(?P<value>[a-z]{3,8}(?:[ ,]{1,2}[a-z]{3,8}){11,23})(?![a-z])'

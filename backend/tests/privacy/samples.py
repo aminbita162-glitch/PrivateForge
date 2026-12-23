@@ -19,3 +19,22 @@ def secret_samples() -> dict[str, str]:
         "pem_private_key": "-----BEGIN RSA PRIV" + "ATE KEY-----\n" + ALNUM + "\n"
         "-----END RSA PRIV" + "ATE KEY-----",
     }
+
+
+def national_id(first_nine: str) -> str:
+    """Append the control digit of an Iranian national ID."""
+    remainder = sum(int(first_nine[i]) * (10 - i) for i in range(9)) % 11
+    return first_nine + str(remainder if remainder in {0, 1} else 11 - remainder)
+
+
+def card_number(prefix: str) -> str:
+    """Append the Luhn control digit."""
+    total = sum(
+        sum(divmod(int(char) * (2 - index % 2), 10)) for index, char in enumerate(reversed(prefix))
+    )
+    return prefix + str(-total % 10)
+
+
+def iranian_iban(account: str) -> str:
+    """Build an IBAN from 22 digits."""
+    return f"IR{98 - int(account + '182700') % 97:02d}{account}"
