@@ -67,6 +67,7 @@ services:
       PF_EGRESS_PROXY_AUTH_FILE: /run/secrets/egress_proxy_auth
       PF_KEK_KEYFILE: /run/secrets/kek_keyfile
       PF_MONTHLY_BUDGET_USD: ${PF_MONTHLY_BUDGET_USD:-0}
+      PF_OLLAMA_URL: http://ollama:11434
       NO_PROXY: postgres,ollama,stt,tts,localhost,127.0.0.1
     secrets:
       - openai_api_key
@@ -162,6 +163,35 @@ services:
       - net_data
     healthcheck:
       test: ["CMD", "pg_isready", "--quiet", "--host", "/var/run/postgresql", "--username", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # Local models (Phase 11 D1). No egress: models arrive only through scripts/fetch_models.sh.
+  ollama:
+    <<: *hardening
+    build:
+      context: ./infra/ollama
+    image: pf-ollama:local
+    profiles: ["full"]
+    user: "10003:10003"
+    read_only: true
+    mem_limit: 12g
+    cpus: 4.0
+    environment:
+      HOME: /tmp
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_MODELS: /models
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama_models:/models
+    tmpfs:
+      - /tmp
+    networks:
+      - net_llm
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -272,6 +302,7 @@ networks:
 
 volumes:
   pg_data:
+  ollama_models:
   squid_logs:
 
 secrets:
