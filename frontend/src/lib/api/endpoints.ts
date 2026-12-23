@@ -5,6 +5,8 @@ import { apiFetch, type Void } from "./client.js";
 import type {
   CancelReply,
   ConversationItem,
+  EgressAuditReply,
+  EgressPreviewReply,
   EnrollReply,
   LoginReply,
   MeReply,
@@ -37,6 +39,7 @@ export type ConversationPatch = {
   title?: string;
   pinned?: boolean;
   archived?: boolean;
+  sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
   model_profile_id?: string | null;
   active_leaf_id?: string | null;
 };
@@ -138,6 +141,15 @@ export function cancelMessage(messageId: string): Promise<CancelReply> {
     method: "POST",
     body: {},
   });
+}
+
+/** The exact text that leaves for the answer to this message (C7). */
+export function egressPreview(messageId: string): Promise<EgressPreviewReply> {
+  return apiFetch<EgressPreviewReply>(`${BASE}/messages/${messageId}/egress-preview`);
+}
+
+export function egressAudit(): Promise<EgressAuditReply> {
+  return apiFetch<EgressAuditReply>(`${BASE}/admin/egress-audit`);
 }
 
 export function usage(): Promise<UsageReply> {

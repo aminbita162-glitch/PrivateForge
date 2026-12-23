@@ -11,6 +11,9 @@ import { useMessageStream } from "../../hooks/useMessageStream.js";
 import { focusSidebarSearch, useShortcuts } from "../../hooks/useShortcuts.js";
 import { Sidebar } from "./Sidebar.js";
 import { MessageList } from "./MessageList.js";
+import { PreviewDrawer } from "./PreviewDrawer.js";
+import { PrivacyBanner } from "./PrivacyBanner.js";
+import { SensitivitySwitch, type Level } from "./SensitivitySwitch.js";
 
 export function sensitivityClass(sensitivity: string): string {
   if (sensitivity === "PUBLIC") {
@@ -90,6 +93,9 @@ export function ChatPage(): JSX.Element {
   });
 
   const [draft, setDraft] = useState("");
+  const [previewing, setPreviewing] = useState(false);
+  const lastMessage = messages.at(-1);
+  const report = stream.state.conversationId === conversationId ? stream.state.report : null;
 
   const run = async (body: Record<string, unknown>): Promise<void> => {
     if (conversationId === null || busy) {
@@ -125,6 +131,16 @@ export function ChatPage(): JSX.Element {
     });
   };
 
+  const onRaise = (sensitivity: Level): void => {
+    if (conversationId === null) {
+      return;
+    }
+    void api.patchConversation(conversationId, { sensitivity }).then(() => {
+      setPreviewing(false);
+      return queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    });
+  };
+
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
     void send();
@@ -141,9 +157,12 @@ export function ChatPage(): JSX.Element {
         <header className="chat-header">
           <h1 className="sr-only">{t("common.appName")}</h1>
           {conversation !== undefined && (
-            <span className={`badge ${sensitivityClass(conversation.sensitivity)}`}>
-              {t(`chat.sensitivity${conversation.sensitivity === "PUBLIC" ? "Public" : conversation.sensitivity === "LOCAL_ONLY" ? "LocalOnly" : "Sensitive"}`)}
-            </span>
+            <SensitivitySwitch
+              value={conversation.sensitivity}
+              className={`badge ${sensitivityClass(conversation.sensitivity)}`}
+              disabled={busy}
+              onRaise={onRaise}
+            />
           )}
           {conversation !== undefined && enabledModels.length > 0 && (
             <label className="model-picker">
@@ -183,6 +202,7 @@ export function ChatPage(): JSX.Element {
             onRegenerate={() => void run({ content: "", regenerate: true })}
           />
         )}
+        {report !== null && <PrivacyBanner report={report} />}
         {stream.state.errorCode !== null && (
           <p className="error" role="alert">
             {t("chat.streamError", { code: stream.state.errorCode })}
@@ -205,6 +225,18 @@ export function ChatPage(): JSX.Element {
                 }
               }}
             />
+            {lastMessage !== undefined && !busy && (
+              <button
+                type="button"
+                className="secondary"
+                aria-expanded={previewing}
+                onClick={() => {
+                  setPreviewing(!previewing);
+                }}
+              >
+                {t("privacy.preview")}
+              </button>
+            )}
             {busy ? (
               <button type="button" className="secondary" onClick={stop}>
                 {t("chat.stop")}
@@ -217,6 +249,15 @@ export function ChatPage(): JSX.Element {
           </form>
         )}
       </main>
+      {previewing && lastMessage !== undefined && !busy && (
+        <PreviewDrawer
+          key={lastMessage.id}
+          messageId={lastMessage.id}
+          onClose={() => {
+            setPreviewing(false);
+          }}
+        />
+      )}
     </div>
   );
 }

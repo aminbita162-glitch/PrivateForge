@@ -15,6 +15,7 @@ import { PasswordPage } from "../features/auth/PasswordPage.js";
 import { EnrollPage } from "../features/auth/EnrollPage.js";
 import { ChatPage } from "../features/chat/ChatPage.js";
 import { SettingsPage } from "../features/settings/SettingsPage.js";
+import { EgressAuditPage } from "../features/egress/EgressAuditPage.js";
 
 function Shell(): JSX.Element {
   const { t } = useTranslation();
@@ -84,6 +85,8 @@ function Shell(): JSX.Element {
   let page: JSX.Element;
   if (route.name === "settings") {
     page = authed === null ? <LoginPage /> : <SettingsPage />;
+  } else if (route.name === "egress-audit") {
+    page = authed === null ? <LoginPage /> : <EgressAuditPage />;
   } else if (route.name === "login") {
     page = <LoginPage />;
   } else if (route.name === "password") {
@@ -119,6 +122,16 @@ function Shell(): JSX.Element {
               }}
             >
               {t("chat.othersSection")}
+            </button>
+            <button
+              type="button"
+              className="icon"
+              onClick={() => {
+                navigate({ name: "egress-audit" });
+                setRoute({ name: "egress-audit" });
+              }}
+            >
+              {t("egress.title")}
             </button>
             <button
               type="button"

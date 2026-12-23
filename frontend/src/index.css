@@ -317,6 +317,70 @@ button.brand {
   border: 1px solid var(--border);
 }
 
+select.badge {
+  background: var(--card);
+}
+
+.privacy-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0.4rem 1rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.preview-drawer {
+  width: min(26rem, 100%);
+  overflow-y: auto;
+  padding: 1rem;
+  border-inline-start: 1px solid var(--border);
+  background: var(--card);
+}
+
+.preview-drawer header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.preview-drawer h2 {
+  font-size: 1rem;
+}
+
+.preview-drawer h3 {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.preview-drawer pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview-drawer code {
+  overflow-wrap: anywhere;
+}
+
+.egress-page {
+  padding: 1rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.egress-page th,
+.egress-page td {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  font-size: 0.85rem;
+}
+
 .badge.green {
   color: var(--ok);
   border-color: var(--ok);

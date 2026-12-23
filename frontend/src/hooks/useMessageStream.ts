@@ -4,12 +4,19 @@
 import { useCallback, useRef, useState } from "react";
 import { messageStream } from "../lib/sse/stream.js";
 
+export interface PrivacyReport {
+  counts: Record<string, number>;
+  secretsMasked: number;
+}
+
 export interface StreamState {
   active: boolean;
   conversationId: string | null;
   messageId: string | null;
   content: string;
   errorCode: string | null;
+  /** What the gateway replaced in the latest request; stays until the next one. */
+  report: PrivacyReport | null;
   ended: boolean;
 }
 
@@ -19,6 +26,7 @@ const INITIAL: StreamState = {
   messageId: null,
   content: "",
   errorCode: null,
+  report: null,
   ended: false,
 };
 
@@ -43,7 +51,12 @@ export function useMessageStream(): UseMessageStreamResult {
     setState((prev) => {
       return prev.active || prev.messageId !== messageId
         ? prev
-        : { ...INITIAL, errorCode: prev.errorCode };
+        : {
+            ...INITIAL,
+            conversationId: prev.conversationId,
+            errorCode: prev.errorCode,
+            report: prev.report,
+          };
     });
   }, []);
 
@@ -75,6 +88,11 @@ export function useMessageStream(): UseMessageStreamResult {
           if (event.kind === "start") {
             current = { ...current, messageId: event.messageId };
             onStarted();
+          } else if (event.kind === "privacy") {
+            current = {
+              ...current,
+              report: { counts: event.counts, secretsMasked: event.secretsMasked },
+            };
           } else if (event.kind === "token") {
             current = { ...current, content: current.content + event.delta };
           } else if (event.kind === "error") {

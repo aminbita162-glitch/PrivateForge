@@ -80,6 +80,30 @@
     "streamError": "The stream failed: {{code}}",
     "confirmLink": "Open {{url}} outside PrivateForge?"
   },
+  "privacy": {
+    "secretRemoved": "A secret was detected and removed.",
+    "replaced": "Replaced before sending:",
+    "preview": "Show what is sent",
+    "previewTitle": "What leaves this server",
+    "previewFailed": "The preview could not be built; nothing was sent.",
+    "staysLocal": "This conversation is local only. Nothing leaves this server.",
+    "raiseOnly": "The sensitivity can only be raised."
+  },
+  "egress": {
+    "title": "Egress audit",
+    "failed": "The egress audit could not be loaded.",
+    "chainOk": "The chain is intact: {{count}} rows verified.",
+    "chainBroken": "The chain is broken at row {{id}}.",
+    "empty": "Nothing has been sent yet.",
+    "time": "Time (UTC)",
+    "provider": "Provider / model",
+    "replaced": "Replaced",
+    "status": "Status",
+    "mark": "Attestation",
+    "verified": "Verified",
+    "purged": "Conversation purged",
+    "broken": "Not verified"
+  },
   "settings": {
     "title": "Settings",
     "sessions": "Sessions",

@@ -6,7 +6,8 @@ export type Route =
   | { name: "enroll" }
   | { name: "password" }
   | { name: "chat"; conversationId: string | null }
-  | { name: "settings" };
+  | { name: "settings" }
+  | { name: "egress-audit" };
 
 export function routeFromPath(
   pathname: string = typeof window === "undefined" ? "/" : window.location.pathname,
@@ -22,6 +23,9 @@ export function routeFromPath(
   }
   if (pathname === "/settings") {
     return { name: "settings" };
+  }
+  if (pathname === "/egress-audit") {
+    return { name: "egress-audit" };
   }
   if (pathname === "/chat" || pathname === "/") {
     return { name: "chat", conversationId: null };
@@ -43,6 +47,8 @@ export function pathForRoute(route: Route): string {
       return "/password";
     case "settings":
       return "/settings";
+    case "egress-audit":
+      return "/egress-audit";
     case "chat":
       return route.conversationId === null ? "/chat" : `/chat/${route.conversationId}`;
   }

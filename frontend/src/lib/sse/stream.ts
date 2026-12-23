@@ -16,6 +16,7 @@ function cookieSource(): string {
 
 export type StreamEvent =
   | { kind: "start"; messageId: string }
+  | { kind: "privacy"; counts: Record<string, number>; secretsMasked: number }
   | { kind: "token"; delta: string }
   | { kind: "usage"; tokensIn: number; tokensOut: number }
   | { kind: "error"; code: string; retriable: boolean }
@@ -52,6 +53,28 @@ function asNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+function asCounts(value: unknown): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(asRecord(value)).map(([kind, count]) => [kind, asNumber(count)]),
+  );
+}
+
+/** Refusals of the privacy gateway: shown at once, the text is never sent again on its own. */
+const PRIVACY_REFUSALS: readonly string[] = [
+  "REDACTOR_UNAVAILABLE",
+  "POLICY_VIOLATION",
+  "EXTERNAL_PROVIDER_DISABLED",
+];
+
+async function refusalCode(response: Response): Promise<string | null> {
+  try {
+    const code = asString(asRecord(asRecord(await response.json())["error"])["code"]);
+    return PRIVACY_REFUSALS.includes(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Map one backend frame onto the union the UI renders; null = ignore. */
 export function frameToEvent(event: string, data: string): StreamEvent | null {
   let parsed: unknown;
@@ -64,6 +87,12 @@ export function frameToEvent(event: string, data: string): StreamEvent | null {
   switch (event) {
     case "message.start":
       return { kind: "start", messageId: asString(fields["id"]) };
+    case "privacy.report":
+      return {
+        kind: "privacy",
+        counts: asCounts(fields["counts"]),
+        secretsMasked: asNumber(fields["secrets_masked"]),
+      };
     case "token":
       return { kind: "token", delta: asString(fields["delta"]) };
     case "usage":
@@ -152,7 +181,12 @@ export async function* messageStream(
     try {
       const response = await fetchImpl(url, init);
       if (response.status >= 500 || response.status === 429) {
-        // Fall through to the reconnect below without reading the body.
+        const code = response.status === 503 ? await refusalCode(response) : null;
+        if (code !== null) {
+          yield { kind: "error", code, retriable: false };
+          return;
+        }
+        // Everything else falls through to the reconnect below.
       } else if (!response.ok) {
         yield {
           kind: "error",
