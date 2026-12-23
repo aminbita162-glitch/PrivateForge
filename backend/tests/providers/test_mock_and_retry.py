@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+from dataclasses import replace
 
 import pytest
 
@@ -15,6 +16,7 @@ from app.services.providers.mock import (
     LARGE_COUNT,
     MOCK_USAGE,
     PLAIN_DELTAS,
+    SLOW_DELAY_S,
     SPLIT_DELTAS,
     MockProvider,
     MockScript,
@@ -56,6 +58,20 @@ async def test_slow_script_waits_between_chunks() -> None:
     assert not task.done()
     await time.pass_time(5)
     assert len(await task) == len(PLAIN_DELTAS) + 2
+
+
+async def test_model_id_selects_the_slow_script() -> None:
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    mock = MockProvider("test", sleep=sleep)
+    slow = replace(PAYLOAD, model_id="mock-slow")
+    assert len([event async for event in mock.stream(slow)]) == len(PLAIN_DELTAS) + 2
+    assert waits == [SLOW_DELAY_S] * len(PLAIN_DELTAS)
+    await collect(mock)
+    assert len(waits) == len(PLAIN_DELTAS)
 
 
 async def test_payloads_are_recorded_in_test_mode_only() -> None:

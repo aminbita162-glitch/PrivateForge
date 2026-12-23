@@ -45,6 +45,9 @@ _SCRIPTS: Final[dict[MockScript, tuple[str, ...]]] = {
     MockScript.LARGE: tuple(f"chunk-{index} " for index in range(LARGE_COUNT)),
 }
 
+#: Model ids that select a script for one profile; every other id uses the default script.
+MODEL_SCRIPTS: Final[dict[str, MockScript]] = {"mock-slow": MockScript.SLOW}
+
 
 class MockProvider:
     def __init__(
@@ -68,12 +71,13 @@ class MockProvider:
         if self._record:
             self.payloads.append(payload)
         self.active += 1
+        script = MODEL_SCRIPTS.get(payload.model_id, self.script)
         try:
-            for delta in _SCRIPTS[self.script]:
-                if self.script is MockScript.SLOW:
+            for delta in _SCRIPTS[script]:
+                if script is MockScript.SLOW:
                     await self._sleep(SLOW_DELAY_S)
                 yield TextDelta(delta)
-            if self.script in (MockScript.ERROR_FIRST, MockScript.ERROR_MID_STREAM):
+            if script in (MockScript.ERROR_FIRST, MockScript.ERROR_MID_STREAM):
                 yield StreamError(self.error)
                 return
             yield MOCK_USAGE
