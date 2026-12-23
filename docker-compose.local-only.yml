@@ -1,0 +1,90 @@
+# LOCAL_ONLY capture overlay (Phase 11 D5, D6), used by tests/net/local_only_capture.sh.
+# - ollama is a stub that implements the API subset, so no real model is downloaded.
+# - The external provider is enabled, but api.openai.com is a mock on a documentation network
+#   (203.0.113.0/24, not private), so the control send is visible to the capture filter while
+#   nothing leaves the host. The whole real path is used: backend -> egress-gateway -> TLS.
+name: pf
+
+services:
+  backend:
+    environment:
+      PF_ENV: test
+      PF_PROVIDER_MODE: openai
+      PF_EXTERNAL_PROVIDER_ENABLED: "true"
+      PF_BACKGROUND_JOBS: "true"
+      PF_MONTHLY_BUDGET_USD: "10"
+      SSL_CERT_FILE: /mock-tls/ca.pem
+    volumes:
+      - ./.cache/ci/local-only/ca:/mock-tls:ro
+
+  egress-gateway:
+    extra_hosts:
+      - "api.openai.com:203.0.113.10"
+    networks:
+      net_openai_mock: {}
+
+  ollama:
+    build: !reset null
+    image: python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    command: ["python", "/stub/server.py"]
+    mem_limit: 256m
+    cpus: 1.0
+    environment:
+      PF_STUB_HOST: 0.0.0.0
+    volumes: !override
+      - ./tests/net/stub_ollama:/stub:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:11434/api/version', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  openai-mock:
+    image: python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    profiles: ["full"]
+    command: ["python", "/stub/server.py"]
+    user: "10003:10003"
+    read_only: true
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    environment:
+      PF_MOCK_HOST: 0.0.0.0
+      PF_MOCK_CERT: /tls/server.crt
+      PF_MOCK_KEY: /tls/server.key
+    volumes:
+      - ./tests/net/stub_openai:/stub:ro
+      - ./.cache/ci/local-only/tls:/tls:ro
+    networks:
+      net_openai_mock:
+        ipv4_address: 203.0.113.10
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 443), 3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+networks:
+  net_openai_mock:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-mock
+    ipam:
+      config:
+        - subnet: 203.0.113.0/24
+
+secrets:
+  openai_api_key:
+    file: ./.cache/ci/local-only/openai_api_key
