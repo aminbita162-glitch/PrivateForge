@@ -117,3 +117,9 @@ Maps each requirement / gate to its implementation and its test or check.
 | C7.4 honeytoken canary (ADD-20) | 10 | tests/privacy/nightly_canary.py, BudgetService.open_circuit | scripts/net.sh db; tests/chat/test_canary.py (planted leak) | nightly schedule: later phase |
 | C7.5 shadow redactor (ADR-021) | 10 | backend/app/services/privacy/shadow.py | test_shadow.py | off by default |
 | D8 privacy UI | 10 | frontend/src/features/chat/{PrivacyBanner,PreviewDrawer,SensitivitySwitch}.tsx, features/egress/EgressAuditPage.tsx | frontend/tests/privacy.test.tsx, e2e 10-privacy | |
+| D1 FULL profile, model download (G23 partial) | 11 | docker-compose.yml, docker-compose.maintenance.yml, infra/ollama, scripts/fetch_models.sh, RB-07 | tests/infra/test_full_profile_policy.py | download on a host: L-07 |
+| D2 local provider | 11 | backend/app/services/providers/local.py, pfctl models check | backend/tests/providers/test_local.py, tests/usage/test_ops_cli.py | |
+| D3 benchmark of candidate models | 11 | scripts/bench_local.py | none (run by the owner) | the owner chooses the models |
+| D4 local-first titles and summaries | 11 | backend/app/services/chat/jobs.py, service.py | backend/tests/chat/test_jobs.py | KG-040 |
+| A3, G05 LOCAL_ONLY emits nothing | 11 | tests/net/local_only_capture.sh, local_only_scenarios.py, docker-compose.local-only.yml | CI job local-only | real host: L-06 |
+| CH-5 local model absent; E6/E16 for ollama | 11 | backend/app/services/providers/local.py | tests/net/local_only_capture.sh, test_jobs.py | |

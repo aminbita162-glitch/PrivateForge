@@ -135,6 +135,7 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | --- | --- | --- | --- | --- |
 | caddy (official image) | 2.11.9-alpine (release 2026-11-05) | reverse proxy, TLS, static SPA (B5, C1.4) | Apache-2.0 | 3 |
 | playwright (official image) | v1.65.2-noble (release 2026-12-01) | e2e browsers matching the pinned @playwright/test (Phase 8 D7/D8) | Apache-2.0 | 8 |
+| ollama (official image) | 0.40.22 (release 2026-12-05) | base of the local model server image, FULL profile (Phase 11 D1) | MIT | 11 |
 | pgvector/pgvector | 0.8.7-pg16-trixie (PostgreSQL 16.16; 1.0.0 is younger than 14 days) | database (B5, C2) | PostgreSQL License (permissive) | 3 |
 | debian | trixie-20261123-slim | base of the egress-gateway and unbound images | DFSG (per package) | 3 |
 | python | 3.12.16-slim-trixie (Phase 2 pin) | base of the backend and worker images | PSF-2.0 | 3 |

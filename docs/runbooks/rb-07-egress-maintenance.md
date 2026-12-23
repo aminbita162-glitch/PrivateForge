@@ -38,8 +38,44 @@ overwrite), restart, run `tests/net/egress_test.sh`.
 ## 4. Change the allowlist
 
 The allowlist is exactly `api.openai.com` (C1.1) and the Unbound transparent zone
-(C1.2). Any change is a directive change (owner decision); the temporary allowlist
-workflow is added in Phase 10.
+(C1.2). Any permanent change is a directive change (owner decision). The only temporary
+change is the download of local models (FULL profile), and only this script makes it.
+
+### 4.1 Fetch local models (temporary allowlist)
+
+1. Choose the models (owner decision). `scripts/bench_local.py` compares candidates.
+2. `export PF_VPN_BIND_IP=<address>`, then `scripts/fetch_models.sh --local-model <name> [<name> ...]`.
+   The script stops the backend, restarts the egress gateway and Unbound with an allowlist
+   that holds only the model registry (`registry.ollama.ai` and its download storage), pulls
+   the models into the volume `pf_ollama_models` and restores the normal files.
+3. The last lines must say `PASS: the normal allowlist is active again`. After a `FAIL` the
+   egress gateway stays stopped: nothing can leave. Fix the cause, then start it with
+   `docker compose --profile full up --detach --wait --force-recreate unbound egress-gateway`.
+4. Run `tests/net/egress_test.sh` (PROD: `--require-linux`); every line must be PASS.
+5. Start the model server: `docker compose --profile full up --detach --wait`.
+6. Configure and enable the profile, then probe it:
+   `pfctl models set --profile Local --model-id <name> --context-window <n> --max-output-tokens <n>`,
+   `pfctl models enable --profile Local`, `pfctl models check`. The context window must not be
+   larger than the one the server uses for this model; the server cuts longer input silently.
+
+The registry redirects downloads to one storage host. If a pull is refused with 403 in
+`access.log` for another host, stop: a new host is an owner decision.
+
+### 4.2 Offline alternative (sideload)
+
+No allowlist change. On a trusted machine with internet, pull the models with the image of
+`infra/ollama/Dockerfile`, then copy the content of its model directory:
+
+1. There: `tar -C <model directory> -cf models.tar blobs manifests`, `sha256sum models.tar`.
+2. Carry the file to the host and compare the SHA-256.
+3. Here: `docker compose --profile full stop ollama`, then
+   `docker run --rm -i --network none --user 10003:10003 --entrypoint tar -v pf_ollama_models:/models pf-ollama:local -C /models -xf - < models.tar`.
+4. Continue with 4.1 step 5.
+
+### 4.3 Compare candidate models
+
+`docker compose --profile full exec -T backend python - --model <name> --model <name> < scripts/bench_local.py`
+prints latency, tokens per second and quality notes. It ranks nothing: the owner chooses.
 
 ## 5. Logs and reconciliation
 

@@ -51,12 +51,22 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | Reconciliation | Equal counts pass; one surplus row and one unrecorded tunnel are both reported (exit 1 and an ALERT line). |
 | Canary | 0 hits; with a redactor that finds nothing it reports the payload and opens the circuit. |
 
+## Phase 11 verification notes
+
+| Item | Result |
+| --- | --- |
+| Capture filter (A3) | `ip and (host <every address of the project containers>) and not (dst net 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or 127.0.0.0/8)` on all interfaces. Not part of it, because no project container takes part: VPN and SSH management traffic of the host, and the runner's own traffic (apt, actions). |
+| Positive control | The provider mock has the address 203.0.113.10 (documentation range, not private), so the permitted SENSITIVE send passes the same filter and must be seen; otherwise the test fails. Nothing leaves the host. |
+| CH-5 | The model server is killed during the capture: PROVIDER_UNAVAILABLE, 0 packets, 0 requests at the provider mock, no new `egress_audit` row. |
+
 ## Host-class gates ([L] / [M])
 
 | ID | Gate | Phase | Status | Owner instructions |
 | --- | --- | --- | --- | --- |
 | L-03 | nftables ruleset persists across reboot and loads after Docker (C1.3 note 4, G07 L re-run) | 3 | PENDING | On the Linux host: follow RB-07 section 2, reboot, start the stack, run `sudo scripts/check_nft_persist.sh` (all PASS) and `tests/net/egress_test.sh --require-linux`; record the output here. |
 | L-04 | Disk encryption of the PROD host (G08 LUKS part; the envelope-encryption part is CI-verified via net-canary) | 5, 16 | PENDING | On the production host: enable LUKS full-disk encryption (or verify it is active) on the disk holding `pf_pg_data`, the compose volumes and backups; record the evidence (e.g. `lsblk -f` output and the LUKS header status) here. Backup escrow and restore are exercised in Phase 16. |
+| L-06 | LOCAL_ONLY emits nothing on the real host (A3, G05; L re-run) | 11 | PENDING | CI runs the capture for real (job `local-only`). On the Linux host, with no `pf` stack and no `pf` volumes of a production install present (use a test host or run it before the first start): `PF_VPN_BIND_IP=127.0.0.1 tests/net/local_only_capture.sh --require-linux`; record the PASS lines here. |
+| L-07 | Model download through the temporary allowlist, and egress tests E6/E16 with the real model server (D1, G23 partial) | 11 | PENDING | Follow RB-07 section 4.1 with the chosen models; record the `PASS: the normal allowlist is active again` line and the E6/E16 `ollama` lines of `tests/net/egress_test.sh --require-linux` here. |
 | L-05 | Argon2id password verification takes 250-500 ms on the target host (C4: m=64 MiB, t=3, p=4) | 6 | PENDING | DEV value (Apple silicon, backend container, 2026-12-22): 19 ms (best of 10), below the range; the C4 parameters are fixed and were not changed. On the production host, with the stack up, run `docker compose --profile core exec -T backend python -c "import timeit; from app.services.auth.passwords import Hasher; h = Hasher(); print(min(timeit.repeat(lambda: h._verify(h.dummy_hash, 'x'), number=1, repeat=10)))"` (seconds) and record the value here. Outside 0.25-0.5 s, the owner decides whether C4 gets other parameters. |
 | M-01 | Contract test of the OpenAI adapter against the real API (V9, Phase 7 D6) | 7 | PENDING | Write the real key to `run/secrets/openai_api_key` (RB-01; group 10100, mode 0440), start the stack with `scripts/up.sh`, then run `scripts/contract_openai.sh --responses-model <id> --chat-model <id>` with models that do not reason. It makes 3 calls of at most 16 output tokens and never prints the key. Expected last line: `contract_openai: PASS (3 calls)`. Record date and output here. |
 | M-02 | Platform overhead with the strict bounds (A1, B10 S2: first token p95 <= 150 ms warm, <= 800 ms cold, mock provider) | 7, 17 | PENDING | CI runs the same script with wide bounds (600 ms / 3000 ms) because shared runners are noisy. DEV value (Apple silicon, 2026-12-22): p95 13.6 ms warm, 20.3 ms cold. On the target host, with the stack up: `PF_BENCH_STRICT=1 scripts/net.sh db`; record the `overhead_bench` line here. |
