@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type JSX } f
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import * as api from "../../lib/api/endpoints.js";
-import type { MessageItem } from "../../lib/api/schema.js";
+import { activePath, nextBranchLeaf } from "../../lib/branches.js";
 import { usePrefs } from "../../app/stores.js";
 import { useMessageStream } from "../../hooks/useMessageStream.js";
 import { focusSidebarSearch, useShortcuts } from "../../hooks/useShortcuts.js";
@@ -20,31 +20,6 @@ export function sensitivityClass(sensitivity: string): string {
     return "red";
   }
   return "yellow";
-}
-
-/** Active path: the chain from the active leaf up to the root, in order. */
-export function activePath(
-  messages: MessageItem[],
-  activeLeafId: string | null,
-): MessageItem[] {
-  if (activeLeafId === null) {
-    return [];
-  }
-  const byId = new Map<string, MessageItem>();
-  for (const message of messages) {
-    byId.set(message.id, message);
-  }
-  const path: MessageItem[] = [];
-  let cursor: string | null = activeLeafId;
-  while (cursor !== null) {
-    const message = byId.get(cursor);
-    if (message === undefined) {
-      return path;
-    }
-    path.push(message);
-    cursor = message.parent_id;
-  }
-  return path.reverse();
 }
 
 export function ChatPage(): JSX.Element {
@@ -79,18 +54,36 @@ export function ChatPage(): JSX.Element {
     enabled: conversationId !== null,
   });
 
-  const invalidateTree = useCallback((): void => {
-    void queryClient.invalidateQueries({ queryKey: ["tree", conversationId] });
-    void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+  const invalidateTree = useCallback(async (): Promise<void> => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["tree", conversationId] }),
+      queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+    ]);
   }, [queryClient, conversationId]);
 
-  const stream = useMessageStream(invalidateTree);
-  useShortcuts({ onSearchFocus: focusSidebarSearch, onStop: stream.stop });
+  const stream = useMessageStream();
+  const busy = stream.state.active;
+  const liveId = stream.state.conversationId === conversationId ? stream.state.messageId : null;
 
+  const { stop: abortStream } = stream;
+  const stop = useCallback((): void => {
+    if (!busy) {
+      return;
+    }
+    abortStream();
+    if (liveId !== null) {
+      void api.cancelMessage(liveId).then(invalidateTree);
+    }
+  }, [busy, abortStream, liveId, invalidateTree]);
+  useShortcuts({ onSearchFocus: focusSidebarSearch, onStop: stop });
+
+  // The live message is rendered from the stream until the tree holds its final text.
+  const allMessages = useMemo(() => tree.data?.messages ?? [], [tree.data]);
   const messages = useMemo(() => {
-    const all = tree.data?.messages ?? [];
-    return activePath(all, tree.data?.active_leaf_id ?? null);
-  }, [tree.data]);
+    return activePath(allMessages, tree.data?.active_leaf_id ?? null).filter((message) => {
+      return message.id !== liveId;
+    });
+  }, [allMessages, tree.data, liveId]);
 
   const conversation = (conversations.data?.conversations ?? []).find((c) => {
     return c.id === conversationId;
@@ -98,56 +91,28 @@ export function ChatPage(): JSX.Element {
 
   const [draft, setDraft] = useState("");
 
+  const run = async (body: Record<string, unknown>): Promise<void> => {
+    if (conversationId === null || busy) {
+      return;
+    }
+    const messageId = await stream.start(conversationId, body, () => void invalidateTree());
+    await invalidateTree();
+    stream.settle(messageId);
+  };
+
   const send = async (): Promise<void> => {
-    if (conversationId === null || draft.trim().length === 0 || stream.state.active) {
+    if (draft.trim().length === 0 || busy) {
       return;
     }
     const content = draft;
     setDraft("");
-    await stream.start(conversationId, { content });
-    invalidateTree();
-  };
-
-  const regenerate = async (): Promise<void> => {
-    if (conversationId === null || stream.state.active) {
-      return;
-    }
-    stream.reset();
-    await stream.start(conversationId, { content: "", regenerate: true });
-    invalidateTree();
-  };
-
-  const edit = async (message: MessageItem, next: string): Promise<void> => {
-    if (conversationId === null || stream.state.active) {
-      return;
-    }
-    stream.reset();
-    await stream.start(conversationId, { content: next, parent_id: message.parent_id });
-    invalidateTree();
+    await run({ content });
   };
 
   const onBranch = (messageId: string): void => {
-    if (conversationId === null) {
-      return;
-    }
-    const all = tree.data?.messages ?? [];
-    const message = all.find((m) => {
-      return m.id === messageId;
-    });
-    if (message === undefined) {
-      return;
-    }
-    const siblings = all.filter((m) => {
-      return m.parent_id === message.parent_id;
-    });
-    const index = siblings.findIndex((m) => {
-      return m.id === messageId;
-    });
-    const next = siblings[(index + 1) % siblings.length];
-    if (next !== undefined) {
-      void api.patchConversation(conversationId, { active_leaf_id: next.id }).then(() => {
-        return queryClient.invalidateQueries({ queryKey: ["tree", conversationId] });
-      });
+    const leaf = nextBranchLeaf(allMessages, messageId);
+    if (conversationId !== null && leaf !== null) {
+      void api.patchConversation(conversationId, { active_leaf_id: leaf }).then(invalidateTree);
     }
   };
 
@@ -160,14 +125,6 @@ export function ChatPage(): JSX.Element {
     });
   };
 
-  const stop = (): void => {
-    stream.stop();
-    const messageId = stream.state.messageId;
-    if (messageId !== null) {
-      void api.cancelMessage(messageId).then(invalidateTree);
-    }
-  };
-
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
     void send();
@@ -176,7 +133,6 @@ export function ChatPage(): JSX.Element {
   const enabledModels = (models.data?.models ?? []).filter((m) => {
     return m.is_enabled;
   });
-  const streaming = stream.state.messageId !== null && !stream.state.ended;
 
   return (
     <div className="chat-layout">
@@ -199,6 +155,9 @@ export function ChatPage(): JSX.Element {
                   onModel(event.target.value);
                 }}
               >
+                {conversation.model_profile_id === null && (
+                  <option value="">{t("chat.modelDefault")}</option>
+                )}
                 {enabledModels.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.display_name}
@@ -215,45 +174,48 @@ export function ChatPage(): JSX.Element {
         ) : (
           <MessageList
             messages={messages}
+            allMessages={allMessages}
             activeLeafId={tree.data?.active_leaf_id ?? null}
-            streamingContent={streaming ? stream.state.content : null}
-            streamingError={streaming ? stream.state.errorCode : null}
+            busy={busy}
+            streamingContent={liveId === null ? null : stream.state.content}
             onBranch={onBranch}
-            onEdit={(message, next) => void edit(message, next)}
-            onRegenerate={() => void regenerate()}
+            onEdit={(message, content) => void run({ content, parent_id: message.parent_id })}
+            onRegenerate={() => void run({ content: "", regenerate: true })}
           />
         )}
-        {!streaming && stream.state.errorCode !== null && (
+        {stream.state.errorCode !== null && (
           <p className="error" role="alert">
             {t("chat.streamError", { code: stream.state.errorCode })}
           </p>
         )}
-        <form className="composer" onSubmit={onSubmit}>
-          <textarea
-            dir="auto"
-            value={draft}
-            placeholder={t("chat.composer")}
-            aria-label={t("chat.composerA11y")}
-            onChange={(event) => {
-              setDraft(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void send();
-              }
-            }}
-          />
-          {stream.state.active ? (
-            <button type="button" className="secondary" onClick={stop}>
-              {t("chat.stop")}
-            </button>
-          ) : (
-            <button type="submit" className="primary">
-              {t("chat.send")}
-            </button>
-          )}
-        </form>
+        {conversationId !== null && (
+          <form className="composer" onSubmit={onSubmit}>
+            <textarea
+              dir="auto"
+              value={draft}
+              placeholder={t("chat.composer")}
+              aria-label={t("chat.composerA11y")}
+              onChange={(event) => {
+                setDraft(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            {busy ? (
+              <button type="button" className="secondary" onClick={stop}>
+                {t("chat.stop")}
+              </button>
+            ) : (
+              <button type="submit" className="primary">
+                {t("chat.send")}
+              </button>
+            )}
+          </form>
+        )}
       </main>
     </div>
   );

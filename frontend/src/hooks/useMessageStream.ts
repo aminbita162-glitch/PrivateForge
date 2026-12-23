@@ -6,6 +6,7 @@ import { messageStream } from "../lib/sse/stream.js";
 
 export interface StreamState {
   active: boolean;
+  conversationId: string | null;
   messageId: string | null;
   content: string;
   errorCode: string | null;
@@ -14,6 +15,7 @@ export interface StreamState {
 
 const INITIAL: StreamState = {
   active: false,
+  conversationId: null,
   messageId: null,
   content: "",
   errorCode: null,
@@ -22,19 +24,27 @@ const INITIAL: StreamState = {
 
 export interface UseMessageStreamResult {
   state: StreamState;
-  start: (conversationId: string, body: Record<string, unknown>) => Promise<void>;
+  /** Resolves with the id of the streamed message once the stream is over. */
+  start: (
+    conversationId: string,
+    body: Record<string, unknown>,
+    onStarted: () => void,
+  ) => Promise<string | null>;
   stop: () => void;
-  reset: () => void;
+  /** Drops the live copy of a finished message; the error code stays visible. */
+  settle: (messageId: string | null) => void;
 }
 
-export function useMessageStream(
-  onFinished?: (messageId: string) => void,
-): UseMessageStreamResult {
+export function useMessageStream(): UseMessageStreamResult {
   const [state, setState] = useState<StreamState>(INITIAL);
   const controllerRef = useRef<AbortController | null>(null);
 
-  const reset = useCallback((): void => {
-    setState(INITIAL);
+  const settle = useCallback((messageId: string | null): void => {
+    setState((prev) => {
+      return prev.active || prev.messageId !== messageId
+        ? prev
+        : { ...INITIAL, errorCode: prev.errorCode };
+    });
   }, []);
 
   const stop = useCallback((): void => {
@@ -44,11 +54,15 @@ export function useMessageStream(
   }, []);
 
   const start = useCallback(
-    async (conversationId: string, body: Record<string, unknown>): Promise<void> => {
+    async (
+      conversationId: string,
+      body: Record<string, unknown>,
+      onStarted: () => void,
+    ): Promise<string | null> => {
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
-      let current: StreamState = { ...INITIAL, active: true };
+      let current: StreamState = { ...INITIAL, active: true, conversationId };
       setState(current);
       const stream = messageStream({
         startUrl: `/api/v1/conversations/${conversationId}/messages`,
@@ -60,6 +74,7 @@ export function useMessageStream(
         for await (const event of stream) {
           if (event.kind === "start") {
             current = { ...current, messageId: event.messageId };
+            onStarted();
           } else if (event.kind === "token") {
             current = { ...current, content: current.content + event.delta };
           } else if (event.kind === "error") {
@@ -74,12 +89,10 @@ export function useMessageStream(
       }
       current = { ...current, active: false };
       setState(current);
-      if (current.ended && current.messageId !== null) {
-        onFinished?.(current.messageId);
-      }
+      return current.messageId;
     },
-    [onFinished],
+    [],
   );
 
-  return { state, start, stop, reset };
+  return { state, start, stop, settle };
 }

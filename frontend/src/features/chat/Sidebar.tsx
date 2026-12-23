@@ -56,6 +56,10 @@ export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Ele
     return !c.pinned && !c.archived;
   });
 
+  const archived = conversations.filter((c) => {
+    return c.archived;
+  });
+
   const item = (conversation: ConversationItem): JSX.Element => {
     return (
       <li key={conversation.id}>
@@ -135,7 +139,7 @@ export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Ele
       {searching && (hits.data?.hits.length ?? 0) === 0 && hits.isSuccess && (
         <p className="hint">{t("chat.searchEmpty")}</p>
       )}
-      {(pinned.length > 0 || others.length > 0) && (
+      {conversations.length > 0 && (
         <>
           {pinned.length > 0 && (
             <section>
@@ -148,6 +152,12 @@ export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Ele
               <h2>{t("chat.othersSection")}</h2>
               <ul>{others.map(item)}</ul>
             </section>
+          )}
+          {archived.length > 0 && (
+            <details className="archived">
+              <summary>{t("chat.archivedSection")}</summary>
+              <ul>{archived.map(item)}</ul>
+            </details>
           )}
         </>
       )}

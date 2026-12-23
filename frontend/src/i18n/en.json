@@ -56,11 +56,13 @@
     "unarchive": "Unarchive",
     "pinnedSection": "Pinned",
     "othersSection": "Conversations",
+    "archivedSection": "Archived",
     "sensitivity": "Sensitivity",
     "sensitivityPublic": "Public",
     "sensitivitySensitive": "Sensitive",
     "sensitivityLocalOnly": "Local only",
     "model": "Model",
+    "modelDefault": "Default",
     "composer": "Write a message…",
     "composerA11y": "Message text; press Enter to send",
     "send": "Send",
@@ -95,6 +97,10 @@
     "systemPrompt": "Default system prompt",
     "systemPromptHint": "Kept on this device until the server side arrives.",
     "logout": "Sign out"
+  },
+  "reauth": {
+    "title": "Confirm with your password and a new authenticator code",
+    "rejected": "Password or code is wrong"
   },
   "locked": {
     "title": "Locked",

@@ -4,13 +4,17 @@
 import { useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { MessageItem } from "../../lib/api/schema.js";
+import { siblingsOf } from "../../lib/branches.js";
 import { Markdown } from "../../components/Markdown.js";
 
 export interface MessageListProps {
+  /** The active path. */
   messages: MessageItem[];
+  /** The whole tree: branches live outside the active path. */
+  allMessages: MessageItem[];
   activeLeafId: string | null;
+  busy: boolean;
   streamingContent: string | null;
-  streamingError: string | null;
   onBranch: (messageId: string) => void;
   onEdit: (message: MessageItem, next: string) => void;
   onRegenerate: (message: MessageItem) => void;
@@ -18,9 +22,10 @@ export interface MessageListProps {
 
 export function MessageList({
   messages,
+  allMessages,
   activeLeafId,
+  busy,
   streamingContent,
-  streamingError,
   onBranch,
   onEdit,
   onRegenerate,
@@ -50,10 +55,8 @@ export function MessageList({
   return (
     <div className="message-list" role="log" aria-live="polite">
       {messages.map((message) => {
-        const siblings = messages.filter((m) => {
-          return m.parent_id === message.parent_id && m.id !== message.id;
-        });
-        const branchTotal = siblings.length + 1;
+        const versions = siblingsOf(allMessages, message);
+        const position = versions.findIndex((version) => version.id === message.id) + 1;
         const usage = usageLabel(message);
         const isEditing = editing?.id === message.id;
         return (
@@ -66,17 +69,18 @@ export function MessageList({
               <span className="role">
                 {message.role === "assistant" ? t("chat.assistant") : t("chat.you")}
               </span>
-              {branchTotal > 1 && (
+              {versions.length > 1 && (
                 <span className="branch-nav">
                   <button
                     type="button"
                     className="icon"
-                    aria-label={t("chat.branch")}
+                    title={t("chat.branch")}
+                    disabled={busy}
                     onClick={() => {
                       onBranch(message.id);
                     }}
                   >
-                    {t("chat.branchOf", { index: message.branch_index + 1, total: branchTotal })}
+                    {t("chat.branchOf", { index: position, total: versions.length })}
                   </button>
                 </span>
               )}
@@ -84,6 +88,8 @@ export function MessageList({
             {message.role === "user" && isEditing ? (
               <div className="edit-box">
                 <textarea
+                  dir="auto"
+                  aria-label={t("chat.edit")}
                   value={editing.text}
                   onChange={(event) => {
                     setEditing({ id: message.id, text: event.target.value });
@@ -114,7 +120,7 @@ export function MessageList({
             ) : (
               <Markdown source={message.content} />
             )}
-            {message.id === activeLeafId && message.role === "user" && !isEditing && (
+            {message.role === "user" && !isEditing && !busy && (
               <button
                 type="button"
                 className="icon"
@@ -125,7 +131,7 @@ export function MessageList({
                 {t("chat.edit")}
               </button>
             )}
-            {message.id === activeLeafId && message.role === "assistant" && (
+            {message.id === activeLeafId && message.role === "assistant" && !busy && (
               <button
                 type="button"
                 className="icon"
@@ -146,11 +152,6 @@ export function MessageList({
             <span className="role">{t("chat.assistant")}</span>
           </header>
           <Markdown source={streamingContent} />
-          {streamingError !== null && (
-            <p className="error" role="alert">
-              {t("chat.streamError", { code: streamingError })}
-            </p>
-          )}
         </article>
       )}
     </div>

@@ -118,7 +118,7 @@ function Shell(): JSX.Element {
                 setRoute({ name: "chat", conversationId: null });
               }}
             >
-              {t("chat.newChat")}
+              {t("chat.othersSection")}
             </button>
             <button
               type="button"

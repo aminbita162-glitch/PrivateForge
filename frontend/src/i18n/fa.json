@@ -44,7 +44,7 @@
     "current": "گذرواژه کنونی",
     "next": "گذرواژه جدید",
     "submit": "تغییر گذرواژه",
-    "policyHint": "گذرواژه جدید باید سیاست نیرو را رد کند."
+    "policyHint": "گذرواژه جدید باید شرایط قدرت گذرواژه را داشته باشد."
   },
   "chat": {
     "newChat": "گفتگوی جدید",
@@ -56,11 +56,13 @@
     "unarchive": "خروج از بایگانی",
     "pinnedSection": "سنجاق‌شده",
     "othersSection": "گفتگوها",
+    "archivedSection": "بایگانی‌شده",
     "sensitivity": "سطح حساسیت",
     "sensitivityPublic": "عمومی",
     "sensitivitySensitive": "حساس",
     "sensitivityLocalOnly": "فقط محلی",
     "model": "مدل",
+    "modelDefault": "پیش‌فرض",
     "composer": "پیام بنویسید…",
     "composerA11y": "متن پیام؛ برای ارسال Enter را بزنید",
     "send": "ارسال",
@@ -95,6 +97,10 @@
     "systemPrompt": "پیام سیستمی پیش‌فرض",
     "systemPromptHint": "تا آمدن سمت سرور، روی همین دستگاه نگه داشته می‌شود.",
     "logout": "خروج"
+  },
+  "reauth": {
+    "title": "با گذرواژه و یک کد تازهٔ برنامهٔ احراز هویت تأیید کنید",
+    "rejected": "گذرواژه یا کد نادرست است"
   },
   "locked": {
     "title": "قفل",

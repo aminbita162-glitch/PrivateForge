@@ -22,10 +22,11 @@ function isExternal(url: string): boolean {
 export function ConfirmLink({ href, title, children }: ConfirmLinkProps): JSX.Element {
   const { t } = useTranslation();
   const url = href ?? "";
+  if (url.length === 0) {
+    // The sanitizer dropped the target: plain text, not a link to the current page.
+    return <span>{children}</span>;
+  }
   const onClick = (event: React.MouseEvent<HTMLAnchorElement>): void => {
-    if (url.length === 0) {
-      return;
-    }
     if (isExternal(url) && !window.confirm(t("chat.confirmLink", { url }))) {
       event.preventDefault();
     }
