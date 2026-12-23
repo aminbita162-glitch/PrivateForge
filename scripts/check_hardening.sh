@@ -16,6 +16,10 @@ expected=(
   "egress-gateway:13:13:true"
   "unbound:101:102:true"
 )
+# The local model server runs only in the FULL profile (Phase 11).
+if [[ -n "$(docker compose --profile full ps -q ollama)" ]]; then
+  expected+=("ollama:10003:10003:true")
+fi
 pass=0
 fail=0
 check() {
@@ -32,7 +36,7 @@ yes_if() { if "$@"; then echo yes; else echo no; fi; }
 
 for entry in "${expected[@]}"; do
   IFS=: read -r svc uid gid want_ro <<<"$entry"
-  cid="$(docker compose --profile core ps -q "$svc")"
+  cid="$(docker compose --profile full ps -q "$svc")"
   if [[ -z "$cid" ]]; then
     check no "$svc: container running"
     continue

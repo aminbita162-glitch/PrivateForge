@@ -222,9 +222,25 @@ jobs:
         if: always()
         run: scripts/e2e.sh down # parity:e2e-down
 
+  local-only:
+    name: local-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PF_VPN_BIND_IP: 127.0.0.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Host tools (htpasswd, openssl)
+        run: scripts/net.sh tools # parity:local-only-tools
+      - name: LOCAL_ONLY packet capture and CH-5 --require-linux (A3, G05)
+        run: scripts/net.sh local-only # parity:local-only-capture
+
   all-green:
     name: all-green
-    needs: [hygiene, backend, frontend, deps-audit, net, e2e]
+    needs: [hygiene, backend, frontend, deps-audit, net, e2e, local-only]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -234,4 +250,4 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           printf '%s\n' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          printf '%s\n' "$NEEDS_JSON" | jq -e 'length == 6 and all(.[]; .result == "success")' >/dev/null
+          printf '%s\n' "$NEEDS_JSON" | jq -e 'length == 7 and all(.[]; .result == "success")' >/dev/null

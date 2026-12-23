@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CI job "net" steps (Phase 3 D6), identical locally (scripts/ci_local.sh) and in CI.
-# Usage: scripts/net.sh tools|lint|up|nft|egress|smoke|db|logs|down
+# Usage: scripts/net.sh tools|lint|up|nft|egress|smoke|db|logs|down|local-only
 #   tools   host tools present (CI runner: missing htpasswd/nft are installed with apt)
 #   lint    docker compose config (hermetic env), negative control, policy tests
 #   up      secrets/certs (via sudo on Linux when needed) then scripts/up.sh
@@ -11,6 +11,7 @@
 #           tests/auth, tests/chat and the overhead benchmark against the compose postgres (G32); scratch databases are
 #           created for the migration cycle and the crypto, auth and chat suites
 #   logs    collect squid/unbound logs into .cache/ci/net-logs; kept only if secret-free
+#   local-only  tests/net/local_only_capture.sh on a stack of its own (CI job "local-only")
 #   down    docker compose down -v (only a stack this checkout started) and nft cleanup
 # Safety: a "pf" stack, or "pf" volumes, from another checkout are never touched.
 set -euo pipefail
@@ -26,6 +27,7 @@ source "$root/scripts/lib/stack.sh"
 export PF_VPN_BIND_IP="${PF_VPN_BIND_IP:-127.0.0.1}"
 marker="$pf_marker"
 config="$root/.cache/ci/compose-config.json"
+full_config="$root/.cache/ci/compose-config-full.json"
 logs="$root/.cache/ci/net-logs"
 linux=0
 [[ "$(uname -s)" == Linux ]] && linux=1
@@ -81,7 +83,9 @@ case "$cmd" in
     fi
     echo "PASS: compose refuses to render without PF_VPN_BIND_IP"
     compose_hermetic --profile core config --format json >"$config"
+    compose_hermetic --profile full config --format json >"$full_config"
     pf_container python none . env PF_COMPOSE_CONFIG=/work/.cache/ci/compose-config.json \
+      PF_COMPOSE_FULL_CONFIG=/work/.cache/ci/compose-config-full.json \
       "PF_COMPOSE_HOST_ROOT=$root" PYTHONPATH=/work/backend /work/.cache/ci/venv/bin/python -m pytest \
       -c tests/pytest.ini --rootdir tests tests/infra tests/net tests/contract
     ;;
@@ -118,6 +122,13 @@ case "$cmd" in
       tests/net/egress_test.sh --require-linux
     else
       tests/net/egress_test.sh
+    fi
+    ;;
+  local-only)
+    if [[ $linux -eq 1 ]]; then
+      tests/net/local_only_capture.sh --require-linux
+    else
+      tests/net/local_only_capture.sh
     fi
     ;;
   smoke)
@@ -233,7 +244,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 tools|lint|up|nft|egress|smoke|db|logs|down" >&2
+    echo "usage: $0 tools|lint|up|nft|egress|smoke|db|logs|down|local-only" >&2
     exit 2
     ;;
 esac

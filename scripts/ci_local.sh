@@ -104,6 +104,10 @@ run_step e2e-bootstrap scripts/e2e.sh bootstrap
 run_step e2e-test scripts/e2e.sh test
 run_step e2e-down scripts/e2e.sh down
 
+# job: local-only
+run_step local-only-tools scripts/net.sh tools
+run_step local-only-capture scripts/net.sh local-only
+
 if [[ ${#failed[@]} -ne 0 ]]; then
   echo "ci_local: FAIL (${failed[*]})"
   exit 1

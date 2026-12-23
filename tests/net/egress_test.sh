@@ -54,7 +54,7 @@ result() {
 }
 
 container_id() {
-  docker compose --profile core ps -q "$1"
+  docker compose --profile full ps -q "$1"
 }
 
 # outcome <svc> <probe args...>: prints the probe outcome token
@@ -279,6 +279,9 @@ fi
 for svc in stt tts ollama; do
   if [[ -z "$(docker compose --profile full ps -q "$svc" 2>/dev/null)" ]]; then
     result PASS E16 "$svc NOT PRESENT"
+  else
+    expect_blocked E16 "$svc resolve example.com" "$svc" resolve example.com
+    expect_blocked E16 "$svc direct 9.9.9.9:853" "$svc" tcp 9.9.9.9 853
   fi
 done
 expect_blocked E16 "worker resolve example.com" worker resolve example.com
