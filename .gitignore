@@ -48,3 +48,7 @@ volumes/
 .vscode/
 *.swp
 *~
+
+# Playwright
+test-results/
+playwright-report/

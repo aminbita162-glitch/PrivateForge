@@ -173,9 +173,47 @@ jobs:
         if: always()
         run: scripts/net.sh down # parity:net-down
 
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PF_VPN_BIND_IP: 127.0.0.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410e181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: npm ci (playwright and axe come from the frontend lock)
+        run: scripts/frontend.sh install # parity:e2e-frontend-install
+      - name: vite build (the dist is served by caddy)
+        run: scripts/frontend.sh build # parity:e2e-frontend-build
+      - name: File-based compose secrets (random DEV values)
+        run: scripts/render_secrets.sh # parity:e2e-secrets
+      - name: Local CA and server certificates
+        run: scripts/gen_certs.sh # parity:e2e-certs
+      - name: CORE stack with PF_ENV=test and the mock provider
+        run: scripts/e2e.sh up # parity:e2e-up
+      - name: Migrate, bootstrap the owner, enable a model profile
+        run: scripts/e2e.sh bootstrap # parity:e2e-bootstrap
+      - name: Playwright in the pinned browser image against the real caddy
+        run: scripts/e2e.sh test # parity:e2e-test
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f475f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: tests/e2e/test-results/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+      - name: Tear down
+        if: always()
+        run: scripts/e2e.sh down # parity:e2e-down
+
   all-green:
     name: all-green
-    needs: [hygiene, backend, frontend, deps-audit, net]
+    needs: [hygiene, backend, frontend, deps-audit, net, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -185,4 +223,4 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
           printf '%s\n' "$NEEDS_JSON" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          printf '%s\n' "$NEEDS_JSON" | jq -e 'length == 5 and all(.[]; .result == "success")' >/dev/null
+          printf '%s\n' "$NEEDS_JSON" | jq -e 'length == 6 and all(.[]; .result == "success")' >/dev/null

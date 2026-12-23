@@ -12,3 +12,4 @@ trivy         aquasec/trivy:0.77.0                sha256:6c905f47039ccead7e05e9c
 caddy         caddy:2.11.9-alpine                  sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0  2026-12-20  Reverse proxy and static SPA, TLS (Phase 3, C1.4); runs as 1000:1000
 postgres      pgvector/pgvector:0.8.7-pg16-trixie  sha256:c28c0b700f3f1b5eec14082b31ad6e7c8a566d14386323609c615315e7c0ffc8  2026-12-20  PostgreSQL 16 + pgvector (Phase 3 D1, C2); runs as 999:999
 debian        debian:trixie-20261123-slim          sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0  2026-12-20  Base of the own egress-gateway (squid) and unbound images (Phase 3 D1)
+playwright    mcr.microsoft.com/playwright:v1.65.2-noble  sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5  2026-12-22  Playwright browsers for the e2e suite (Phase 8 D7/D8); browsers match the pinned @playwright/test 1.65.2

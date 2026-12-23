@@ -91,6 +91,16 @@ run_step net-hardening scripts/check_hardening.sh
 run_step net-logs scripts/net.sh logs
 run_step net-down scripts/net.sh down
 
+# job: e2e
+run_step e2e-frontend-install scripts/frontend.sh install
+run_step e2e-frontend-build scripts/frontend.sh build
+run_step e2e-secrets scripts/render_secrets.sh
+run_step e2e-certs scripts/gen_certs.sh
+run_step e2e-up scripts/e2e.sh up
+run_step e2e-bootstrap scripts/e2e.sh bootstrap
+run_step e2e-test scripts/e2e.sh test
+run_step e2e-down scripts/e2e.sh down
+
 if [[ ${#failed[@]} -ne 0 ]]; then
   echo "ci_local: FAIL (${failed[*]})"
   exit 1
