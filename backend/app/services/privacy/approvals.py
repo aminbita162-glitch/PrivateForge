@@ -2,11 +2,12 @@
 
 PENDING -> APPROVED | REJECTED | EXPIRED, APPROVED -> CONSUMED | EXPIRED. An approval names a
 message and the SHA-256 of the bytes that will leave, is valid for 15 minutes and works once.
-Text needs no approval; the images of Phase 12 do.
+Text needs no approval; images do.
 """
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -16,6 +17,7 @@ from typing import Final, Protocol
 
 from app.core.clock import Clock
 from app.core.errors import ApiError
+from app.core.timing import Sleep, within
 from app.services.router.policy import NeedsApprovalError
 
 VALIDITY: Final = timedelta(minutes=15)
@@ -52,6 +54,10 @@ class ApprovalStore(Protocol):
 
     async def get(self, approval_id: uuid.UUID) -> Approval | None: ...
 
+    async def of_message(self, message_id: uuid.UUID) -> list[Approval]:
+        """The approvals that were asked for one answer, in the order of their creation."""
+        ...
+
     async def decide(self, approval_id: uuid.UUID, state: ApprovalState, now: datetime) -> bool:
         """PENDING and not expired -> `state`; False when no row matched."""
         ...
@@ -66,12 +72,33 @@ class ApprovalService:
         self._store = store
         self._clock = clock
         self._new_id = new_id
+        #: Streams that wait for a decision; the process is the only one (DEV-5).
+        self._waiting: dict[uuid.UUID, asyncio.Event] = {}
 
     async def request(self, binding: Binding) -> Approval:
         expires_at = self._clock.now() + VALIDITY
         approval = Approval(self._new_id(), binding, ApprovalState.PENDING, expires_at)
         await self._store.insert(approval)
         return approval
+
+    async def of_message(self, message_id: uuid.UUID) -> list[Approval]:
+        return await self._store.of_message(message_id)
+
+    async def outcome(self, approvals: Sequence[Approval], sleep: Sleep) -> ApprovalState:
+        """Wait for the decisions: APPROVED when every one is, else the first other state."""
+        for approval in approvals:
+            decided = self._waiting.setdefault(approval.id, asyncio.Event())
+            try:
+                state = (await self.get(approval.id)).state
+                if state is ApprovalState.PENDING:
+                    left = (approval.expires_at - self._clock.now()).total_seconds()
+                    await within(max(left, 0.0), decided, sleep)
+                    state = (await self.get(approval.id)).state
+            finally:
+                del self._waiting[approval.id]
+            if state is not ApprovalState.APPROVED:
+                return state if state is ApprovalState.REJECTED else ApprovalState.EXPIRED
+        return ApprovalState.APPROVED
 
     async def get(self, approval_id: uuid.UUID) -> Approval:
         """The approval; an open one past its time is shown as expired."""
@@ -89,6 +116,8 @@ class ApprovalService:
         state = ApprovalState.APPROVED if approve else ApprovalState.REJECTED
         if not await self._store.decide(approval_id, state, self._clock.now()):
             raise ApiError(409, "APPROVAL_NOT_PENDING")
+        if approval_id in self._waiting:
+            self._waiting[approval_id].set()
         return await self.get(approval_id)
 
     async def consume(self, bindings: Sequence[Binding]) -> None:

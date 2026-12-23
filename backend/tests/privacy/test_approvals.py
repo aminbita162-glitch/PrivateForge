@@ -16,9 +16,11 @@ from app.services.privacy.approvals import (
     ApprovalState,
     Binding,
 )
-from app.services.router.policy import NeedsApprovalError
+from app.services.privacy.attestation import EgressStatus
+from app.services.providers.base import RawImage, SanitizedImage, Turn
+from app.services.router.policy import NeedsApprovalError, PolicyViolationError
 from tests.privacy.fakes import MemoryApprovals
-from tests.privacy.test_gateway import make_gate
+from tests.privacy.test_gateway import ONE, SENSITIVE, build, make_gate
 
 IMAGE = Binding(uuid.UUID(int=1), uuid.UUID(int=2), b"h" * 32)
 
@@ -85,11 +87,33 @@ async def test_a_decision_is_final(approvals: ApprovalService) -> None:
 
 async def test_the_gateway_sends_no_image_without_approval(keys: KeyService) -> None:
     gate = make_gate(keys)
-    outgoing = replace(await gate.prepare(), images=(IMAGE,))
+    picture = SanitizedImage(IMAGE.file_id, b"picture")
+    image = replace(IMAGE, sha256=picture.digest())
+    turns = (Turn("user", "look", (picture,)),)
+    outgoing = await gate.gateway.prepare(ONE, SENSITIVE, turns, build, (image,))
     with pytest.raises(NeedsApprovalError):
         await gate.gateway.release(outgoing, gate.registry)
     assert gate.egress.records == []
     service = gate.gateway._parts.approvals
-    await service.decide((await service.request(IMAGE)).id, approve=True)
+    await service.decide((await service.request(image)).id, approve=True)
+    # One changed byte in the payload, or a picture nobody asked about, has no approval.
+    changed = replace(turns[0], images=(replace(picture, content=b"pictur3"),))
+    for other in (
+        replace(outgoing, payload=replace(outgoing.payload, turns=(changed,))),
+        replace(outgoing, images=()),
+    ):
+        with pytest.raises(NeedsApprovalError) as caught:
+            await gate.gateway.release(other, gate.registry)
+        assert caught.value.status_code == 409
+    assert gate.egress.records == []
     await gate.gateway.release(outgoing, gate.registry)
-    assert gate.egress.records[0].sanitized_image_sha256 == (IMAGE.sha256,)
+    assert gate.egress.records[0].sanitized_image_sha256 == (image.sha256,)
+
+
+async def test_the_gateway_refuses_an_original_picture(keys: KeyService) -> None:
+    gate = make_gate(keys)
+    turns = (Turn("user", "look", (RawImage(IMAGE.file_id, b"original", "image/png"),)),)
+    outgoing = await gate.gateway.prepare(ONE, SENSITIVE, turns, build)
+    with pytest.raises(PolicyViolationError):
+        await gate.gateway.release(outgoing, gate.registry)
+    assert [record.status for record in gate.egress.records] == [EgressStatus.DENIED]

@@ -103,6 +103,9 @@ class MemoryApprovals:
     async def get(self, approval_id: uuid.UUID) -> Approval | None:
         return self.rows.get(approval_id)
 
+    async def of_message(self, message_id: uuid.UUID) -> list[Approval]:
+        return [row for row in self.rows.values() if row.binding.message_id == message_id]
+
     async def decide(self, approval_id: uuid.UUID, state: ApprovalState, now: datetime) -> bool:
         row = self.rows[approval_id]
         if row.state is not ApprovalState.PENDING or row.expires_at <= now:

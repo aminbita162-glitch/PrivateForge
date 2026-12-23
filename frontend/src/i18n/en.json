@@ -89,6 +89,43 @@
     "staysLocal": "This conversation is local only. Nothing leaves this server.",
     "raiseOnly": "The sensitivity can only be raised."
   },
+  "files": {
+    "title": "Attached files",
+    "attach": "Attach",
+    "download": "Download",
+    "remove": "Remove {{name}}",
+    "progress": "Upload progress",
+    "imageMode": "Pictures",
+    "cleanHint": "Files are checked for type, size and hidden content. This is not a virus scan unless the server has one.",
+    "unreliableHint": "A picture could not be read reliably. It is never sent out; use the local model or a better picture.",
+    "state": {
+      "uploading": "Uploading",
+      "scanning": "Checking",
+      "reading": "Reading text",
+      "ready": "Ready",
+      "unreliable": "Blocked: not readable",
+      "blocked": "Blocked"
+    },
+    "mode": {
+      "ocr_text": "Send the recognized text only",
+      "local_vlm": "Show the original to the local model",
+      "sanitized": "Send a sanitized picture after approval"
+    }
+  },
+  "approval": {
+    "title": "Approve this picture",
+    "explain": "Exactly this picture leaves the server when you approve. The approval is good for one request and for 15 minutes.",
+    "imageAlt": "Sanitized picture",
+    "hidden": "Blacked out:",
+    "nothingHidden": "Nothing was blacked out. Look closely before you approve.",
+    "approve": "Approve and send",
+    "reject": "Reject",
+    "failed": "The picture could not be shown or decided. Nothing was sent."
+  },
+  "purge": {
+    "open": "Delete for good",
+    "explain": "Messages, files and keys of this conversation are destroyed. This cannot be undone."
+  },
   "egress": {
     "title": "Egress audit",
     "failed": "The egress audit could not be loaded.",

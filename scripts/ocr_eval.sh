@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Secret recall of the image pipeline on the synthetic OCR corpus (Phase 12 D4, D10, G20).
+# Runs in the worker image (scripts/net.sh up builds it) without a network. The corpus is
+# generated into .cache/ci/ocr and is never committed.
+# Usage: scripts/ocr_eval.sh [arguments of tests/corpora/ocr_eval.py]
+# PF_OCR_SEED selects other synthetic values (default 12).
+#   CI takes a part of the corpus: scripts/ocr_eval.sh --every 5
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+if ! docker image inspect pf-worker:local >/dev/null 2>&1; then
+  echo "FAIL: ocr_eval: image pf-worker:local not found (scripts/net.sh up)" >&2
+  exit 1
+fi
+scripts/fetch_fonts.sh
+rm -rf .cache/ci/ocr
+mkdir -p .cache/ci/ocr
+run() {
+  docker run --rm --network none --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e LC_ALL=C.UTF-8 -e TZ=UTC -e OMP_THREAD_LIMIT=1 -e PYTHONDONTWRITEBYTECODE=1 \
+    -e PYTHONPATH=/work/backend -v "$root:/work" -w /work --entrypoint python pf-worker:local "$@"
+}
+run tests/corpora/gen_ocr.py .cache/ci/ocr --seed "${PF_OCR_SEED:-12}"
+run tests/corpora/ocr_eval.py .cache/ci/ocr --report .cache/ci/ocr/report.json "$@"

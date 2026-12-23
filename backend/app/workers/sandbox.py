@@ -60,7 +60,9 @@ def sandbox_env() -> dict[str, str]:
     keep = ("PATH", "HOME", "LC_ALL", "PYTHONPATH", "TESSDATA_PREFIX")
     # One thread per library: thread pools multiply the address space the limit counts.
     single = dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "OMP_THREAD_LIMIT"), "1")
-    return {**{name: os.environ[name] for name in keep if name in os.environ}, **single}
+    # onnxruntime carries a telemetry client; R-014 allows none.
+    quiet = {"ORT_DISABLE_TELEMETRY": "1"}
+    return {**{name: os.environ[name] for name in keep if name in os.environ}, **single, **quiet}
 
 
 def limit_argv(spec: SandboxSpec, command: list[str]) -> list[str]:

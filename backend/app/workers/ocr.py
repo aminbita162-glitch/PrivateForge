@@ -71,7 +71,9 @@ class TesseractEngine:
         with tempfile.TemporaryDirectory(prefix="pf-ocr-") as tmp:
             source = Path(tmp) / "input.png"
             image.save(source, format="PNG", compress_level=1)
-            argv = ["tesseract", str(source), "stdout", "-l", LANGUAGES, "--psm", "11", "tsv"]
+            # A parameter, not the "tsv" config file: that is not part of the pinned data.
+            argv = ["tesseract", str(source), "stdout", "-l", LANGUAGES, "--psm", "11"]
+            argv += ["-c", "tessedit_create_tsv=1"]
             try:
                 completed = subprocess.run(  # noqa: S603 - constant argument list (R-065)
                     argv, capture_output=True, timeout=TESSERACT_TIMEOUT_S, check=True

@@ -7,6 +7,7 @@ payload is logged or kept in an error.
 
 from __future__ import annotations
 
+import base64
 import logging
 import ssl
 from collections.abc import AsyncGenerator, Iterable
@@ -29,6 +30,9 @@ from openai import (
 from openai.types.chat import (
     ChatCompletionAssistantMessageParam,
     ChatCompletionChunk,
+    ChatCompletionContentPartImageParam,
+    ChatCompletionContentPartParam,
+    ChatCompletionContentPartTextParam,
     ChatCompletionMessageParam,
     ChatCompletionSystemMessageParam,
     ChatCompletionUserMessageParam,
@@ -39,7 +43,10 @@ from openai.types.responses import (
     ResponseErrorEvent,
     ResponseFailedEvent,
     ResponseIncompleteEvent,
+    ResponseInputContentParam,
+    ResponseInputImageParam,
     ResponseInputItemParam,
+    ResponseInputTextParam,
     ResponseReasoningSummaryTextDeltaEvent,
     ResponseRefusalDeltaEvent,
     ResponseStreamEvent,
@@ -52,10 +59,12 @@ from app.services.providers.base import (
     ErrorCode,
     Payload,
     ReasoningDelta,
+    SanitizedImage,
     StreamError,
     TextDelta,
     Turn,
     Usage,
+    sanitized_only,
 )
 
 #: The only external host the egress gateway admits.
@@ -193,19 +202,50 @@ class ChatChunkMapper:
         return Done()
 
 
+def _data_url(image: SanitizedImage) -> str:
+    """Accepts nothing but the sanitized type; a RawImage does not pass the type checker."""
+    return f"data:{image.mime};base64,{base64.b64encode(image.content).decode('ascii')}"
+
+
+def _sanitized(turn: Turn) -> list[SanitizedImage]:
+    return [image for image in turn.images if isinstance(image, SanitizedImage)]
+
+
 def _chat_message(turn: Turn) -> ChatCompletionMessageParam:
     if turn.role == "system":
         return ChatCompletionSystemMessageParam(role="system", content=turn.content)
     if turn.role == "assistant":
         return ChatCompletionAssistantMessageParam(role="assistant", content=turn.content)
-    return ChatCompletionUserMessageParam(role="user", content=turn.content)
+    if not turn.images:
+        return ChatCompletionUserMessageParam(role="user", content=turn.content)
+    parts: list[ChatCompletionContentPartParam] = [
+        ChatCompletionContentPartTextParam(type="text", text=turn.content)
+    ]
+    parts += [
+        ChatCompletionContentPartImageParam(type="image_url", image_url={"url": _data_url(image)})
+        for image in _sanitized(turn)
+    ]
+    return ChatCompletionUserMessageParam(role="user", content=parts)
 
 
 def _response_input(turns: Iterable[Turn]) -> list[ResponseInputItemParam]:
     return [
-        EasyInputMessageParam(role=turn.role, content=turn.content, type="message")
+        EasyInputMessageParam(role=turn.role, content=_response_content(turn), type="message")
         for turn in turns
     ]
+
+
+def _response_content(turn: Turn) -> str | list[ResponseInputContentParam]:
+    if not turn.images:
+        return turn.content
+    parts: list[ResponseInputContentParam] = [
+        ResponseInputTextParam(type="input_text", text=turn.content)
+    ]
+    parts += [
+        ResponseInputImageParam(type="input_image", detail="auto", image_url=_data_url(image))
+        for image in _sanitized(turn)
+    ]
+    return parts
 
 
 class OpenAIProvider:
@@ -223,6 +263,9 @@ class OpenAIProvider:
 
     async def stream(self, payload: Payload) -> AsyncGenerator[DomainEvent]:
         """Every call sends store=false and stream=true; tools are never offered."""
+        if not sanitized_only(payload):
+            yield StreamError(ErrorCode.PRIVACY_BLOCKED)
+            return
         run = self._chat if payload.api_flavor == "chat_completions" else self._responses
         events = run(payload)
         try:

@@ -70,6 +70,8 @@ class Exchange:
     question: MessageRecord | None
     answer: MessageRecord
     idempotency: IdempotencyRecord
+    #: Files of the question (attachments).
+    attachments: tuple[uuid.UUID, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -113,6 +115,19 @@ class ChatStore(StatusStore, Protocol):
     async def messages(self, conversation_id: uuid.UUID) -> list[MessageRecord]: ...
 
     async def message(self, user_id: uuid.UUID, message_id: uuid.UUID) -> MessageRecord | None: ...
+
+    async def attachments(self, conversation_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
+        """File ids by message id, for every question with files."""
+        ...
+
+    async def purge_conversation(
+        self, conversation_id: uuid.UUID, user_id: uuid.UUID | None
+    ) -> bool:
+        """DELETE with every cascade in one transaction, also when it was marked as deleted.
+
+        `user_id` None = any owner (pfctl); False when there is no such conversation.
+        """
+        ...
 
     async def instructions(self, conversation: ConversationRecord) -> list[SealedText]:
         """System prompt and project instructions, in this order."""

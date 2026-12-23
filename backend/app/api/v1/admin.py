@@ -1,4 +1,4 @@
-"""GET /admin/health and /admin/egress-audit for the owner (C5, ADD-09, C7.1)."""
+"""Admin routes: health, egress audit and the purge of a conversation (C5, C7.1, Phase 12 D9)."""
 
 from __future__ import annotations
 
@@ -7,12 +7,14 @@ from datetime import datetime
 from typing import Annotated, Final, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
-from app.api.deps import require_role, require_unlocked
+from app.api.deps import CurrentPrincipal, require_reauth, require_role, require_unlocked
 from app.api.v1 import API_PREFIX
+from app.api.v1.chat import Chat
 from app.core.config import Settings
 from app.core.errors import ApiError
+from app.services.auth.service import ReauthScope
 from app.services.privacy.attestation import EgressEntry, EgressReader
 from app.services.selftest import CheckResult, SelfTest
 
@@ -91,3 +93,18 @@ async def egress_audit(
         broken_id=report.broken_id,
         items=items,
     )
+
+
+class PurgeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: uuid.UUID
+
+
+@router.post(
+    "/purge", dependencies=[*_ADMIN, Depends(require_reauth(ReauthScope.PURGE))], status_code=204
+)
+async def purge_conversation(body: PurgeBody, chat: Chat, principal: CurrentPrincipal) -> None:
+    """Remove one of the caller's conversations with its files and keys, for good (D9)."""
+    user_id = principal.user.id
+    await chat.purge_conversation(user_id, body.conversation_id, user_id)

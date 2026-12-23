@@ -17,6 +17,8 @@ export interface StreamState {
   errorCode: string | null;
   /** What the gateway replaced in the latest request; stays until the next one. */
   report: PrivacyReport | null;
+  /** Pictures that wait for a decision before anything is sent. */
+  approvals: string[];
   ended: boolean;
 }
 
@@ -27,6 +29,7 @@ const INITIAL: StreamState = {
   content: "",
   errorCode: null,
   report: null,
+  approvals: [],
   ended: false,
 };
 
@@ -93,12 +96,16 @@ export function useMessageStream(): UseMessageStreamResult {
               ...current,
               report: { counts: event.counts, secretsMasked: event.secretsMasked },
             };
+          } else if (event.kind === "approval") {
+            if (!current.approvals.includes(event.approvalId)) {
+              current = { ...current, approvals: [...current.approvals, event.approvalId] };
+            }
           } else if (event.kind === "token") {
-            current = { ...current, content: current.content + event.delta };
+            current = { ...current, approvals: [], content: current.content + event.delta };
           } else if (event.kind === "error") {
             current = { ...current, errorCode: event.code };
           } else if (event.kind === "end") {
-            current = { ...current, ended: true, active: false };
+            current = { ...current, approvals: [], ended: true, active: false };
           }
           setState(current);
         }

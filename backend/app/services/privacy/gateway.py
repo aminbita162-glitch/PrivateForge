@@ -36,9 +36,11 @@ from app.services.providers.base import (
     Provider,
     StreamError,
     Turn,
+    sanitized_only,
 )
 from app.services.providers.registry import ProviderRegistry
 from app.services.router.policy import (
+    NeedsApprovalError,
     PolicyViolationError,
     RoutingDecision,
     Target,
@@ -122,6 +124,7 @@ class PrivacyGateway:
     def __init__(self, parts: GatewayParts) -> None:
         self._parts = parts
         self.redactor = parts.redactor
+        self.approvals = parts.approvals
 
     async def prepare(
         self,
@@ -129,8 +132,12 @@ class PrivacyGateway:
         decision: RoutingDecision,
         turns: Sequence[Turn],
         build: Callable[[Sequence[Turn]], Payload],
+        images: tuple[Binding, ...] = (),
     ) -> Outgoing:
-        """Mask, pseudonymize and build the payload; new placeholders are stored first."""
+        """Mask, pseudonymize and build the payload; new placeholders are stored first.
+
+        `images` names the approval that every picture of the turns needs before release().
+        """
         if not decision.external:
             raise PolicyViolationError
         redactor = self.redactor
@@ -157,6 +164,7 @@ class PrivacyGateway:
             build(masked),
             report,
             book,
+            images,
         )
 
     def provider(self, outgoing: Outgoing, registry: ProviderRegistry) -> Provider:
@@ -169,6 +177,8 @@ class PrivacyGateway:
         try:
             if current is None or level(current) > level(outgoing.decision.sensitivity):
                 raise PolicyViolationError
+            if not sanitized_only(outgoing.payload):
+                raise PolicyViolationError
             provider = registry.external(outgoing.decision)
         except PolicyViolationError:
             await self._deny(outgoing, current)
@@ -176,6 +186,14 @@ class PrivacyGateway:
         real = outgoing.decision.target is Target.OPENAI
         if real and not await self._parts.external_ready():
             raise ApiError(503, "EXTERNAL_PROVIDER_LOCKED")
+        # The bytes in the payload are hashed now; one changed byte has no approval (C8).
+        carried = [
+            (image.file_id, image.digest())
+            for turn in outgoing.payload.turns
+            for image in turn.images
+        ]
+        if carried != [(image.file_id, image.sha256) for image in outgoing.images]:
+            raise NeedsApprovalError
         await self._parts.approvals.consume(outgoing.images)
         # Without this row nothing is sent: an error here ends the request.
         await self._parts.egress.append(

@@ -55,6 +55,8 @@ ALLOWED_MIMES: Final = IMAGE_MIMES | DOCUMENT_MIMES
 ZIP_MAX_RATIO: Final = 100
 ZIP_MAX_ENTRIES: Final = 10_000
 ZIP_MAX_NESTING: Final = 3
+#: The part that holds the macros of an office file.
+MACRO_PART: Final = "vbaproject.bin"
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,8 @@ def check_zip_container(content: bytes) -> None:
         infos = archive.infolist()
         if len(infos) > ZIP_MAX_ENTRIES:
             raise _reject("ZIP_TOO_MANY_ENTRIES")
+        if any(info.filename.casefold().endswith(MACRO_PART) for info in infos):
+            raise _reject("ACTIVE_CONTENT")
         compressed = sum(info.compress_size for info in infos) or 1
         uncompressed = sum(info.file_size for info in infos)
         if uncompressed / compressed > ZIP_MAX_RATIO:

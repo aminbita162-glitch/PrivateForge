@@ -72,7 +72,10 @@ async def test_branching_through_the_api(site: Site) -> None:
         {"content": "  "},
         {"content": "x", "regenerate": True},
         {"content": "x" * 200_001},
-        {"content": "x", "attachments": [str(uuid.UUID(int=1))]},
+        {"content": "x", "attachments": [str(uuid.UUID(int=1))] * 2},
+        {"content": "", "regenerate": True, "attachments": [str(uuid.UUID(int=1))]},
+        {"content": "x", "attachments": [str(uuid.UUID(int=n)) for n in range(11)]},
+        {"content": "x", "image_mode": "raw"},
         {"content": "x", "unknown": 1},
     ],
 )
@@ -220,7 +223,7 @@ async def test_egress_preview_and_audit_routes(site: Site) -> None:
     await site.send(conversation, {"content": "mail sara@example.org"})
     (answer,) = [row for row in site.store.message_rows.values() if row.role == "assistant"]
     preview = (await site.browser.get(f"/messages/{answer.id}/egress-preview")).json()
-    assert preview["turns"] == [{"role": "user", "content": "mail <EMAIL_1>"}]
+    assert preview["turns"] == [{"role": "user", "content": "mail <EMAIL_1>", "images": []}]
     assert preview["payload_sha256"] == site.mock.payloads[-1].sha256().hex()
     assert (preview["external"], preview["counts"]) == (True, {"EMAIL": 1})
     audit = (await site.browser.get("/admin/egress-audit")).json()

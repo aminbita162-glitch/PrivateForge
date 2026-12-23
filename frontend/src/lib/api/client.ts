@@ -19,7 +19,8 @@ export class ApiError extends Error {
 
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
-  body?: Record<string, unknown>;
+  /** JSON, or a form with a file. */
+  body?: Record<string, unknown> | FormData;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -66,7 +67,8 @@ export async function apiFetch<T>(
     Accept: "application/json",
     ...options.headers,
   };
-  if (options.body !== undefined) {
+  // The browser writes the content type of a form itself: it holds the boundary.
+  if (options.body !== undefined && !(options.body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
   }
   if (method !== "GET") {
@@ -81,7 +83,7 @@ export async function apiFetch<T>(
     headers,
   };
   if (options.body !== undefined) {
-    init.body = JSON.stringify(options.body);
+    init.body = options.body instanceof FormData ? options.body : JSON.stringify(options.body);
   }
   if (options.signal !== undefined) {
     init.signal = options.signal;

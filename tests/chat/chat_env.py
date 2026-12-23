@@ -42,7 +42,7 @@ from app.services.usage.budget import BudgetService
 USER_AGENT = "chat-tests"
 _WIPE = (
     "TRUNCATE users, conversations, usage_ledger, budget_state, key_registry, audit_log,"
-    " egress_audit, system_prompts, projects CASCADE"
+    " egress_audit, system_prompts, projects, jobs, object_purge_queue CASCADE"
 )
 _RESET_PROFILES = (
     "UPDATE model_profiles SET is_enabled = false, model_id = 'UNSET', params = '{}',"

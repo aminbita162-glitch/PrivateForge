@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Callable
+from dataclasses import replace
 
 import httpx2
 import pytest
@@ -12,9 +14,11 @@ from app.services.providers.base import (
     DomainEvent,
     Done,
     ErrorCode,
+    RawImage,
     ReasoningDelta,
     StreamError,
     TextDelta,
+    Turn,
     Usage,
 )
 from app.services.providers.local import LocalProvider, build_local_client
@@ -89,6 +93,21 @@ async def test_request_goes_to_the_local_chat_route() -> None:
         "stream": True,
         "options": {"num_predict": PAYLOAD.max_output_tokens},
     }
+
+
+async def test_the_local_model_may_get_an_original_image() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, text=lines({"done": True}))
+
+    picture = RawImage(uuid.UUID(int=1), b"pixels", "image/png")
+    payload = replace(PAYLOAD, turns=(Turn("user", "look", (picture,)),))
+    assert [event async for event in provider(handler).stream(payload)][-1] == Done()
+    assert json.loads(seen[0].content)["messages"] == [
+        {"role": "user", "content": "look", "images": ["cGl4ZWxz"]}
+    ]
 
 
 @pytest.mark.parametrize(

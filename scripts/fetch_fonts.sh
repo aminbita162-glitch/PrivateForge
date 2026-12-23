@@ -12,14 +12,15 @@ trap 'rm -rf "$tmp"' EXIT
 out=".cache/fonts"
 mkdir -p "$out"
 
+# cached NAME FILE SHA256: a cached file is used only when it still has the pinned hash.
+cached() {
+  [[ -f "$out/$2" && "$(openssl dgst -sha256 -r "$out/$2" | cut -d' ' -f1)" == "$3" ]] || return 1
+  echo "PASS: $1 is cached"
+}
+
 fetch() {
-  local name="$1" url="$2" want="$3" file="$4"
-  if [[ -f "$out/$file" ]]; then
-    echo "PASS: $name is cached"
-    return
-  fi
+  local name="$1" url="$2" want="$3" file="$4" have
   curl -sS --fail --location --proto '=https' --retry 3 --max-time 300 -o "$tmp/$file" "$url"
-  local have
   have="$(openssl dgst -sha256 -r "$tmp/$file" | cut -d' ' -f1)"
   if [[ "$have" != "$want" ]]; then
     echo "FAIL: $name: SHA-256 differs from infra/models.lock" >&2
@@ -27,21 +28,23 @@ fetch() {
   fi
 }
 
-# dejavu_mono: one TTF inside the release tarball; the tarball hash is the gate.
-read -r _ url want _ derived_want < <(
-  awk '$1 == "dejavu_mono" { print $1, $2, $3, $4, $5 }' infra/models.lock
-)
-fetch dejavu_tarball "$url" "$want" dejavu.tar.bz2
-tar -xjf "$tmp/dejavu.tar.bz2" -C "$tmp" dejavu-fonts-ttf-2.37/ttf/DejaVuSansMono.ttf
-have="$(openssl dgst -sha256 -r "$tmp/dejavu-fonts-ttf-2.37/ttf/DejaVuSansMono.ttf" | cut -d' ' -f1)"
-if [[ "$have" != "$derived_want" ]]; then
-  echo "FAIL: DejaVuSansMono.ttf: SHA-256 differs from infra/models.lock" >&2
-  exit 1
+# dejavu_mono: one TTF inside the release tarball; both hashes are pinned.
+read -r _ url want _ derived_want < <(awk '$1 == "dejavu_mono"' infra/models.lock)
+if ! cached dejavu_mono DejaVuSansMono.ttf "$derived_want"; then
+  fetch dejavu_tarball "$url" "$want" dejavu.tar.bz2
+  ttf="dejavu-fonts-ttf-2.37/ttf/DejaVuSansMono.ttf"
+  tar -xjf "$tmp/dejavu.tar.bz2" -C "$tmp" "$ttf"
+  if [[ "$(openssl dgst -sha256 -r "$tmp/$ttf" | cut -d' ' -f1)" != "$derived_want" ]]; then
+    echo "FAIL: DejaVuSansMono.ttf: SHA-256 differs from infra/models.lock" >&2
+    exit 1
+  fi
+  mv "$tmp/$ttf" "$out/DejaVuSansMono.ttf"
+  echo "PASS: dejavu_mono written to $out"
 fi
-mv "$tmp/dejavu-fonts-ttf-2.37/ttf/DejaVuSansMono.ttf" "$out/DejaVuSansMono.ttf"
-echo "PASS: dejavu_mono written to $out"
 
-read -r name url want _ _ < <(awk '$1 == "vazirmatn_regular" { print }' infra/models.lock)
-fetch "$name" "$url" "$want" Vazirmatn-Regular.ttf
-mv "$tmp/Vazirmatn-Regular.ttf" "$out/Vazirmatn-Regular.ttf"
-echo "PASS: vazirmatn_regular written to $out"
+read -r name url want _ < <(awk '$1 == "vazirmatn_regular"' infra/models.lock)
+if ! cached "$name" Vazirmatn-Regular.ttf "$want"; then
+  fetch "$name" "$url" "$want" Vazirmatn-Regular.ttf
+  mv "$tmp/Vazirmatn-Regular.ttf" "$out/Vazirmatn-Regular.ttf"
+  echo "PASS: $name written to $out"
+fi

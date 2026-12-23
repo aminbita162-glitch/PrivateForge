@@ -7,6 +7,7 @@ logged or kept in an error.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from collections.abc import AsyncGenerator
@@ -23,6 +24,7 @@ from app.services.providers.base import (
     ReasoningDelta,
     StreamError,
     TextDelta,
+    Turn,
     Usage,
 )
 
@@ -98,10 +100,20 @@ def map_line(line: str) -> list[DomainEvent]:
     return events
 
 
+def _message(turn: Turn) -> dict[str, object]:
+    """The local model may see originals: nothing leaves this host (C8, owner choice b)."""
+    message: dict[str, object] = {"role": turn.role, "content": turn.content}
+    if turn.images:
+        message["images"] = [
+            base64.b64encode(image.content).decode("ascii") for image in turn.images
+        ]
+    return message
+
+
 def _chat_request(payload: Payload) -> dict[str, object]:
     return {
         "model": payload.model_id,
-        "messages": [{"role": turn.role, "content": turn.content} for turn in payload.turns],
+        "messages": [_message(turn) for turn in payload.turns],
         "stream": True,
         "options": {"num_predict": payload.max_output_tokens},
     }

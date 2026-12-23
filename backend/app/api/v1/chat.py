@@ -18,6 +18,7 @@ from app.services.auth.service import ReauthScope
 from app.services.chat.conversations import ConversationView, MessageView
 from app.services.chat.service import ChatService, SendRequest
 from app.services.chat.tree import ParentChoice
+from app.services.files.attachments import MAX_ATTACHMENTS, ImageMode
 from app.services.providers.registry import ModelProfile, ProfileStore
 
 router = APIRouter(prefix=API_PREFIX)
@@ -133,8 +134,9 @@ class MessageBody(_Body):
     """parent_id: omitted = continue at the active leaf, null = new root (edit of the first)."""
 
     content: Annotated[str, Field(max_length=MAX_CONTENT)]
-    # Files arrive in Phase 12; until then nothing can be attached.
-    attachments: Annotated[list[uuid.UUID], Field(max_length=0)] = []
+    attachments: Annotated[list[uuid.UUID], Field(max_length=MAX_ATTACHMENTS)] = []
+    #: For attached pictures: their text, the original to the local model, or the sanitized copy.
+    image_mode: ImageMode = "ocr_text"
     parent_id: uuid.UUID | None = None
     model_profile_id: uuid.UUID | None = None
     regenerate: bool = False
@@ -143,6 +145,12 @@ class MessageBody(_Body):
     def _content_or_regenerate(self) -> Self:
         if self.regenerate == bool(self.content.strip()):
             msg = "content is required, and must be empty with regenerate"
+            raise ValueError(msg)
+        if len(set(self.attachments)) != len(self.attachments):
+            msg = "a file can be attached only once"
+            raise ValueError(msg)
+        if self.regenerate and self.attachments:
+            msg = "regenerate uses the files of the question"
             raise ValueError(msg)
         return self
 
@@ -155,6 +163,8 @@ class CancelReply(BaseModel):
 class PreviewTurn(BaseModel):
     role: str
     content: str
+    #: SHA-256 of every sanitized picture of this turn.
+    images: list[str]
 
 
 class EgressPreviewReply(BaseModel):
@@ -272,6 +282,8 @@ def send_request(
         parent=ParentChoice(given="parent_id" in body.model_fields_set, id=body.parent_id),
         model_profile_id=body.model_profile_id,
         regenerate=body.regenerate,
+        attachments=tuple(body.attachments),
+        image_mode=body.image_mode,
         authorize_override=spend_reauth if budget_override is not None else None,
     )
 
@@ -301,7 +313,14 @@ async def egress_preview(
         sensitivity=preview.decision.sensitivity,
         turns=[]
         if payload is None
-        else [PreviewTurn(role=turn.role, content=turn.content) for turn in payload.turns],
+        else [
+            PreviewTurn(
+                role=turn.role,
+                content=turn.content,
+                images=[image.digest().hex() for image in turn.images],
+            )
+            for turn in payload.turns
+        ],
         payload_sha256=None if payload is None else payload.sha256().hex(),
         counts=dict(preview.report.counts),
         secrets_masked=preview.report.secrets_masked,

@@ -41,14 +41,26 @@ class Outcome:
     tokens: tuple[int, int] | None = None
 
 
-def start_event(message_id: uuid.UUID) -> SseEvent:
-    data = {"id": str(message_id), "status": Status.STREAMING.value}
+def start_event(message_id: uuid.UUID, *, awaiting: bool = False) -> SseEvent:
+    """`awaiting`: approval.required follows, and the answer starts after the decision."""
+    status = Status.AWAITING_APPROVAL if awaiting else Status.STREAMING
+    data = {"id": str(message_id), "status": status.value}
     return SseEvent(START_SEQ, "message.start", data)
 
 
 def report_event(seq: int, data: Mapping[str, object]) -> SseEvent:
     """What the gateway replaced: {counts, secrets_masked}."""
     return SseEvent(seq, "privacy.report", data)
+
+
+def approval_event(seq: int, data: Mapping[str, object]) -> SseEvent:
+    """An image that needs a decision: {approval_id, preview_url}."""
+    return SseEvent(seq, "approval.required", data)
+
+
+def stored_event(seq: int, data: Mapping[str, object]) -> SseEvent:
+    """An event that was stored as an object: an approval or the privacy report."""
+    return approval_event(seq, data) if "approval_id" in data else report_event(seq, data)
 
 
 def token_event(seq: int, text: str) -> SseEvent:

@@ -1,0 +1,166 @@
+"""D3, D10: what is hidden in a picture, and what a decoded picture no longer carries."""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from app.services.files.images import (
+    Assessment,
+    Reading,
+    Word,
+    assess,
+    is_candidate,
+    is_reliable,
+    parse_readings,
+    sanitized_png,
+)
+from app.services.privacy.engine import PrivacyEngine, Span
+from app.services.privacy.ruleset import default_ruleset
+from app.workers.imagetask import decode
+
+SIZE = (600, 100)
+ENGINE = PrivacyEngine(default_ruleset())
+
+
+async def find(text: str) -> list[Span]:
+    return ENGINE.analyze(text)
+
+
+def word(text: str, left: float, right: float, confidence: float = 95.0) -> Word:
+    box = ((left, 40.0), (right, 40.0), (right, 60.0), (left, 60.0))
+    return Word(text, box, confidence, line=0)
+
+
+def reading(*words: Word, engine: str = "tesseract", failed: bool = False) -> Reading:
+    return Reading(engine, "original", failed, words)
+
+
+def pixel(found: Assessment, x: int, y: int = 50) -> tuple[int, ...]:
+    white = Image.new("RGB", SIZE, (255, 255, 255)).tobytes()
+    with Image.open(io.BytesIO(sanitized_png(white, SIZE, found.areas))) as image:
+        value = image.convert("RGB").getpixel((x, y))
+    assert isinstance(value, tuple)
+    return value
+
+
+BLACK, WHITE = (0, 0, 0), (255, 255, 255)
+
+
+@pytest.mark.parametrize(
+    ("token", "confidence", "hidden"),
+    [
+        ("deployment", 95, False),
+        ("deployment", 40, False),
+        ("12345678", 99, True),
+        ("a1B2c3D4e5F6g7", 99, True),
+        ("0123456789ab", 99, True),
+        ("ab12cd34", 95, False),
+        ("ab12cd34", 69, True),
+        ("ab12cd3", 10, False),
+    ],
+)
+def test_candidates(token: str, confidence: float, hidden: bool) -> None:
+    assert is_candidate(token, confidence) is hidden
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://admin:OHqDRHZnGqeGerepo.internal.example.com/settings",
+        "ht tp s: //admin: OHqDRHZnGqeGerepo. internal. example. com/settings",
+    ],
+)
+async def test_a_misread_login_in_an_address_is_hidden(text: str) -> None:
+    """OCR reads the @ as a letter, so the rule for whole addresses cannot match."""
+    found = await assess([reading(word(text, 10, 500))], find)
+    assert pixel(found, 60) == pixel(found, 490) == BLACK
+    assert "url_credentials" in found.counts
+
+
+@pytest.mark.parametrize("text", ["http://localhost:8080/path", "see http://example.com today"])
+async def test_a_port_is_not_a_password(text: str) -> None:
+    found = await assess([reading(word(text, 10, 500))], find)
+    assert "url_credentials" not in found.counts
+
+
+async def test_a_wide_badly_read_word_is_hidden_with_its_surroundings() -> None:
+    """Six characters were read where eleven digits stand, and the box ends too early."""
+    found = await assess([reading(word("914024", 100, 240, confidence=37))], find)
+    assert pixel(found, 170) == pixel(found, 280) == BLACK
+    narrow = await assess([reading(word("9140", 100, 150, confidence=37))], find)
+    assert pixel(narrow, 120) == WHITE
+
+
+async def test_a_secret_that_was_read_in_pieces_is_hidden_as_a_whole() -> None:
+    pieces = [
+        word("\u06f22!", 100, 130, confidence=47),
+        word("\u06f51172", 140, 240, confidence=62),
+        word("02", 250, 270, confidence=77),
+        word("label", 340, 380, confidence=77),
+    ]
+    found = await assess([reading(*pieces)], find)
+    assert {pixel(found, x) for x in (80, 115, 135, 190, 245, 260, 290)} == {BLACK}
+    assert pixel(found, 360) == WHITE
+
+
+async def test_a_line_that_the_other_engine_reads_right_to_left_is_hidden_whole() -> None:
+    secret = "ghp_" + "a1B2" * 9
+    line = word(f"xx yy zz {secret}", 10, 590)
+    persian = word("\u0631\u0645\u0632", 540, 580)
+    alone = await assess([reading(line, engine="rapidocr")], find)
+    assert pixel(alone, 15) == WHITE
+    both = await assess([reading(line, engine="rapidocr"), reading(persian)], find)
+    assert pixel(both, 15) == pixel(both, 585) == BLACK
+
+
+def test_reliability_needs_every_engine() -> None:
+    good, weak = word("hello", 0, 50), word("hello", 0, 50, confidence=54)
+    assert is_reliable([reading(good), reading(good, engine="rapidocr")])
+    assert not is_reliable([])
+    assert not is_reliable([reading()])
+    assert not is_reliable([reading(good), reading(weak, engine="rapidocr")])
+    assert not is_reliable([reading(good), reading(good, engine="rapidocr", failed=True)])
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {},
+        ["x"],
+        [{"engine": "e", "view": "v", "failed": False, "words": "x"}],
+        [
+            {
+                "engine": "e",
+                "view": "v",
+                "failed": False,
+                "words": [{"text": "a", "polygon": [[0, 0]], "confidence": 1, "line": 0}],
+            }
+        ],
+    ],
+)
+def test_output_of_the_sandbox_is_checked(rows: object) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        parse_readings(rows)
+
+
+def test_metadata_does_not_survive(tmp_path: Path) -> None:
+    exif = Image.Exif()
+    exif[0x010E] = "description with a name"
+    exif.get_ifd(0x8825)[2] = (35.0, 41.0, 21.0)
+    source = tmp_path / "photo.jpg"
+    Image.new("RGB", (64, 32), (200, 10, 10)).save(
+        source, exif=exif, icc_profile=b"profile", comment=b"a comment"
+    )
+    with Image.open(source) as original:
+        assert original.getexif().get_ifd(0x8825)
+    clean = decode(source)
+    assert dict(clean.getexif()) == {}
+    result = sanitized_png(clean.tobytes(), clean.size, [])
+    with Image.open(io.BytesIO(result)) as image:
+        assert image.info == {}
+    for trace in (b"description", b"profile", b"a comment", b"eXIf", b"iCCP", b"tEXt"):
+        assert trace not in result

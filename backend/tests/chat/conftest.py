@@ -21,6 +21,7 @@ from app.services.chat.events import EventSource
 from app.services.chat.service import ChatParts, ChatService, SendRequest
 from app.services.chat.store import MessageRecord
 from app.services.chat.tree import ParentChoice
+from app.services.files.attachments import ImageMode
 from app.services.providers.base import DomainEvent, Done, Payload, TextDelta
 from app.services.providers.mock import MockProvider
 from app.services.providers.registry import ProviderRegistry
@@ -113,6 +114,8 @@ class SendOptions(TypedDict, total=False):
     parent: ParentChoice
     model_profile_id: uuid.UUID
     regenerate: bool
+    attachments: tuple[uuid.UUID, ...]
+    image_mode: ImageMode
     authorize_override: Callable[[], Awaitable[None]]
 
 
@@ -189,7 +192,7 @@ async def chat() -> AsyncIterator[Chat]:
     await keys.unlock(bytearray(kek))
     store, budget_store, profiles = MemoryChatStore(), MemoryBudgetStore(), MemoryProfileStore()
     registry = ProviderRegistry(Settings(env="test"))
-    privacy = PrivacyWorld(store)
+    privacy = PrivacyWorld(store, clock=time)
     service = ChatService(
         ChatParts(
             store=store,

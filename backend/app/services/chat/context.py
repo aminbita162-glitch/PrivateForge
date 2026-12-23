@@ -13,6 +13,8 @@ CHARS_PER_TOKEN: Final = 3
 #: Role and separators of one message.
 TURN_OVERHEAD: Final = 4
 MARGIN_PERCENT: Final = 10
+#: Reserved for one picture. Providers count by size and model; this is a cautious estimate.
+IMAGE_TOKENS: Final = 2000
 
 
 class Tokenizer(Protocol):
@@ -36,7 +38,7 @@ class TokenCounter:
         return -(-len(text) // CHARS_PER_TOKEN)
 
     def turn(self, turn: Turn) -> int:
-        return self.count(turn.content) + TURN_OVERHEAD
+        return self.count(turn.content) + TURN_OVERHEAD + IMAGE_TOKENS * len(turn.images)
 
 
 @dataclass(frozen=True)

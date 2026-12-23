@@ -43,7 +43,18 @@ _CLASSES: Final = (
 _HEX: Final = re.compile(r"[0-9a-fA-F]{12,}")
 _RTL: Final = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")
 _TOKEN: Final = re.compile(r"\S+")
+#: Credentials in an address. OCR breaks the text apart and misreads the "@", so everything
+#: from the scheme before "//name:" to the end of the line is hidden, unless a port stands there.
+_URL_LOGIN: Final = re.compile(
+    r"[^\n]{0,12}/ ?/ ?[^\s/:@]{1,64} ?: ?(?!\d{1,5}(?:[/?#\s]|$))\S[^\n]*", re.MULTILINE
+)
+URL_LOGIN: Final = "url_credentials"
 SUSPICIOUS: Final = "high_entropy"
+#: The number of characters of a badly read word is not known, but its width is: from this
+#: many text heights on it can hold CANDIDATE_LENGTH characters.
+_WIDE: Final = 3.5
+#: A badly read word may also end too early; its box grows by this many text heights.
+_LOOSE: Final = 2.5
 #: Margin around a box, as a share of the text height.
 _PADDING: Final = 0.25
 
@@ -132,6 +143,8 @@ async def assess(readings: Sequence[Reading], find: FindSpans) -> Assessment:
     """Run the redactor over every reading and collect what has to be hidden."""
     areas: list[Polygon] = []
     counts: Counter[str] = Counter()
+    # Engine 2 cannot read Persian, so a line counts as right-to-left when any reading says so.
+    rtl = [_middle(word) for item in readings for word in item.words if _RTL.search(word.text)]
     best: tuple[float, str, list[Span]] = (-1.0, "", [])
     for reading in readings:
         text, places = _layout(reading.words)
@@ -140,11 +153,13 @@ async def assess(readings: Sequence[Reading], find: FindSpans) -> Assessment:
         kinds: Counter[str] = Counter()
         for span in spans:
             kinds[span.kind] += 1
+            held = [item for item in places if span.start < item[1] and item[0] < span.end]
+            # Where one piece was read badly, the edges of all of them are uncertain.
+            badly_read = min(word.confidence for *_, word in held) < MIN_WORD_CONFIDENCE
+            margin = _LOOSE if badly_read else _PADDING
             areas += [
-                part
-                for start, end, word in places
-                if span.start < end and start < span.end
-                for part in [_part(word, span.start - start, span.end - start)]
+                _padded(_part(word, span.start - start, span.end - start, rtl), margin)
+                for start, _, word in held
             ]
         counts |= kinds
         score = reading.mean() * math.log1p(len(text))
@@ -167,17 +182,61 @@ def _layout(words: Sequence[Word]) -> tuple[str, list[tuple[int, int, Word]]]:
     return text, places
 
 
+def _is_wide(word: Word, characters: int) -> bool:
+    top_left, top_right, _, bottom_left = word.polygon
+    width = math.dist(top_left, top_right) * characters / len(word.text)
+    return width >= _WIDE * math.dist(top_left, bottom_left)
+
+
 def _suspicious(text: str, places: Sequence[tuple[int, int, Word]]) -> list[Span]:
-    found: list[Span] = []
-    for start, _, word in places:
-        for match in _TOKEN.finditer(word.text):
-            if is_candidate(match.group(), word.confidence):
-                left, right = start + match.start(), start + match.end()
-                found.append(Span(left, right, SUSPICIOUS, SpanClass.S, text[left:right]))
+    found = [
+        Span(match.start(), match.end(), URL_LOGIN, SpanClass.S, match.group())
+        for match in _URL_LOGIN.finditer(text)
+    ]
+    tokens = [
+        (start + match.start(), start + match.end(), word)
+        for start, _, word in places
+        for match in _TOKEN.finditer(word.text)
+    ]
+    for index, (start, end, word) in enumerate(tokens):
+        badly_read = word.confidence < MIN_WORD_CONFIDENCE
+        wide = badly_read and _is_wide(word, end - start)
+        if not wide and not is_candidate(text[start:end], word.confidence):
+            continue
+        left = right = index
+        if badly_read:
+            # One secret may have been read as several words: its fragments go with it.
+            while left > 0 and _is_fragment(text, tokens[left - 1], word.line):
+                left -= 1
+            while right + 1 < len(tokens) and _is_fragment(text, tokens[right + 1], word.line):
+                right += 1
+        first, last = tokens[left][0], tokens[right][1]
+        found.append(Span(first, last, SUSPICIOUS, SpanClass.S, text[first:last]))
     return found
 
 
-def _part(word: Word, start: int, end: int) -> Polygon:
+def _is_fragment(text: str, token: tuple[int, int, Word], line: int) -> bool:
+    """A piece on the same line that is not a plain word."""
+    start, end, word = token
+    piece = text[start:end]
+    mixed = sum(bool(pattern.search(piece)) for pattern in _CLASSES) > 1
+    return word.line == line and (mixed or any(char.isdigit() for char in piece))
+
+
+def _middle(word: Word) -> Point:
+    return sum(x for x, _ in word.polygon) / 4, sum(y for _, y in word.polygon) / 4
+
+
+def _holds(polygon: Polygon, point: Point) -> bool:
+    """Whether a point is inside a box, which may be rotated: the same side of every edge."""
+    sides = [
+        (bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)
+        for (ax, ay), (bx, by) in zip(polygon, (*polygon[1:], polygon[0]), strict=True)
+    ]
+    return all(side >= 0 for side in sides) or all(side <= 0 for side in sides)
+
+
+def _part(word: Word, start: int, end: int, rtl: Sequence[Point]) -> Polygon:
     """The piece of a word box that holds the characters [start, end).
 
     Engine 2 returns whole lines. The position is an estimate from the character count, so a
@@ -186,32 +245,32 @@ def _part(word: Word, start: int, end: int) -> Polygon:
     """
     size = len(word.text)
     left, right = 0.0, 1.0
-    if not _RTL.search(word.text):
-        left = max(0.0, (start - 2) / size)
+    if not _RTL.search(word.text) and not any(_holds(word.polygon, point) for point in rtl):
+        left = min(max(0.0, (start - 2) / size), 1.0)
         right = min(1.0, (end + 2) / size)
     top_left, top_right, bottom_right, bottom_left = word.polygon
 
     def between(a: Point, b: Point, share: float) -> Point:
         return a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share
 
-    return _padded(
-        (
-            between(top_left, top_right, left),
-            between(top_left, top_right, right),
-            between(bottom_left, bottom_right, right),
-            between(bottom_left, bottom_right, left),
-        )
+    return (
+        between(top_left, top_right, left),
+        between(top_left, top_right, right),
+        between(bottom_left, bottom_right, right),
+        between(bottom_left, bottom_right, left),
     )
 
 
-def _padded(polygon: Polygon) -> Polygon:
-    """Move every corner away from the middle by a share of the text height."""
+def _padded(polygon: Polygon, sideways: float) -> Polygon:
+    """Move every corner away from the middle by shares of the text height."""
     top_left, top_right, bottom_right, bottom_left = polygon
     height = math.dist(top_left, bottom_left)
     pad = max(2.0, height * _PADDING)
     width = math.dist(top_left, top_right) or 1.0
-    along = ((top_right[0] - top_left[0]) / width * pad, (top_right[1] - top_left[1]) / width * pad)
-    across = (-along[1], along[0])
+    unit = ((top_right[0] - top_left[0]) / width, (top_right[1] - top_left[1]) / width)
+    reach = max(pad, height * sideways)
+    along = (unit[0] * reach, unit[1] * reach)
+    across = (-unit[1] * pad, unit[0] * pad)
     return (
         (top_left[0] - along[0] - across[0], top_left[1] - along[1] - across[1]),
         (top_right[0] + along[0] - across[0], top_right[1] + along[1] - across[1]),

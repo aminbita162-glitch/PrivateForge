@@ -7,13 +7,23 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Final
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import RowMapping, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db.models import metadata
 from app.services.privacy.approvals import Approval, ApprovalState, Binding
 
 _APPROVALS: Final = metadata.tables["image_approvals"]
+
+
+def _approval(row: RowMapping) -> Approval:
+    return Approval(
+        id=row["id"],
+        binding=Binding(row["message_id"], row["file_id"], bytes(row["sanitized_sha256"])),
+        state=ApprovalState(row["state"]),
+        expires_at=row["expires_at"],
+        decided_at=row["decided_at"],
+    )
 
 
 class SqlApprovalStore:
@@ -36,15 +46,17 @@ class SqlApprovalStore:
         query = select(_APPROVALS).where(_APPROVALS.c.id == approval_id)
         async with self._engine.connect() as conn:
             row = (await conn.execute(query)).mappings().first()
-        if row is None:
-            return None
-        return Approval(
-            id=row["id"],
-            binding=Binding(row["message_id"], row["file_id"], bytes(row["sanitized_sha256"])),
-            state=ApprovalState(row["state"]),
-            expires_at=row["expires_at"],
-            decided_at=row["decided_at"],
+        return None if row is None else _approval(row)
+
+    async def of_message(self, message_id: uuid.UUID) -> list[Approval]:
+        # The ids are UUIDv7, so their order is the order of creation.
+        query = (
+            select(_APPROVALS)
+            .where(_APPROVALS.c.message_id == message_id)
+            .order_by(_APPROVALS.c.id)
         )
+        async with self._engine.connect() as conn:
+            return [_approval(row) for row in (await conn.execute(query)).mappings()]
 
     async def decide(self, approval_id: uuid.UUID, state: ApprovalState, now: datetime) -> bool:
         query = (

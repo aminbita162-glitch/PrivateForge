@@ -3,11 +3,13 @@
 
 import { apiFetch, type Void } from "./client.js";
 import type {
+  ApprovalReply,
   CancelReply,
   ConversationItem,
   EgressAuditReply,
   EgressPreviewReply,
   EnrollReply,
+  FileReply,
   LoginReply,
   MeReply,
   ModelsReply,
@@ -154,4 +156,31 @@ export function egressAudit(): Promise<EgressAuditReply> {
 
 export function usage(): Promise<UsageReply> {
   return apiFetch<UsageReply>(`${BASE}/usage`);
+}
+
+export function getFile(fileId: string): Promise<FileReply> {
+  return apiFetch<FileReply>(`${BASE}/files/${fileId}`);
+}
+
+export function deleteFile(fileId: string): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/files/${fileId}`, { method: "DELETE" });
+}
+
+export function getApproval(approvalId: string): Promise<ApprovalReply> {
+  return apiFetch<ApprovalReply>(`${BASE}/approvals/${approvalId}`);
+}
+
+export function decideApproval(approvalId: string, approve: boolean): Promise<ApprovalReply> {
+  return apiFetch<ApprovalReply>(`${BASE}/approvals/${approvalId}/decision`, {
+    method: "POST",
+    body: { approve },
+  });
+}
+
+/** Removes a conversation for good; needs a re-authentication of the scope "purge". */
+export function purgeConversation(conversationId: string): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/admin/purge`, {
+    method: "POST",
+    body: { conversation_id: conversationId },
+  });
 }

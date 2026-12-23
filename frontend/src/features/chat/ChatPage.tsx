@@ -10,6 +10,12 @@ import { usePrefs } from "../../app/stores.js";
 import { useMessageStream } from "../../hooks/useMessageStream.js";
 import { focusSidebarSearch, useShortcuts } from "../../hooks/useShortcuts.js";
 import { Sidebar } from "./Sidebar.js";
+import { useAttachments } from "../../hooks/useAttachments.js";
+import { ReauthForm } from "../../components/ReauthForm.js";
+import { ACCEPTED } from "../../lib/files.js";
+import { navigate } from "../../lib/router.js";
+import { ApprovalCard } from "./ApprovalCard.js";
+import { allowedModes, Attachments, sendable, type ImageMode } from "./Attachments.js";
 import { MessageList } from "./MessageList.js";
 import { PreviewDrawer } from "./PreviewDrawer.js";
 import { PrivacyBanner } from "./PrivacyBanner.js";
@@ -94,6 +100,10 @@ export function ChatPage(): JSX.Element {
 
   const [draft, setDraft] = useState("");
   const [previewing, setPreviewing] = useState(false);
+  const [purging, setPurging] = useState(false);
+  const [imageMode, setImageMode] = useState<ImageMode>("ocr_text");
+  const attachments = useAttachments(conversationId);
+  const filesReady = sendable(attachments.items);
   const lastMessage = messages.at(-1);
   const report = stream.state.conversationId === conversationId ? stream.state.report : null;
 
@@ -107,12 +117,26 @@ export function ChatPage(): JSX.Element {
   };
 
   const send = async (): Promise<void> => {
-    if (draft.trim().length === 0 || busy) {
+    if (draft.trim().length === 0 || busy || !filesReady) {
       return;
     }
     const content = draft;
+    const { items } = attachments;
     setDraft("");
-    await run({ content });
+    if (items.length === 0) {
+      await run({ content });
+      return;
+    }
+    const modes = allowedModes(items);
+    attachments.clear();
+    setImageMode("ocr_text");
+    await run({
+      content,
+      attachments: items.map((item) => item.id),
+      ...(items.some((item) => item.image) && {
+        image_mode: modes.includes(imageMode) ? imageMode : modes[0],
+      }),
+    });
   };
 
   const onBranch = (messageId: string): void => {
@@ -139,6 +163,16 @@ export function ChatPage(): JSX.Element {
       setPreviewing(false);
       return queryClient.invalidateQueries({ queryKey: ["conversations"] });
     });
+  };
+
+  const onPurge = async (): Promise<void> => {
+    if (conversationId === null) {
+      return;
+    }
+    await api.purgeConversation(conversationId);
+    setPurging(false);
+    navigate({ name: "chat", conversationId: null });
+    await queryClient.invalidateQueries({ queryKey: ["conversations"] });
   };
 
   const onSubmit = (event: FormEvent): void => {
@@ -185,7 +219,31 @@ export function ChatPage(): JSX.Element {
               </select>
             </label>
           )}
+          {conversation !== undefined && !busy && (
+            <button
+              type="button"
+              className="secondary"
+              aria-expanded={purging}
+              onClick={() => {
+                setPurging(!purging);
+              }}
+            >
+              {t("purge.open")}
+            </button>
+          )}
         </header>
+        {purging && conversation !== undefined && (
+          <section className="purge" aria-label={t("purge.open")}>
+            <p>{t("purge.explain")}</p>
+            <ReauthForm
+              scope="purge"
+              action={onPurge}
+              onCancel={() => {
+                setPurging(false);
+              }}
+            />
+          </section>
+        )}
         {conversationId === null ? (
           <p className="empty">
             {t("chat.empty")} <span className="hint">{t("chat.emptyHint")}</span>
@@ -203,13 +261,46 @@ export function ChatPage(): JSX.Element {
           />
         )}
         {report !== null && <PrivacyBanner report={report} />}
+        {liveId !== null &&
+          stream.state.approvals.map((id) => <ApprovalCard key={id} approvalId={id} />)}
         {stream.state.errorCode !== null && (
           <p className="error" role="alert">
             {t("chat.streamError", { code: stream.state.errorCode })}
           </p>
         )}
+        {attachments.items.length > 0 && (
+          <Attachments
+            items={attachments.items}
+            mode={imageMode}
+            onMode={setImageMode}
+            onRemove={attachments.remove}
+          />
+        )}
         {conversationId !== null && (
-          <form className="composer" onSubmit={onSubmit}>
+          <form
+            className="composer"
+            onSubmit={onSubmit}
+            onDragOver={(event) => {
+              event.preventDefault();
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              attachments.add(event.dataTransfer.files);
+            }}
+          >
+            <label className="file-picker secondary">
+              {t("files.attach")}
+              <input
+                type="file"
+                className="sr-only"
+                multiple
+                accept={ACCEPTED}
+                onChange={(event) => {
+                  attachments.add(event.target.files ?? []);
+                  event.target.value = "";
+                }}
+              />
+            </label>
             <textarea
               dir="auto"
               value={draft}
@@ -217,6 +308,12 @@ export function ChatPage(): JSX.Element {
               aria-label={t("chat.composerA11y")}
               onChange={(event) => {
                 setDraft(event.target.value);
+              }}
+              onPaste={(event) => {
+                if (event.clipboardData.files.length > 0) {
+                  event.preventDefault();
+                  attachments.add(event.clipboardData.files);
+                }
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
@@ -242,7 +339,7 @@ export function ChatPage(): JSX.Element {
                 {t("chat.stop")}
               </button>
             ) : (
-              <button type="submit" className="primary">
+              <button type="submit" className="primary" disabled={!filesReady}>
                 {t("chat.send")}
               </button>
             )}

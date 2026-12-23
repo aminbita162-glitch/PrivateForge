@@ -17,6 +17,7 @@ function cookieSource(): string {
 export type StreamEvent =
   | { kind: "start"; messageId: string }
   | { kind: "privacy"; counts: Record<string, number>; secretsMasked: number }
+  | { kind: "approval"; approvalId: string }
   | { kind: "token"; delta: string }
   | { kind: "usage"; tokensIn: number; tokensOut: number }
   | { kind: "error"; code: string; retriable: boolean }
@@ -66,13 +67,17 @@ const PRIVACY_REFUSALS: readonly string[] = [
   "EXTERNAL_PROVIDER_DISABLED",
 ];
 
-async function refusalCode(response: Response): Promise<string | null> {
+async function errorCode(response: Response): Promise<string | null> {
   try {
-    const code = asString(asRecord(asRecord(await response.json())["error"])["code"]);
-    return PRIVACY_REFUSALS.includes(code) ? code : null;
+    return asString(asRecord(asRecord(await response.json())["error"])["code"]) || null;
   } catch {
     return null;
   }
+}
+
+async function refusalCode(response: Response): Promise<string | null> {
+  const code = await errorCode(response);
+  return code !== null && PRIVACY_REFUSALS.includes(code) ? code : null;
 }
 
 /** Map one backend frame onto the union the UI renders; null = ignore. */
@@ -93,6 +98,8 @@ export function frameToEvent(event: string, data: string): StreamEvent | null {
         counts: asCounts(fields["counts"]),
         secretsMasked: asNumber(fields["secrets_masked"]),
       };
+    case "approval.required":
+      return { kind: "approval", approvalId: asString(fields["approval_id"]) };
     case "token":
       return { kind: "token", delta: asString(fields["delta"]) };
     case "usage":
@@ -190,7 +197,7 @@ export async function* messageStream(
       } else if (!response.ok) {
         yield {
           kind: "error",
-          code: `HTTP_${String(response.status)}`,
+          code: (await errorCode(response)) ?? `HTTP_${String(response.status)}`,
           retriable: false,
         };
         return;

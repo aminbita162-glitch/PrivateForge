@@ -68,6 +68,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr libgl1 libglib2.0-0t64 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=tessdata /opt/tessdata /opt/tessdata
-ENV TESSDATA_PREFIX=/opt/tessdata
+# onnxruntime carries a telemetry client: switched off here and in the sandbox (R-014).
+ENV TESSDATA_PREFIX=/opt/tessdata ORT_DISABLE_TELEMETRY=1
 USER 10002:10002
 ENTRYPOINT ["python", "-m", "app.workers.main"]

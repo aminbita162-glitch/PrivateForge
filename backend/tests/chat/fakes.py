@@ -30,6 +30,7 @@ class MemoryChatStore:
         self.keys: dict[tuple[uuid.UUID, str], IdempotencyRecord] = {}
         self.texts: list[SealedText] = []
         self.locked: set[uuid.UUID] = set()
+        self.files: dict[uuid.UUID, list[uuid.UUID]] = {}
         self.history: list[tuple[Status, Status]] = []
         #: Raised by insert_chunk or compare_and_set when set.
         self.chunk_error: Exception | None = None
@@ -81,6 +82,27 @@ class MemoryChatStore:
             return None
         return self.message_rows[message_id]
 
+    async def attachments(self, conversation_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
+        return {
+            owner: sorted(items)
+            for owner, items in self.files.items()
+            if self.message_rows[owner].conversation_id == conversation_id
+        }
+
+    async def purge_conversation(
+        self, conversation_id: uuid.UUID, user_id: uuid.UUID | None
+    ) -> bool:
+        row = self.rows.get(conversation_id)
+        if row is None or user_id not in (None, row.user_id):
+            return False
+        del self.rows[conversation_id]
+        gone = {m.id for m in self._all() if m.conversation_id == conversation_id}
+        for message_id in gone:
+            del self.message_rows[message_id]
+            self.files.pop(message_id, None)
+        self.chunk_rows = {key: v for key, v in self.chunk_rows.items() if key[0] not in gone}
+        return True
+
     async def instructions(self, conversation: ConversationRecord) -> list[SealedText]:
         return self.texts
 
@@ -93,6 +115,8 @@ class MemoryChatStore:
             assert row.parent_id is None or row.parent_id in self.message_rows
             self.message_rows[row.id] = row
         answer = exchange.answer
+        if exchange.question is not None and exchange.attachments:
+            self.files[exchange.question.id] = list(exchange.attachments)
         await self.update_conversation(
             answer.conversation_id,
             {"active_leaf_id": answer.id, "updated_at": answer.created_at},

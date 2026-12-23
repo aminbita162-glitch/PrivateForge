@@ -51,6 +51,13 @@ class Secret:
     kind: str
     box: tuple[int, int, int, int]  # left, top, width, height
     value: str
+    #: Outline in a rotated picture; `box` encloses it.
+    corners: tuple[tuple[float, float], ...] = ()
+
+    def outline(self) -> tuple[tuple[float, float], ...]:
+        left, top, width, height = self.box
+        right, bottom = left + width, top + height
+        return self.corners or ((left, top), (right, top), (right, bottom), (left, bottom))
 
 
 @dataclass
@@ -317,38 +324,27 @@ TEMPLATES: Final = {
 # -- degradations ---------------------------------------------------------------
 
 
-def rotate_box(
-    box: tuple[int, int, int, int], size: tuple[int, int], angle: float, new_size: tuple[int, int]
-) -> tuple[int, int, int, int]:
-    """Ground-truth box after Image.rotate(angle, expand=True).
+def rotated(
+    secret: Secret, size: tuple[int, int], angle: float, new_size: tuple[int, int]
+) -> Secret:
+    """The secret after Image.rotate(angle, expand=True).
 
     PIL rotates counter-clockwise visually; in image coordinates (y grows
     downward) that is the transform below around the two centers.
     """
-    left, top, width, height = box
-    cx, cy = size[0] / 2, size[1] / 2
-    ncx, ncy = new_size[0] / 2, new_size[1] / 2
-    rad = math.radians(angle)
-    cos, sin = math.cos(rad), math.sin(rad)
-    xs: list[float] = []
-    ys: list[float] = []
-    for px, py in (
-        (left, top),
-        (left + width, top),
-        (left, top + height),
-        (left + width, top + height),
-    ):
-        dx, dy = px - cx, py - cy
-        xs.append(ncx + dx * cos + dy * sin)
-        ys.append(ncy - dx * sin + dy * cos)
-    new_left = max(0, min(xs))
-    new_top = max(0, min(ys))
-    return (
-        int(new_left),
-        int(new_top),
-        int(max(xs) - min(xs)),
-        int(max(ys) - min(ys)),
-    )
+    cos, sin = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    corners: list[tuple[float, float]] = []
+    for x, y in secret.outline():
+        # Text that ran over the edge of the picture was never visible.
+        px, py = min(max(x, 0), size[0]), min(max(y, 0), size[1])
+        dx, dy = px - size[0] / 2, py - size[1] / 2
+        corners.append(
+            (new_size[0] / 2 + dx * cos + dy * sin, new_size[1] / 2 - dx * sin + dy * cos)
+        )
+    xs, ys = [x for x, _ in corners], [y for _, y in corners]
+    left, top = max(0, int(min(xs))), max(0, int(min(ys)))
+    box = (left, top, int(max(xs) - min(xs)), int(max(ys) - min(ys)))
+    return Secret(secret.kind, box, secret.value, tuple(corners))
 
 
 def degrade(sample: Sample, condition: str) -> Sample:
@@ -357,16 +353,9 @@ def degrade(sample: Sample, condition: str) -> Sample:
     if condition in {"rot15", "rotm15"}:
         angle = 15.0 if condition == "rot15" else -15.0
         fill = image.getpixel((0, 0))
-        rotated = image.rotate(
-            angle, expand=True, resample=Image.Resampling.BICUBIC, fillcolor=fill
-        )
-        moved = [
-            Secret(
-                kind=s.kind, box=rotate_box(s.box, image.size, angle, rotated.size), value=s.value
-            )
-            for s in secrets
-        ]
-        return Sample(sample.name, sample.template, condition, rotated, moved)
+        turned = image.rotate(angle, expand=True, resample=Image.Resampling.BICUBIC, fillcolor=fill)
+        moved = [rotated(secret, image.size, angle, turned.size) for secret in secrets]
+        return Sample(sample.name, sample.template, condition, turned, moved)
     if condition == "blur":
         return Sample(
             sample.name,
@@ -456,6 +445,7 @@ def generate(out_dir: Path, font_dir: Path, seed: int) -> list[Path]:
                                 {
                                     "kind": secret.kind,
                                     "box": list(secret.box),
+                                    "corners": [list(point) for point in secret.outline()],
                                     "value": secret.value,
                                 }
                                 for secret in variant.secrets

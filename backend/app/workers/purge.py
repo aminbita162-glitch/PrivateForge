@@ -11,6 +11,7 @@ files that stay PENDING for more than an hour become ERROR (C8).
 
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 from typing import Final
 
@@ -40,6 +41,10 @@ def build_handlers(vault: Vault) -> dict[str, Handler]:
     """The housekeeping handlers, closed over the vault they serve."""
 
     async def purge(context: JobContext) -> None:
+        purged = context.payload.get("conversation_id")
+        if purged is not None:
+            # The rows with the wrapped key are gone; this process must not keep the open one.
+            context.keys.forget_conversation(uuid.UUID(str(purged)))
         while keys := await context.files.purge_queue(PURGE_BATCH):
             for key in keys:
                 vault.remove(key)

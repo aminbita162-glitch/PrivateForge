@@ -6,6 +6,17 @@ export interface AdminHealthReply {
   reasons: string[];
 }
 
+export interface ApprovalReply {
+  expires_at: string;
+  file_id: string;
+  hidden: Record<string, number>;
+  id: string;
+  message_id: string;
+  preview_url: string;
+  sanitized_sha256: string;
+  state: string;
+}
+
 export interface Body_upload_file_api_v1_files_post {
   conversation_id?: string | null;
   upload: string;
@@ -45,6 +56,10 @@ export interface ConversationPatch {
 
 export interface ConversationsReply {
   conversations: ConversationItem[];
+}
+
+export interface DecisionBody {
+  approve: boolean;
 }
 
 export interface EgressAuditReply {
@@ -107,6 +122,8 @@ export interface HTTPValidationError {
   detail?: ValidationError[];
 }
 
+export type ImageMode = "ocr_text" | "local_vlm" | "sanitized";
+
 export interface LoginBody {
   email: string;
   password: string;
@@ -135,6 +152,7 @@ export interface MeReply {
 export interface MessageBody {
   attachments?: string[];
   content: string;
+  image_mode?: ImageMode;
   model_profile_id?: string | null;
   parent_id?: string | null;
   regenerate?: boolean;
@@ -179,7 +197,12 @@ export interface PasswordBody {
 
 export interface PreviewTurn {
   content: string;
+  images: string[];
   role: string;
+}
+
+export interface PurgeBody {
+  conversation_id: string;
 }
 
 export interface ReauthBody {
@@ -272,6 +295,9 @@ export interface WindowItem {
 export const ROUTE_PATHS = [
   "/api/v1/admin/egress-audit",
   "/api/v1/admin/health",
+  "/api/v1/admin/purge",
+  "/api/v1/approvals/{approval_id}",
+  "/api/v1/approvals/{approval_id}/decision",
   "/api/v1/auth/login",
   "/api/v1/auth/login/totp",
   "/api/v1/auth/logout",

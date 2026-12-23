@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Final, Literal, Protocol
 
@@ -26,6 +27,7 @@ class ErrorCode(StrEnum):
     CLIENT_SLOW = "CLIENT_SLOW"
     STREAM_INTERRUPTED = "STREAM_INTERRUPTED"
     PRIVACY_BLOCKED = "PRIVACY_BLOCKED"
+    APPROVAL_EXPIRED = "APPROVAL_EXPIRED"
 
 
 #: Automatic retries before the first chunk (C6: at most 2; C12: a timeout only once).
@@ -41,11 +43,37 @@ def is_retriable(code: str) -> bool:
 
 
 @dataclass(frozen=True)
+class RawImage:
+    """An original picture. It never leaves the system: only the local model may see it (C8)."""
+
+    file_id: uuid.UUID
+    content: bytes = field(repr=False)
+    mime: str
+
+    def digest(self) -> bytes:
+        return hashlib.sha256(self.content).digest()
+
+
+@dataclass(frozen=True)
+class SanitizedImage:
+    """A picture with black boxes: the only kind that an external provider accepts (C8)."""
+
+    file_id: uuid.UUID
+    content: bytes = field(repr=False)
+    mime: str = "image/png"
+
+    def digest(self) -> bytes:
+        """Computed from the bytes on every call, never remembered (C8 step 8)."""
+        return hashlib.sha256(self.content).digest()
+
+
+@dataclass(frozen=True)
 class Turn:
     """One message of the outgoing context."""
 
     role: Role
     content: str
+    images: tuple[SanitizedImage | RawImage, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -63,7 +91,10 @@ class Payload:
         body = {
             "model_id": self.model_id,
             "api_flavor": self.api_flavor,
-            "turns": [[turn.role, turn.content] for turn in self.turns],
+            "turns": [
+                [turn.role, turn.content, *([_digests(turn)] if turn.images else [])]
+                for turn in self.turns
+            ],
             "max_output_tokens": self.max_output_tokens,
             "reasoning": self.reasoning,
         }
@@ -72,6 +103,15 @@ class Payload:
 
     def sha256(self) -> bytes:
         return hashlib.sha256(self.canonical()).digest()
+
+
+def _digests(turn: Turn) -> list[str]:
+    return [image.digest().hex() for image in turn.images]
+
+
+def sanitized_only(payload: Payload) -> bool:
+    """Runtime guard of every external way out: no picture, or sanitized ones only."""
+    return all(type(image) is SanitizedImage for turn in payload.turns for image in turn.images)
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,7 @@ from starlette.datastructures import State
 
 from app.api.cookies import AuthResponseMiddleware
 from app.api.v1.admin import router as admin_router
+from app.api.v1.approvals import router as approvals_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.files import router as files_router
@@ -42,7 +43,7 @@ from app.db.budgetstore import SqlBudgetStore
 from app.db.chatstore import SqlChatStore
 from app.db.egressaudit import SqlEgressAudit
 from app.db.engine import create_db_engine
-from app.db.filestore import SqlFileStore, SqlJobQueue
+from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.profilestore import SqlProfileStore
 from app.db.pseudonymstore import SqlPseudonymStore
@@ -54,7 +55,10 @@ from app.services.auth.store import AuthStore
 from app.services.auth.tokens import Fingerprinter
 from app.services.chat.service import ChatParts, ChatService
 from app.services.chat.store import ChatStore
+from app.services.files.attachments import AttachmentService
 from app.services.files.detect import detect_mime
+from app.services.files.jobs import JobSender
+from app.services.files.purge import ConversationPurger
 from app.services.files.service import FileParts, FileService
 from app.services.files.store import FileStore, JobQueue
 from app.services.files.vault import Vault
@@ -142,6 +146,9 @@ class ChatStores:
     egress: Callable[[KeyService], EgressReader]
     #: Engine without a pool for the conversation locks; disposed at shutdown.
     lock_engine: AsyncEngine | None = None
+    #: Attached files and the purge (Phase 12).
+    attachments: Callable[[KeyService], AttachmentService] | None = None
+    purger: Callable[[KeyService], ConversationPurger] | None = None
 
 
 def build_chat_stores(
@@ -172,6 +179,18 @@ def build_chat_stores(
         profiles=SqlProfileStore(engine, clock),
         budget=SqlBudgetStore(engine, clock),
         lock_engine=lock_engine,
+        attachments=lambda keys: AttachmentService(
+            files=SqlFileStore(engine),
+            documents=SqlDocumentStore(engine),
+            keys=keys,
+            vault=Vault(settings.files_dir, keys),
+        ),
+        purger=lambda keys: ConversationPurger(
+            store=chat,
+            jobs=JobSender(SqlJobQueue(engine), keys, clock, new_id),
+            keys=keys,
+            audit=SqlAuditLog(engine, clock),
+        ),
     )
 
 
@@ -203,6 +222,8 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
             jitter=random_jitter,
             new_id=new_id,
             background_jobs=settings.background_jobs,
+            attachments=None if stores.attachments is None else stores.attachments(keys),
+            purger=None if stores.purger is None else stores.purger(keys),
         )
     )
 
@@ -262,6 +283,7 @@ def _install_http(app: FastAPI, clock: Clock) -> None:
     app.include_router(auth_router)
     app.include_router(chat_router)
     app.include_router(files_router)
+    app.include_router(approvals_router)
     app.include_router(usage_router)
     app.include_router(admin_router)
     # Added last runs first: context, cookies, lock gate, rate limit, body limit.

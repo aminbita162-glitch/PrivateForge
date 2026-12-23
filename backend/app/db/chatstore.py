@@ -29,6 +29,7 @@ _CHUNKS: Final = metadata.tables["message_chunks"]
 _KEYS: Final = metadata.tables["idempotency_keys"]
 _PROMPTS: Final = metadata.tables["system_prompts"]
 _PROJECTS: Final = metadata.tables["projects"]
+_ATTACHMENTS: Final = metadata.tables["attachments"]
 
 _CONVERSATION_ROWS: Final = select(
     *(_CONVERSATIONS.c[name] for name in ConversationRecord.__dataclass_fields__)
@@ -117,6 +118,27 @@ class SqlChatStore:
         )
         return MessageRecord(**rows[0]) if rows else None
 
+    async def attachments(self, conversation_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
+        query = (
+            select(_ATTACHMENTS.c.message_id, _ATTACHMENTS.c.file_id)
+            .join(_MESSAGES, _MESSAGES.c.id == _ATTACHMENTS.c.message_id)
+            .where(_MESSAGES.c.conversation_id == conversation_id)
+            .order_by(_ATTACHMENTS.c.file_id)
+        )
+        found: dict[uuid.UUID, list[uuid.UUID]] = {}
+        for row in await self._all(query):
+            found.setdefault(row["message_id"], []).append(row["file_id"])
+        return found
+
+    async def purge_conversation(
+        self, conversation_id: uuid.UUID, user_id: uuid.UUID | None
+    ) -> bool:
+        query = delete(_CONVERSATIONS).where(_CONVERSATIONS.c.id == conversation_id)
+        if user_id is not None:
+            query = query.where(_CONVERSATIONS.c.user_id == user_id)
+        async with self._engine.begin() as conn:
+            return (await conn.execute(query)).rowcount == 1
+
     async def instructions(self, conversation: ConversationRecord) -> list[SealedText]:
         found: list[SealedText] = []
         for table, column, row_id in (
@@ -135,6 +157,13 @@ class SqlChatStore:
         async with self._engine.begin() as conn:
             if exchange.question is not None:
                 await conn.execute(insert(_MESSAGES).values(_values(exchange.question)))
+                if exchange.attachments:
+                    question_id = exchange.question.id
+                    rows = [
+                        {"message_id": question_id, "file_id": item}
+                        for item in exchange.attachments
+                    ]
+                    await conn.execute(insert(_ATTACHMENTS), rows)
             await conn.execute(insert(_MESSAGES).values(_values(answer)))
             await conn.execute(
                 update(_CONVERSATIONS)

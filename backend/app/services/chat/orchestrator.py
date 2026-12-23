@@ -28,6 +28,7 @@ from app.services.chat.events import (
     REPORT_SEQ,
     Outcome,
     SseEvent,
+    approval_event,
     closing_events,
     report_event,
     start_event,
@@ -41,6 +42,7 @@ from app.services.chat.states import (
 )
 from app.services.chat.store import ChatStore, MessageRecord, Release
 from app.services.chat.vault import Vault
+from app.services.privacy.approvals import ApprovalService, ApprovalState, Binding
 from app.services.privacy.depseudonymizer import Depseudonymizer, Lookup, restored
 from app.services.privacy.redaction import Report
 from app.services.providers.base import (
@@ -81,6 +83,7 @@ class StreamParts:
     sleep: Sleep
     jitter: Callable[[], float]
     counter: TokenCounter
+    approvals: ApprovalService
 
 
 @dataclass(frozen=True)
@@ -101,6 +104,8 @@ class StreamJob:
     user_id: uuid.UUID
     #: Frees the conversation lock and the stream slot.
     release: Release
+    #: Sanitized images of the payload; each one waits for the decision of the user.
+    images: tuple[Binding, ...] = ()
 
 
 class LiveStream:
@@ -218,12 +223,24 @@ class LiveStream:
 
     async def _consume(self) -> Outcome:
         parts, job = self.parts, self.job
-        await self._to_streaming()
-        self._publish(start_event(job.message.id))
+        if job.images:
+            await self._to_approval()
+        else:
+            await self._to_streaming()
+        self._publish(start_event(job.message.id, awaiting=bool(job.images)))
         await self._publish_report()
+        if job.images:
+            refused = await self._decision()
+            if refused is not None:
+                return refused
         self._sent = True
-        stream = stream_with_retry(
-            job.provider, job.payload, sleep=parts.sleep, jitter=parts.jitter
+        # An approval is good for one send, so a request with images is not repeated.
+        stream = (
+            job.provider.stream(job.payload)
+            if job.images
+            else stream_with_retry(
+                job.provider, job.payload, sleep=parts.sleep, jitter=parts.jitter
+            )
         )
         machine = Depseudonymizer(job.lookup)
         async with aclosing(stream) as events:
@@ -233,6 +250,34 @@ class LiveStream:
                 # Cancelled while text was held: it was received, so it is kept.
                 if machine.holding:
                     self._add_text(machine.flush())
+
+    async def _to_approval(self) -> None:
+        for following in (Status.PRIVACY_CHECK, Status.AWAITING_APPROVAL):
+            await transition(self.parts.store, self.job.message.id, self._status, following)
+            self._status = following
+
+    async def _decision(self) -> Outcome | None:
+        """Ask for every image and wait (C6); None when the answer may start."""
+        parts, message_id = self.parts, self.job.message.id
+        approvals = [await parts.approvals.request(image) for image in self.job.images]
+        for approval in approvals:
+            data: dict[str, JSONValue] = {
+                "approval_id": str(approval.id),
+                "preview_url": f"/api/v1/files/{approval.binding.file_id}",
+            }
+            seq = len(self.events) + 1
+            sealed = await parts.vault.seal_report(self.job.dek_id, message_id, seq, data)
+            await parts.store.insert_chunk(message_id, seq, sealed)
+            self._publish(approval_event(seq, data))
+        state = await parts.approvals.outcome(approvals, parts.sleep)
+        if state is ApprovalState.REJECTED:
+            return Outcome(Status.CANCELLED)
+        if state is not ApprovalState.APPROVED:
+            return Outcome(Status.FAILED, ErrorCode.APPROVAL_EXPIRED.value)
+        await transition(parts.store, message_id, self._status, Status.QUEUED)
+        self._status = Status.QUEUED
+        await self._to_streaming()
+        return None
 
     async def _publish_report(self) -> None:
         """privacy.report, stored like text so that a replay has the same events."""
@@ -312,6 +357,8 @@ class LiveStream:
 
     async def _store_outcome(self, outcome: Outcome) -> Outcome:
         job, parts = self.job, self.parts
+        if self._status is Status.AWAITING_APPROVAL and outcome.status is Status.PARTIAL:
+            outcome = Outcome(Status.FAILED, outcome.error_code)
         tokens = self._tokens(outcome)
         outcome = Outcome(outcome.status, outcome.error_code, tokens)
         cost: Decimal | None = None
@@ -337,13 +384,15 @@ class LiveStream:
             if row is None:
                 return
             self._status = row.state
-            await self._to_streaming()
+            # Without a decision the answer ends where it is; it was never sent.
+            if self._status is not Status.AWAITING_APPROVAL:
+                await self._to_streaming()
         content = await parts.vault.seal_content(job.dek_id, job.message.id, "".join(self._texts))
         tokens = outcome.tokens or (None, None)
         await transition(
             parts.store,
             job.message.id,
-            Status.STREAMING,
+            self._status,
             outcome.status,
             {
                 "content_enc": content,

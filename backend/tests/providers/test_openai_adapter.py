@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from dataclasses import replace
 from pathlib import Path
 
@@ -16,13 +17,17 @@ from app.services.providers.base import (
     Done,
     ErrorCode,
     Payload,
+    RawImage,
     ReasoningDelta,
+    SanitizedImage,
     StreamError,
     TextDelta,
+    Turn,
     Usage,
 )
 from app.services.providers.openai_adapter import (
     OpenAIProvider,
+    _data_url,
     _timeout,
     build_http_client,
     map_exception,
@@ -94,6 +99,45 @@ async def test_chat_success_and_request_parameters(tmp_path: Path) -> None:
         "stream": True,
         "stream_options": {"include_usage": True},
     }
+
+
+def with_images(payload: Payload, *images: SanitizedImage | RawImage) -> Payload:
+    return replace(payload, turns=(Turn("user", "look", images),))
+
+
+async def test_a_sanitized_image_is_sent_inline(tmp_path: Path) -> None:
+    picture = SanitizedImage(uuid.UUID(int=1), b"pixels")
+    url = "data:image/png;base64,cGl4ZWxz"
+    upstream = Upstream(sse(RESPONSES_SUCCESS))
+    await run(tmp_path, upstream, with_images(PAYLOAD, picture))
+    assert upstream.requests[0][1]["input"][0]["content"] == [
+        {"type": "input_text", "text": "look"},
+        {"type": "input_image", "detail": "auto", "image_url": url},
+    ]
+    upstream = Upstream(sse(CHAT_SUCCESS, done=True))
+    await run(tmp_path, upstream, with_images(CHAT, picture))
+    assert upstream.requests[0][1]["messages"][0]["content"] == [
+        {"type": "text", "text": "look"},
+        {"type": "image_url", "image_url": {"url": url}},
+    ]
+
+
+@pytest.mark.parametrize("payload", [PAYLOAD, CHAT])
+async def test_an_original_image_never_reaches_the_connection(
+    tmp_path: Path, payload: Payload
+) -> None:
+    """Runtime guard; a sanitized picture next to it does not help."""
+    raw = RawImage(uuid.UUID(int=1), b"original", "image/png")
+    upstream = Upstream(sse(RESPONSES_SUCCESS))
+    bad = with_images(payload, SanitizedImage(uuid.UUID(int=2), b"pixels"), raw)
+    assert await run(tmp_path, upstream, bad) == [StreamError(ErrorCode.PRIVACY_BLOCKED)]
+    assert upstream.requests == []
+
+
+def test_the_type_checker_refuses_an_original_image() -> None:
+    """mypy --strict reports an unused ignore, so this line fails there without the guard."""
+    raw = RawImage(uuid.UUID(int=1), b"original", "image/png")
+    _data_url(raw)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(

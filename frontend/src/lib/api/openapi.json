@@ -40,6 +40,62 @@
         "title": "AdminHealthReply",
         "type": "object"
       },
+      "ApprovalReply": {
+        "description": "`hidden` says what was blacked out: numbers by kind, never a value.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "hidden": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Hidden",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          },
+          "preview_url": {
+            "title": "Preview Url",
+            "type": "string"
+          },
+          "sanitized_sha256": {
+            "title": "Sanitized Sha256",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "message_id",
+          "file_id",
+          "sanitized_sha256",
+          "state",
+          "expires_at",
+          "preview_url",
+          "hidden"
+        ],
+        "title": "ApprovalReply",
+        "type": "object"
+      },
       "Body_upload_file_api_v1_files_post": {
         "properties": {
           "conversation_id": {
@@ -286,6 +342,20 @@
           "conversations"
         ],
         "title": "ConversationsReply",
+        "type": "object"
+      },
+      "DecisionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "approve": {
+            "title": "Approve",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approve"
+        ],
+        "title": "DecisionBody",
         "type": "object"
       },
       "EgressAuditReply": {
@@ -629,6 +699,14 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ImageMode": {
+        "enum": [
+          "ocr_text",
+          "local_vlm",
+          "sanitized"
+        ],
+        "type": "string"
+      },
       "LoginBody": {
         "additionalProperties": false,
         "properties": {
@@ -752,7 +830,7 @@
               "format": "uuid",
               "type": "string"
             },
-            "maxItems": 0,
+            "maxItems": 10,
             "title": "Attachments",
             "type": "array"
           },
@@ -760,6 +838,10 @@
             "maxLength": 200000,
             "title": "Content",
             "type": "string"
+          },
+          "image_mode": {
+            "$ref": "#/components/schemas/ImageMode",
+            "default": "ocr_text"
           },
           "model_profile_id": {
             "anyOf": [
@@ -1051,6 +1133,13 @@
             "title": "Content",
             "type": "string"
           },
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Images",
+            "type": "array"
+          },
           "role": {
             "title": "Role",
             "type": "string"
@@ -1058,9 +1147,25 @@
         },
         "required": [
           "role",
-          "content"
+          "content",
+          "images"
         ],
         "title": "PreviewTurn",
+        "type": "object"
+      },
+      "PurgeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "title": "PurgeBody",
         "type": "object"
       },
       "ReauthBody": {
@@ -1543,6 +1648,129 @@
           }
         },
         "summary": "Admin Health"
+      }
+    },
+    "/api/v1/admin/purge": {
+      "post": {
+        "description": "Remove one of the caller's conversations with its files and keys, for good (D9).",
+        "operationId": "purge_conversation_api_v1_admin_purge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purge Conversation"
+      }
+    },
+    "/api/v1/approvals/{approval_id}": {
+      "get": {
+        "operationId": "get_approval_api_v1_approvals__approval_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Approval"
+      }
+    },
+    "/api/v1/approvals/{approval_id}/decision": {
+      "post": {
+        "description": "409 when it was decided before, expired, or the stored picture is not the approved one.",
+        "operationId": "decide_approval_api_v1_approvals__approval_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Approval"
       }
     },
     "/api/v1/auth/login": {

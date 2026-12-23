@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Final
@@ -21,6 +21,7 @@ from app.core.timing import Sleep
 from app.services.auth.throttle import KeyedLocks
 from app.services.chat.context import Context, TokenCounter, build_context, input_budget
 from app.services.chat.conversations import ConversationParts, ConversationService
+from app.services.chat.decisions import ImageDecisions
 from app.services.chat.events import (
     START_SEQ,
     EventSource,
@@ -28,8 +29,8 @@ from app.services.chat.events import (
     Replay,
     SseEvent,
     closing_events,
-    report_event,
     start_event,
+    stored_event,
     token_event,
 )
 from app.services.chat.jobs import MAX_SUMMARY_CHARS, JobParts, LocalFirstJobs
@@ -57,10 +58,22 @@ from app.services.chat.tree import (
     question_to_regenerate,
 )
 from app.services.chat.vault import Vault
+from app.services.files.attachments import UNTRUSTED_NOTICE, AttachmentService, ImageMode
+from app.services.files.purge import ConversationPurger
+from app.services.files.store import FileRecord
+from app.services.files.validate import IMAGE_MIMES
+from app.services.privacy.approvals import Binding
 from app.services.privacy.depseudonymizer import Lookup
 from app.services.privacy.gateway import PrivacyGateway
 from app.services.privacy.redaction import Report
-from app.services.providers.base import ErrorCode, Payload, Provider, Turn
+from app.services.providers.base import (
+    ErrorCode,
+    Payload,
+    Provider,
+    RawImage,
+    SanitizedImage,
+    Turn,
+)
 from app.services.providers.registry import (
     DEFAULT_PROFILE,
     ModelProfile,
@@ -95,6 +108,9 @@ class ChatParts:
     counter: TokenCounter = field(default_factory=TokenCounter)
     #: Titles and summaries of older turns (Phase 11 D4).
     background_jobs: bool = False
+    #: Attached files and the purge (Phase 12); None without the file pipeline.
+    attachments: AttachmentService | None = None
+    purger: ConversationPurger | None = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +122,9 @@ class SendRequest:
     parent: ParentChoice = field(default_factory=ParentChoice)
     model_profile_id: uuid.UUID | None = None
     regenerate: bool = False
+    attachments: tuple[uuid.UUID, ...] = ()
+    #: What happens with attached pictures (D7): their text, the local model or the external one.
+    image_mode: ImageMode = "ocr_text"
     #: Spends a re-authentication; set when this request may exceed the budget caps.
     authorize_override: Callable[[], Awaitable[None]] | None = None
 
@@ -117,6 +136,8 @@ class SendRequest:
             "parent_id": str(self.parent.id) if self.parent.given else "active-leaf",
             "model_profile_id": str(self.model_profile_id),
             "regenerate": self.regenerate,
+            "attachments": [str(item) for item in self.attachments],
+            "image_mode": self.image_mode,
         }
         text = json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(text.encode("utf-8")).digest()
@@ -135,6 +156,17 @@ class _Plan:
 
 
 @dataclass(frozen=True)
+class _Prompt:
+    """The question and what was said before it."""
+
+    turns: list[Turn] = field(repr=False)
+    #: Text of files is part of it, so the model is told that this text is data.
+    files: bool = False
+    #: The answer that the approvals of its images belong to.
+    answer_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True)
 class _Ready:
     """A payload and the provider that may receive it."""
 
@@ -144,6 +176,7 @@ class _Ready:
     report: Report
     lookup: Lookup = field(repr=False)
     provider: Provider = field(repr=False)
+    images: tuple[Binding, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -180,7 +213,13 @@ class ChatService:
             sleep=parts.sleep,
             jitter=parts.jitter,
             counter=parts.counter,
+            approvals=parts.gateway.approvals,
         )
+        self.decisions: ImageDecisions | None = None
+        if parts.attachments is not None:
+            self.decisions = ImageDecisions(
+                parts.store, parts.gateway.approvals, parts.attachments, self.vault
+            )
         self._jobs: LocalFirstJobs | None = None
         if parts.background_jobs:
             self._jobs = LocalFirstJobs(
@@ -330,13 +369,18 @@ class ChatService:
         conversation = await self.conversations.record(conversation.user_id, conversation.id)
         messages = await self._settled_messages(conversation.id)
         leaf = conversation.active_leaf_id
+        attached = await self._store.attachments(conversation.id)
         if request.regenerate:
             question = question_to_regenerate(messages, leaf, request.parent)
-            history = [self._turn(row) for row in path_to(messages, question)]
+            before, content = path_to(messages, question)[:-1], self.vault.content(question)
+            file_ids: Sequence[uuid.UUID] = attached.get(question.id, ())
         else:
             parent = parent_of_question(messages, leaf, request.parent)
-            history = [self._turn(row) for row in path_to(messages, parent)]
-            history.append(Turn("user", request.content))
+            before, content, file_ids = (
+                path_to(messages, parent),
+                request.content,
+                request.attachments,
+            )
             question = await self._new_message(
                 conversation, dek_id, "user", request.content, Status.COMPLETED
             )
@@ -344,8 +388,13 @@ class ChatService:
             question = replace(
                 question, parent_id=parent_id, branch_index=next_branch(messages, parent_id)
             )
-        ready = await self._ready(conversation, profile, history)
         answer = await self._new_message(conversation, dek_id, "assistant", "", Status.CREATED)
+        files = await self._usable(conversation, file_ids, request.image_mode)
+        asked = await self._asked(content, files, request.image_mode)
+        history, with_files = await self._history(before, attached)
+        ready = await self._ready(
+            conversation, profile, _Prompt([*history, asked], with_files or bool(files), answer.id)
+        )
         answer = replace(
             answer,
             parent_id=question.id,
@@ -365,6 +414,7 @@ class ChatService:
                 created_at=now,
                 expires_at=now + IDEMPOTENCY_TTL,
             ),
+            attachments=() if request.regenerate else request.attachments,
         )
         try:
             await self._store.create_exchange(exchange)
@@ -383,16 +433,75 @@ class ChatService:
             reservation=reservation,
             user_id=conversation.user_id,
             release=release,
+            images=ready.images,
         )
 
+    # -- attached files --------------------------------------------------------
+
+    async def _usable(
+        self, conversation: ConversationRecord, file_ids: Sequence[uuid.UUID], mode: ImageMode
+    ) -> list[FileRecord]:
+        if not file_ids:
+            return []
+        if self._parts.attachments is None:
+            raise ApiError(503, "SERVICE_UNAVAILABLE")
+        return await self._parts.attachments.usable(
+            conversation.user_id, conversation.id, file_ids, mode
+        )
+
+    async def _asked(self, content: str, files: Sequence[FileRecord], mode: ImageMode) -> Turn:
+        """The question with its files; pictures go out only in this turn."""
+        attachments = self._parts.attachments
+        if attachments is None or not files:
+            return Turn("user", content)
+        text = await attachments.text(files, images=mode == "ocr_text")
+        pictures = [row for row in files if row.mime in IMAGE_MIMES]
+        images: list[RawImage | SanitizedImage] = []
+        if mode == "sanitized":
+            images += [await attachments.sanitized(row) for row in pictures]
+        elif mode == "local_vlm":
+            images += [await attachments.raw(row) for row in pictures]
+        return Turn("user", content + text, tuple(images))
+
+    async def _history(
+        self, rows: Sequence[MessageRecord], attached: Mapping[uuid.UUID, Sequence[uuid.UUID]]
+    ) -> tuple[list[Turn], bool]:
+        """Earlier turns; their files come back as text, never as pictures."""
+        turns: list[Turn] = []
+        with_files = False
+        for row in rows:
+            turn, attachments = self._turn(row), self._parts.attachments
+            if attachments is not None and row.id in attached:
+                text = await attachments.text(await attachments.rows(attached[row.id]))
+                turn = replace(turn, content=turn.content + text)
+                with_files = with_files or bool(text)
+            turns.append(turn)
+        return turns, with_files
+
+    @staticmethod
+    def _check_images(turn: Turn, profile: ModelProfile, *, external: bool) -> None:
+        """Originals only to a local model that can see, sanitized ones only to the outside."""
+        for image in turn.images:
+            allowed = (
+                isinstance(image, SanitizedImage) and profile.supports_vision is not False
+                if external
+                else isinstance(image, RawImage) and profile.supports_vision is True
+            )
+            if not allowed:
+                raise ApiError(409, "IMAGE_MODE_REFUSED")
+
     async def _ready(
-        self, conversation: ConversationRecord, profile: ModelProfile, history: Sequence[Turn]
+        self, conversation: ConversationRecord, profile: ModelProfile, prompt: _Prompt
     ) -> _Ready:
         """The payload of a question. Sending and previewing both come through here."""
         registry, gateway = self._parts.registry, self._parts.gateway
         decision = registry.decide(profile, conversation.sensitivity)
+        question = prompt.turns[-1]
+        self._check_images(question, profile, external=decision.external)
         preamble = [self.vault.text(item) for item in await self._store.instructions(conversation)]
-        turns = [turn for turn in history if turn.content]
+        if prompt.files:
+            preamble.append(UNTRUSTED_NOTICE)
+        turns = [turn for turn in prompt.turns if turn.content]
         summary, turns = await self._summarized(conversation, profile, preamble, turns)
         context = self._context(profile, [*preamble, *summary], turns)
 
@@ -421,7 +530,13 @@ class ChatService:
             rest = [turn for turn in turns if turn.role != "system"]
             return build(self._context(profile, fixed, rest).turns)
 
-        outgoing = await gateway.prepare(conversation.id, decision, context.turns, fitted)
+        images: tuple[Binding, ...] = ()
+        if prompt.answer_id is not None:
+            images = tuple(
+                Binding(prompt.answer_id, image.file_id, image.digest())
+                for image in question.images
+            )
+        outgoing = await gateway.prepare(conversation.id, decision, context.turns, fitted, images)
         return _Ready(
             decision=outgoing.decision,
             payload=outgoing.payload,
@@ -429,6 +544,7 @@ class ChatService:
             report=outgoing.report,
             lookup=outgoing.book.original,
             provider=gateway.provider(outgoing, registry),
+            images=outgoing.images,
         )
 
     async def _summarized(
@@ -474,8 +590,17 @@ class ChatService:
         question = question_to_regenerate(messages, row.id, ParentChoice())
         profile = await self._profile(row.model_profile_id or conversation.model_profile_id)
         profile = await self._permitted(conversation, profile)
-        history = [self._turn(item) for item in path_to(messages, question)]
-        ready = await self._ready(conversation, profile, history)
+        attached = await self._store.attachments(conversation.id)
+        # An answer that needed approvals was asked with sanitized pictures.
+        approvals = await self._parts.gateway.approvals.of_message(row.id)
+        mode: ImageMode = "sanitized" if approvals else "ocr_text"
+        files: list[FileRecord] = []
+        if self._parts.attachments is not None:
+            files = await self._parts.attachments.rows(attached.get(question.id, ()))
+        asked = await self._asked(self.vault.content(question), files, mode)
+        history, with_files = await self._history(path_to(messages, question)[:-1], attached)
+        prompt = _Prompt([*history, asked], with_files or bool(files), row.id)
+        ready = await self._ready(conversation, profile, prompt)
         payload = ready.payload if ready.decision.external else None
         return EgressPreview(ready.decision, profile.model_id, payload, ready.report)
 
@@ -550,9 +675,11 @@ class ChatService:
     async def _stored_events(self, row: MessageRecord, last_event_id: int) -> list[SseEvent]:
         events = [start_event(row.id)]
         for seq, value in await self._store.chunks(row.id):
-            report = self.vault.report(row.id, seq, value)
-            if report is not None:
-                events.append(report_event(seq, report))
+            stored = self.vault.report(row.id, seq, value)
+            if stored is not None:
+                events.append(stored_event(seq, stored))
+                if "approval_id" in stored:
+                    events[0] = start_event(row.id, awaiting=True)
             events.extend(token_event(n, text) for n, text in self.vault.deltas(row.id, seq, value))
         content = self.vault.content(row)
         if content and len(events) == 1:
@@ -591,9 +718,13 @@ class ChatService:
             "completed_at": self._clock.now(),
         }
         target = Status.PARTIAL if text else Status.FAILED
+        # Nothing was sent for an answer that still waited for its approval.
+        waiting = row.state is Status.AWAITING_APPROVAL
         try:
-            await advance(self._store, row.id, row.state)
-            await transition(self._store, row.id, Status.STREAMING, target, values)
+            if not waiting:
+                await advance(self._store, row.id, row.state)
+            start = Status.AWAITING_APPROVAL if waiting else Status.STREAMING
+            await transition(self._store, row.id, start, target, values)
         except TransitionConflictError:
             # Finished by its stream or by a parallel request in the meantime.
             return
@@ -605,6 +736,19 @@ class ChatService:
         await self.conversations.record(user_id, conversation_id)
         await self._stop_streams(Outcome(Status.CANCELLED), conversation_id)
         await self.conversations.delete(user_id, conversation_id)
+        if self._jobs is not None:
+            self._jobs.forget(conversation_id)
+
+    async def purge_conversation(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, actor: uuid.UUID
+    ) -> None:
+        """Remove a conversation for good (D9), also one that was only marked as deleted."""
+        if self._parts.purger is None:
+            raise ApiError(503, "SERVICE_UNAVAILABLE")
+        # The owner is checked first: nobody stops the streams of somebody else.
+        if await self._store.conversation(user_id, conversation_id) is not None:
+            await self._stop_streams(Outcome(Status.CANCELLED), conversation_id)
+        await self._parts.purger.purge(conversation_id, user_id=user_id, actor=actor)
         if self._jobs is not None:
             self._jobs.forget(conversation_id)
 
