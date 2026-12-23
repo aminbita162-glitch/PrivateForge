@@ -71,6 +71,7 @@ run_step frontend-dist-csp scripts/frontend.sh dist-csp
 # job: deps-audit
 run_step pip-audit scripts/backend.sh audit
 run_step npm-audit scripts/frontend.sh audit
+run_step action-pins scripts/check_action_pins.sh
 run_step trivy scripts/run_trivy.sh
 run_step verify-images scripts/verify_images.sh
 

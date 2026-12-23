@@ -114,6 +114,8 @@ jobs:
         run: scripts/backend.sh audit # parity:pip-audit
       - name: npm audit (production, high)
         run: scripts/frontend.sh audit # parity:npm-audit
+      - name: Action pins resolve (R-054)
+        run: scripts/check_action_pins.sh # parity:action-pins
       - name: Trivy fs (HIGH/CRITICAL)
         run: scripts/run_trivy.sh # parity:trivy
       - name: Verify image pins (V1)
@@ -181,7 +183,7 @@ jobs:
       PF_VPN_BIND_IP: 127.0.0.1
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410e181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: npm ci (playwright and axe come from the frontend lock)
@@ -200,7 +202,7 @@ jobs:
         run: scripts/e2e.sh test # parity:e2e-test
       - name: Upload traces on failure
         if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f475f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-traces
           path: tests/e2e/test-results/
