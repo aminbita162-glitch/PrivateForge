@@ -137,7 +137,7 @@ class ProviderRegistry:
         self.mock = mock
         if self._mode == "mock" and mock is None:
             self.mock = MockProvider(settings.env)
-        self._local = LocalProvider()
+        self._local = LocalProvider(settings.ollama_url)
         self._openai_factory = openai_factory
         self._openai: Provider | None = None
 
@@ -146,7 +146,7 @@ class ProviderRegistry:
             profile.provider, sensitivity, self._mode, external_enabled=self._external_enabled
         )
 
-    def local(self) -> Provider:
+    def local(self) -> LocalProvider:
         return self._local
 
     def external(self, decision: RoutingDecision) -> Provider:

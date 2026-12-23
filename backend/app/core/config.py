@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     egress_proxy_host: str = "egress-gateway:3128"
     egress_proxy_auth_file: Path = Path("/run/secrets/egress_proxy_auth")
     openai_api_key_file: Path = Path("/run/secrets/openai_api_key")
+    # Local model server on net_llm (Phase 11); unset means that no local model is available.
+    ollama_url: str | None = None
     # Language model of the redactor (backend/Dockerfile); it is never downloaded.
     redactor_model: Path = Path("/opt/models/en_core_web_md")
     unlock_mode: Literal["attended", "unattended"] = "unattended"
