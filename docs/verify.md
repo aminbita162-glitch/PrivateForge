@@ -41,6 +41,16 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | ReDoS gate (ADD-22) | Every rule finishes within 2 s on 51 repeated patterns of 50,000 characters (`test_redos.py`). |
 | Wheels | spaCy, Presidio and all other locked packages have wheels for x86_64 and aarch64 (`scripts/verify_wheels.sh`). |
 
+## Phase 10 verification notes
+
+| Item | Result |
+| --- | --- |
+| Overhead with the production redactor (A1) | `overhead_bench` with two worker processes and the language model, DEV host, 2026-12-23: first token p50 62.0 ms, p95 99.2 ms, cold 30.9 ms (before Phase 10 the bench had no redactor). The strict bound is 150 ms (M-02). |
+| Backend memory | 817 MiB idle with the two redactor workers (about 370 MiB each); limit 1536 MiB (KG-010). |
+| Preview equals payload (G19) | The SHA-256 of the text shown in the browser, of the preview route, of the audit row and of the recorded payload are the same. |
+| Reconciliation | Equal counts pass; one surplus row and one unrecorded tunnel are both reported (exit 1 and an ALERT line). |
+| Canary | 0 hits; with a redactor that finds nothing it reports the payload and opens the circuit. |
+
 ## Host-class gates ([L] / [M])
 
 | ID | Gate | Phase | Status | Owner instructions |

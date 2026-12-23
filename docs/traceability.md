@@ -105,3 +105,15 @@ Maps each requirement / gate to its implementation and its test or check.
 | ADD-22 ReDoS gate | 9 | backend/app/services/privacy/rules/*.yaml | test_redos.py | |
 | ADD-19 mutation testing | 9 | scripts/mutation.{sh,py}, .github/workflows/nightly.yml | docs/verify.md, Phase 9 notes | required: Phase 17 |
 | D6 log scrubber on the shared rules | 9 | backend/app/core/logging.py | backend/tests/test_logging.py | |
+| D1 ingress masking, privacy.report | 10 | backend/app/services/privacy/redaction.py, app/services/chat/{service,conversations,orchestrator}.py | tests/chat/test_privacy_path.py (backend), test_privacy_sql.py (no table holds a secret) | further inputs: KG-036 |
+| C7 class P map, history re-pseudonymization | 10 | backend/app/services/privacy/pseudonyms.py, app/db/pseudonymstore.py | test_pseudonyms.py, test_gateway.py, test_privacy_sql.py (parallel processes) | |
+| G04 three-level policy, fail-closed; G05 (code part) | 10 | backend/app/services/router/policy.py, app/services/providers/registry.py, app/services/privacy/gateway.py | backend/tests/router/test_policy.py (tripwire), test_gateway.py (forced router bug), test_privacy_path.py | network capture A3: Phase 11 |
+| G19 exact preview == payload | 10 | ChatService.preview, GET /messages/{id}/egress-preview | test_privacy_path.py, test_privacy_sql.py, e2e 10-privacy (hash of the shown text) | |
+| G21 egress audit without content, C7.1, G38 (attestation part) | 10 | backend/app/services/privacy/attestation.py, app/db/egressaudit.py, pfctl audit verify | test_attestation.py, test_privacy_sql.py (tampering, parallel appends, purge) | WORM digest: Phase 16; KG-037 |
+| G31 reconciliation as a job (DEV-13) | 10 | scripts/reconcile.sh, infra/postgres/init.sql (pf_readonly) | tests/net/reconcile_test.sh | KG-038 |
+| D3b approvals framework | 10 | backend/app/services/privacy/approvals.py, app/db/approvalstore.py | test_approvals.py, test_privacy_sql.py (single use under parallel requests) | routes and images: Phase 12 |
+| G34, C7.2 de-pseudonymization | 10 | backend/app/services/privacy/depseudonymizer.py | test_depseudonymizer.py (every split, random splits, hold time, end/error), test_privacy_path.py (cancel) | |
+| CH-10 redactor crash or timeout | 10 | backend/app/services/privacy/{redaction,pool}.py | test_redaction.py, test_privacy_path.py (zero sends, nothing stored) | |
+| C7.4 honeytoken canary (ADD-20) | 10 | tests/privacy/nightly_canary.py, BudgetService.open_circuit | scripts/net.sh db; tests/chat/test_canary.py (planted leak) | nightly schedule: later phase |
+| C7.5 shadow redactor (ADR-021) | 10 | backend/app/services/privacy/shadow.py | test_shadow.py | off by default |
+| D8 privacy UI | 10 | frontend/src/features/chat/{PrivacyBanner,PreviewDrawer,SensitivitySwitch}.tsx, features/egress/EgressAuditPage.tsx | frontend/tests/privacy.test.tsx, e2e 10-privacy | |
