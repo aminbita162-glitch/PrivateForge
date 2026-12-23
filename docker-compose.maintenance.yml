@@ -1,0 +1,44 @@
+# Maintenance overlay (Phase 11 D1), used only by scripts/fetch_models.sh --local-model.
+# The gateway and its resolver keep their addresses and firewall rules; for the time of the
+# download their allowlist holds the model registry in place of the external provider.
+name: pf
+
+services:
+  egress-gateway:
+    volumes:
+      - ./.cache/maintenance/squid.conf:/etc/squid/squid.conf:ro
+
+  unbound:
+    volumes:
+      - ./.cache/maintenance/unbound.conf:/etc/unbound/unbound.conf:ro
+
+  model-fetch:
+    build:
+      context: ./infra/ollama
+    image: pf-ollama:local
+    profiles: ["maintenance"]
+    entrypoint: ["/bin/bash", "/pf/pull.sh"]
+    user: "10003:10003"
+    group_add: ["10100"]
+    read_only: true
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      HOME: /tmp
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MODELS: /models
+      OLLAMA_NO_CLOUD: "1"
+    secrets:
+      - egress_proxy_auth
+    volumes:
+      - ollama_models:/models
+      - ./infra/ollama/pull.sh:/pf/pull.sh:ro
+    tmpfs:
+      - /tmp
+    networks:
+      - net_egress_in

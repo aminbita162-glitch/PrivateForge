@@ -2,9 +2,91 @@
 # Fetches pinned spaCy models of infra/models.lock into .cache/models/<name> (Phase 9 D1, R-073).
 # The wheel must match its SHA-256; a model that was unpacked from the same hash is reused.
 # Usage: scripts/fetch_models.sh [name ...]   (default: en_core_web_md)
+#        scripts/fetch_models.sh --local-model NAME [NAME ...]
+# The second form is the only way local chat models get into the FULL profile (Phase 11 D1,
+# RB-07 section 4): the backend is stopped, the egress gateway and its resolver run with a
+# temporary allowlist that holds only the model registry, the models are pulled into the volume
+# of the model server, and the normal allowlist is restored whatever happens. The owner names
+# the models. Offline alternative: RB-07 section 4.2.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
+
+# Hosts of the model registry: the manifests and the storage its downloads redirect to.
+registry_hosts=(registry.ollama.ai dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com)
+allowlist='acl allowed_dst dstdomain api.openai.com'
+zone='  local-zone: "api.openai.com." transparent'
+
+maintenance() {
+  docker compose -f docker-compose.yml -f docker-compose.maintenance.yml \
+    --profile full --profile maintenance "$@"
+}
+
+restore_allowlist() {
+  local rc=$?
+  maintenance rm --stop --force model-fetch >/dev/null 2>&1 || true
+  if ! docker compose --profile full up --detach --wait --force-recreate unbound egress-gateway \
+    || ! docker compose --profile full exec -T egress-gateway grep -Fqx "$allowlist" /etc/squid/squid.conf; then
+    docker compose --profile full stop egress-gateway || true
+    echo "FAIL: the normal allowlist is not restored; the egress gateway is stopped" >&2
+    exit 1
+  fi
+  echo "PASS: the normal allowlist is active again"
+  if [[ "$backend_was_running" == yes ]]; then
+    docker compose --profile full up --detach --wait backend || rc=1
+  fi
+  rm -rf .cache/maintenance
+  exit "$rc"
+}
+
+fetch_local_models() {
+  local name host acl="acl allowed_dst dstdomain" zones=""
+  # shellcheck source=scripts/lib/stack.sh
+  source "$root/scripts/lib/stack.sh"
+  if [[ $# -eq 0 ]]; then
+    echo "usage: $0 --local-model NAME [NAME ...]" >&2
+    exit 2
+  fi
+  for name in "$@"; do
+    if [[ ! "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*(:[A-Za-z0-9._-]+)?$ ]]; then
+      echo "FAIL: not a model name: $name" >&2
+      exit 2
+    fi
+  done
+  if foreign_stack; then
+    echo "FAIL: the 'pf' stack belongs to another checkout; not touching it" >&2
+    exit 1
+  fi
+  for host in "${registry_hosts[@]}"; do
+    acl="$acl $host"
+    zones="$zones  local-zone: \"$host.\" transparent"$'\n'
+  done
+  # Derived from the real files, so that nothing but the allowlist differs.
+  grep -Fqx "$allowlist" infra/egress/squid.conf
+  grep -Fqx "$zone" infra/unbound/unbound.conf
+  mkdir -p .cache/maintenance
+  awk -v old="$allowlist" -v new="$acl" '$0 == old { print new; next } { print }' \
+    infra/egress/squid.conf >.cache/maintenance/squid.conf
+  ZONES="$zones" awk -v old="$zone" '$0 == old { printf "%s", ENVIRON["ZONES"]; next } { print }' \
+    infra/unbound/unbound.conf >.cache/maintenance/unbound.conf
+  chmod 0755 .cache/maintenance
+  chmod 0644 .cache/maintenance/squid.conf .cache/maintenance/unbound.conf
+
+  backend_was_running=no
+  if [[ -n "$(docker compose --profile full ps -q backend)" ]]; then backend_was_running=yes; fi
+  trap restore_allowlist EXIT
+  docker compose --profile full stop backend
+  maintenance build model-fetch
+  maintenance up --detach --wait --force-recreate unbound egress-gateway
+  echo "temporary allowlist: ${registry_hosts[*]}"
+  maintenance run --rm --no-deps model-fetch "$@"
+}
+
+if [[ "${1:-}" == --local-model ]]; then
+  shift
+  fetch_local_models "$@"
+  exit 0
+fi
 
 if [[ $# -eq 0 ]]; then
   set -- en_core_web_md

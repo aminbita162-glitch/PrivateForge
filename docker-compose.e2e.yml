@@ -9,6 +9,8 @@ services:
     environment:
       PF_ENV: test
       PF_PROVIDER_MODE: mock
+      # The specs count sends and look conversations up by their own titles.
+      PF_BACKGROUND_JOBS: "false"
       PF_MONTHLY_BUDGET_USD: "10"
 
   worker:

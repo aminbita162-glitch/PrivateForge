@@ -68,6 +68,7 @@ services:
       PF_KEK_KEYFILE: /run/secrets/kek_keyfile
       PF_MONTHLY_BUDGET_USD: ${PF_MONTHLY_BUDGET_USD:-0}
       PF_OLLAMA_URL: http://ollama:11434
+      PF_BACKGROUND_JOBS: ${PF_BACKGROUND_JOBS:-true}
       NO_PROXY: postgres,ollama,stt,tts,localhost,127.0.0.1
     secrets:
       - openai_api_key
