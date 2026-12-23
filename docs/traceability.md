@@ -88,3 +88,11 @@ Maps each requirement / gate to its implementation and its test or check.
 | C5 models, conversations, messages, search, usage routes | 7 | backend/app/api/v1/{chat,usage}.py, app/db/chatstore.py | backend/tests/chat_api/test_routes.py; route audit in tests/auth/test_guards.py | |
 | ADD-09 startup self-test, /admin/health | 7 | backend/app/services/selftest.py, app/api/v1/admin.py | backend/tests/chat_api/test_selftest.py; test_chat_sql.py | |
 | A1 platform overhead [D bounds] | 7 | tests/load/overhead_bench.py | CI net-db; strict bounds M-02 | |
+| D1 SPA structure, generated client (ADD-17), CSRF, no tokens in web storage | 8 | frontend/src/, scripts/gen_client.{sh,py}, frontend/src/lib/{csrf,storage}.ts | gen_client.sh --check; csrf.test.ts, storage.test.ts; eslint rule; scripts/check_bundle_storage.mjs; e2e 01-auth | |
+| D2 Trusted Types default policy (KG-032) | 8 | frontend/src/app/tt.ts | frontend/tests/trusted-types.test.ts; e2e 05-security (real sinks) | |
+| D3 login, TOTP, recovery, enrollment, chat, settings, locked page | 8 | frontend/src/features/, frontend/src/components/{LockedGate,ReauthForm}.tsx, frontend/src/lib/{sse,qr,branches.ts} | qr.test.ts, sse-parser.test.ts, sse-stream.test.ts, branches.test.ts; e2e 01-auth, 02-chat, 03-sessions, 08-locked | |
+| D4 markdown rendering, ADD-29 XSS corpus | 8 | frontend/src/components/Markdown.tsx, frontend/src/lib/markdown/ | markdown-sanitize.test.tsx; e2e 04-xss (tests/corpora/markdown_xss.json) | |
+| D5 fa/en catalogs, RTL, themes, ADD-28 accessibility | 8 | frontend/src/i18n/, frontend/src/index.css, frontend/src/hooks/useShortcuts.ts | i18n-parity.test.ts; e2e 06-a11y (axe), 07-rtl | |
+| D6 PWA shell | 8 | frontend/public/{sw.js,manifest.webmanifest} | e2e 09-sw | |
+| D7/D8 e2e harness and CI job | 8 | scripts/e2e.sh, docker-compose.e2e.yml, tests/e2e/ | CI job e2e | |
+| G14 (CSP/XSS part), G35 (part) | 8 | infra/caddy/Caddyfile, tests/e2e/helpers/test.ts | every e2e test fails on a CSP or Trusted Types violation; 05-security (headers, guard self-test) | ZAP: Phase 17 |
