@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Final
@@ -12,6 +13,8 @@ from app.services.files.store import (
     JOB_PROCESS,
     JOB_QUEUED,
     JOB_RUNNING,
+    ChunkRecord,
+    DocumentRecord,
     FileRecord,
     JobRecord,
 )
@@ -94,11 +97,43 @@ class MemoryFileStore:
         return [
             row
             for row in self.rows.values()
-            if row.scan_status == "PENDING" and row.created_at < older_than
+            if "PENDING" in (row.scan_status, row.parse_status) and row.created_at < older_than
         ]
 
     async def attached(self, file_id: uuid.UUID) -> bool:
         return file_id in self.attached_ids
+
+
+class MemoryDocumentStore:
+    """DocumentStore protocol over lists; status moves by compare-and-set."""
+
+    def __init__(self) -> None:
+        self.documents: dict[uuid.UUID, DocumentRecord] = {}
+        self.chunks: list[ChunkRecord] = []
+
+    async def document_of_file(self, file_id: uuid.UUID) -> DocumentRecord | None:
+        return next((row for row in self.documents.values() if row.file_id == file_id), None)
+
+    async def insert_document(self, row: DocumentRecord) -> None:
+        self.documents[row.id] = row
+
+    async def add_chunks(
+        self, document_id: uuid.UUID, rows: Sequence[ChunkRecord], old: str, new: str
+    ) -> bool:
+        document = self.documents[document_id]
+        if document.status != old:
+            return False
+        self.documents[document_id] = replace(document, status=new)
+        self.chunks += rows
+        return True
+
+    async def chunk_count(self, document_id: uuid.UUID) -> int:
+        return sum(chunk.document_id == document_id for chunk in self.chunks)
+
+    async def chunks_of_file(self, file_id: uuid.UUID, limit: int) -> list[ChunkRecord]:
+        document = await self.document_of_file(file_id)
+        rows = [row for row in self.chunks if document and row.document_id == document.id]
+        return sorted(rows, key=lambda row: row.idx)[:limit]
 
 
 class MemoryJobQueue:

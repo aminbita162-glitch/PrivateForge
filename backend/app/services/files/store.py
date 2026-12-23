@@ -134,7 +134,7 @@ class FileStore(Protocol):
         ...
 
     async def pending_files(self, older_than: datetime) -> list[FileRecord]:
-        """PENDING files older than the cutoff; reconciliation re-enqueues them."""
+        """Files with scan or parse PENDING, older than the cutoff (reconciliation)."""
         ...
 
     async def attached(self, file_id: uuid.UUID) -> bool:

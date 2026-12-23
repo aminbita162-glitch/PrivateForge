@@ -70,7 +70,7 @@ Sandbox = Callable[[str, Mapping[str, object], SandboxSpec], SandboxResult]
 log = structlog.get_logger("worker.files")
 
 
-def at_page(page: int) -> str:
+def at_page(page: int | str | None) -> str:
     return f"PAGE:{page}"
 
 
@@ -88,7 +88,8 @@ class FileProcessor:
 
     async def __call__(self, context: JobContext) -> None:
         file_id = uuid.UUID(str(context.payload["file_id"]))
-        first_page = int(str(context.payload.get("first_page", 0)))
+        asked = context.payload.get("first_page")
+        first_page = None if asked is None else int(str(asked))
         try:
             row = await context.files.file(file_id)
             if row is None or row.parse_status != PARSE_PENDING:
@@ -104,7 +105,7 @@ class FileProcessor:
             await context.files.set_scan(file_id, SCAN_PENDING, SCAN_ERROR)
             raise
 
-    async def _process(self, context: JobContext, row: FileRecord, first_page: int) -> None:
+    async def _process(self, context: JobContext, row: FileRecord, first_page: int | None) -> None:
         dek_id = await _file_dek(context.keys, row)
         content = await asyncio.to_thread(self.vault.read_bytes, row.id, row.object_key)
         if hashlib.sha256(content).digest() != row.sha256:
@@ -229,9 +230,12 @@ class FileProcessor:
     # -- documents -------------------------------------------------------------
 
     async def _document(
-        self, context: JobContext, row: FileRecord, dek_id: int, job: Path, first_page: int
+        self, context: JobContext, row: FileRecord, dek_id: int, job: Path, first_page: int | None
     ) -> None:
         document = await self._row(context, row, dek_id)
+        if first_page is None and document.status != READY:
+            # A job without a page (upload or reconciliation) goes on where the last one ended.
+            first_page = int(document.status.removeprefix(at_page("")))
         if document.status != READY and document.status != at_page(first_page):
             return  # A repeated job; the page it asks for is stored already.
         if document.status != READY:

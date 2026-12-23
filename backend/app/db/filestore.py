@@ -20,6 +20,7 @@ from app.services.files.store import (
     JOB_DONE,
     JOB_QUEUED,
     JOB_RUNNING,
+    PARSE_PENDING,
     SCAN_PENDING,
     ChunkRecord,
     DocumentRecord,
@@ -187,9 +188,9 @@ class SqlFileStore:
             return int((await conn.execute(query)).scalar_one()) > 0
 
     async def pending_files(self, older_than: datetime) -> list[FileRecord]:
-        """PENDING files whose job never appeared (reconciliation, D1)."""
+        """Files whose processing never finished, before or after the promotion."""
         query = select(*(_FILES.c[name] for name in _FILE_COLUMNS)).where(
-            _FILES.c.scan_status == SCAN_PENDING,
+            or_(_FILES.c.scan_status == SCAN_PENDING, _FILES.c.parse_status == PARSE_PENDING),
             _FILES.c.created_at < older_than,
         )
         async with self._engine.connect() as conn:
