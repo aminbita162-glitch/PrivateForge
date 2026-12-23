@@ -160,7 +160,11 @@ async def test_invalid_parents(chat: Chat) -> None:
 
 async def test_local_only_never_reaches_the_other_provider(chat: Chat) -> None:
     conversation = await chat.conversation("LOCAL_ONLY")
-    assert await refusal(chat.open(conversation)) == (503, "LOCAL_ONLY_REFUSED")
+    events = await chat.ask(conversation)
+    assert [event.data["code"] for event in events if event.name == "error"] == [
+        "PROVIDER_UNAVAILABLE"
+    ]
+    assert chat.mock.calls == 0
     events = await chat.ask(conversation, model_profile_id=LOCAL.id)
     assert events[-2].data == {"code": "PROVIDER_UNAVAILABLE", "retriable": False}
     assert (status_of(events), chat.mock.calls) == ("FAILED", 0)

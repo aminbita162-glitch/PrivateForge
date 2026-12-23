@@ -164,7 +164,9 @@ class ChatService:
             if known is not None:
                 return await self._repeat(known, digest)
             profile = await self._profile(request.model_profile_id or conversation.model_profile_id)
-            provider = self._parts.registry.provider_for(profile, conversation.sensitivity)
+            registry = self._parts.registry
+            decision = registry.decide(profile, conversation.sensitivity)
+            provider = registry.external(decision) if decision.external else registry.local()
             return await self._start(_Plan(conversation, request, digest, profile, provider))
 
     async def _repeat(self, known: IdempotencyRecord, digest: bytes) -> EventSource:

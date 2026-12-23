@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from decimal import ROUND_UP, Decimal
 from typing import Any, Final, Protocol, cast
@@ -19,7 +19,14 @@ from app.services.audit import AuditEvent
 from app.services.providers.base import ApiFlavor, Provider
 from app.services.providers.local import LocalProvider
 from app.services.providers.mock import MockProvider
-from app.services.router.policy import Target, route
+from app.services.router.policy import (
+    LOCAL_ONLY,
+    PolicyViolationError,
+    RoutingDecision,
+    Target,
+    level,
+    route,
+)
 
 UNSET: Final = "UNSET"
 DEFAULT_PROFILE: Final = "Fast"
@@ -113,19 +120,45 @@ class ProfileStore(Protocol):
 
 
 class ProviderRegistry:
-    """Hands out providers according to route(); no external provider object exists here."""
+    """Hands out providers; an external one only for a decision of route() (capability).
 
-    def __init__(self, settings: Settings, mock: MockProvider | None = None) -> None:
+    The OpenAI provider object is built on its first permitted use, so a LOCAL_ONLY request
+    never constructs or receives one.
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        mock: MockProvider | None = None,
+        openai_factory: Callable[[], Provider] | None = None,
+    ) -> None:
         self._mode = settings.provider_mode
+        self._external_enabled = settings.external_provider_enabled
         self.mock = mock
         if self._mode == "mock" and mock is None:
             self.mock = MockProvider(settings.env)
         self._local = LocalProvider()
+        self._openai_factory = openai_factory
+        self._openai: Provider | None = None
 
-    def provider_for(self, profile: ModelProfile, sensitivity: str) -> Provider:
-        target = route(profile.provider, sensitivity, self._mode)
-        if target is Target.LOCAL:
-            return self._local
-        if self.mock is None:
-            raise ApiError(503, "PROVIDER_UNAVAILABLE")
-        return self.mock
+    def decide(self, profile: ModelProfile, sensitivity: str) -> RoutingDecision:
+        return route(
+            profile.provider, sensitivity, self._mode, external_enabled=self._external_enabled
+        )
+
+    def local(self) -> Provider:
+        return self._local
+
+    def external(self, decision: RoutingDecision) -> Provider:
+        """The second check of the policy: independent of how the decision was made."""
+        if not decision.external or level(decision.sensitivity) >= level(LOCAL_ONLY):
+            raise PolicyViolationError
+        if decision.target is Target.MOCK:
+            if self.mock is None:
+                raise PolicyViolationError
+            return self.mock
+        if not self._external_enabled or self._openai_factory is None:
+            raise ApiError(503, "EXTERNAL_PROVIDER_DISABLED")
+        if self._openai is None:
+            self._openai = self._openai_factory()
+        return self._openai

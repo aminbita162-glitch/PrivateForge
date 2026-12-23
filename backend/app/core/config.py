@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     cors_enabled: bool = False
     cookie_secure: bool = True
     openai_store: bool = False
-    # Phase 7: external providers stay refused until the privacy gateway exists (Phase 10).
+    # Opt-in for the external provider; it is reachable only through the router (Phase 10).
     external_provider_enabled: bool = False
     # ADR-022: monthly cap in USD. 0 (default) refuses every priced request.
     monthly_budget_usd: Decimal = Field(default=Decimal(0), ge=0, le=100_000)

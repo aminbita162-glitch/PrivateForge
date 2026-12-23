@@ -11,13 +11,10 @@ import pytest
 from app.cli.main import build_parser
 from app.cli.ops import OpsContext, run_ops_command
 from app.core.clock import FrozenClock
-from app.core.config import Settings
 from app.core.crypto.registry import WrongKekError
-from app.core.errors import ApiError
-from app.services.providers.local import LocalProvider
-from app.services.providers.registry import ModelProfile, ProviderRegistry, enable_problems
+from app.services.providers.registry import ModelProfile, enable_problems
 from app.services.usage.budget import BudgetService
-from tests.usage.fakes import FAST, LOCAL, MemoryBudgetStore, MemoryProfileStore
+from tests.usage.fakes import LOCAL, MemoryBudgetStore, MemoryProfileStore
 
 SEED = ModelProfile(id=uuid.UUID(int=5), display_name="Fast", provider="openai")
 COMPLETE = (
@@ -121,20 +118,3 @@ async def test_budget_status_and_reset(console: Console, clock: FrozenClock) -> 
 def test_local_profiles_need_no_price() -> None:
     assert enable_problems(LOCAL) == []
     assert len(enable_problems(replace(LOCAL, provider="openai"))) == 3
-
-
-def test_route_policy() -> None:
-    """LOCAL_ONLY never leaves; the external provider is refused until Phase 10."""
-    mock = ProviderRegistry(Settings(env="test"))
-    openai = ProviderRegistry(Settings(env="test", provider_mode="openai"))
-    assert mock.provider_for(FAST, "SENSITIVE") is mock.mock
-    for registry in (mock, openai):
-        assert isinstance(registry.provider_for(LOCAL, "LOCAL_ONLY"), LocalProvider)
-        for sensitivity in ("LOCAL_ONLY", "unknown"):
-            with pytest.raises(ApiError) as caught:
-                registry.provider_for(FAST, sensitivity)
-            assert (caught.value.status_code, caught.value.code) == (503, "LOCAL_ONLY_REFUSED")
-    with pytest.raises(ApiError) as caught:
-        openai.provider_for(FAST, "PUBLIC")
-    assert caught.value.code == "EXTERNAL_PROVIDER_DISABLED"
-    assert openai.mock is None
