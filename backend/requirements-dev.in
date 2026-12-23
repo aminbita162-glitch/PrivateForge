@@ -9,4 +9,6 @@ pytest-asyncio==1.5.0
 pytest-cov==7.1.0
 pytest-randomly==5.1.0
 ruff==0.17.6
+types-pyyaml==6.0.12.20261122
+types-regex==2026.11.30.20261201
 types-zxcvbn==4.5.0.20261204
