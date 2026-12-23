@@ -1,10 +1,17 @@
-"""Restore placeholders in streamed text (C7.2): a pure state machine without I/O or logging."""
+"""Restore placeholders in streamed text (C7.2): a pure state machine and its async adapter.
+
+Nothing here logs: restored text holds original values.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import re
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
 from typing import Final
+
+from app.core.timing import Sleep
+from app.services.providers.base import DomainEvent, TextDelta
 
 HOLD_LIMIT: Final = 32
 HOLD_SECONDS: Final = 0.3
@@ -64,3 +71,41 @@ def restore(text: str, lookup: Lookup) -> str:
     """Return a complete text with every known placeholder restored."""
     machine = Depseudonymizer(lookup)
     return machine.feed(text) + machine.flush()
+
+
+async def restored(
+    events: AsyncGenerator[DomainEvent], machine: Depseudonymizer, sleep: Sleep
+) -> AsyncGenerator[DomainEvent]:
+    """Provider events with restored text.
+
+    Held text is released after HOLD_SECONDS without a delta and before every other event.
+    On cancellation the caller flushes the machine; `events` is closed by its owner.
+    """
+
+    async def following() -> DomainEvent | None:
+        return await anext(events, None)
+
+    pending = asyncio.create_task(following())
+    try:
+        while True:
+            if machine.holding:
+                timer = asyncio.ensure_future(sleep(HOLD_SECONDS))
+                try:
+                    await asyncio.wait({pending, timer}, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    timer.cancel()
+                if not pending.done():
+                    yield TextDelta(machine.flush())
+                    continue
+            event = await pending
+            text = machine.feed(event.text) if isinstance(event, TextDelta) else machine.flush()
+            if text:
+                yield TextDelta(text)
+            if event is None:
+                return
+            if not isinstance(event, TextDelta):
+                yield event
+            pending = asyncio.create_task(following())
+    finally:
+        pending.cancel()
+        await asyncio.wait({pending})
