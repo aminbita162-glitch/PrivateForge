@@ -16,7 +16,7 @@ is the CI run on that commit.
 | 08 | FRONTEND SPA | DONE | 2026-12-23 | `2150a01` (tag `phase-08`) | [run 51223322462](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51223322462) | G14 (CSP/XSS e2e; ZAP Phase 17), G35 partial, A5 frontend logic coverage, ADD-17, ADD-28 (axe), ADD-29 (XSS corpus) |
 | 09 | REDACTOR ENGINE | DONE | 2026-12-23 | `0c59ea2` (tag `phase-09`) | [run 51240756917](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51240756917) | A8, G17, G18, G41, ADD-19 (77.4%, one run), ADD-22, ADD-23, A5 privacy coverage (98.5% line, 95.3% branch) |
 | 10 | PRIVACY GATEWAY INTEGRATION AND ROUTER | DONE | 2026-12-23 | `cc5531a` (tag `phase-10`) | [run 51261397312](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51261397312) | G04, G05 (code part; capture A3: Phase 11), G06, G19, G21, G31 (job), G34, G38 (attestation part), CH-10, ADD-20 (canary runs in `net.sh db`; nightly schedule later) |
-| 11 | LOCAL MODEL (FULL PROFILE), LOCAL_ONLY PROOF | PENDING | | | | |
+| 11 | LOCAL MODEL (FULL PROFILE), LOCAL_ONLY PROOF | DONE | 2026-12-23 | `81a4748` (tag `phase-11`) | [run 51420139611](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51420139611) | A3 (CI capture; real host rerun: L-06 PENDING), G05, CH-5, E6/E16 for ollama (stub in CI; real server: L-07 PENDING), G23 (partial) |
 | 12 | FILES, IMAGES, SCREENSHOTS, DOCUMENTS | PENDING | | | | |
 | 13 | RAG, MEMORY, PROJECTS, REPOSITORY IMPORT, TEMPORARY CHAT | PENDING | | | | |
 | 14 | VOICE (DICTATION AND READ-ALOUD, LOCAL ONLY) | PENDING | | | | |
