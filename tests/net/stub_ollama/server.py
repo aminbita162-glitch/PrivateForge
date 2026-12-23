@@ -22,6 +22,9 @@ NANOSECONDS_PER_TOKEN = 1_000_000
 
 JsonObject = dict[str, object]
 
+#: One entry per accepted chat request, so a test can prove that a job really ran.
+CHAT_CALLS: list[str] = []
+
 
 def configured_models() -> list[str]:
     """Return the model names this server claims to have installed."""
@@ -116,7 +119,9 @@ class StubHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         """Answer the health, version and model list requests."""
-        if self.path == "/api/version":
+        if self.path == "/stub/chat-count":
+            self._send_json(HTTPStatus.OK, {"count": len(CHAT_CALLS)})
+        elif self.path == "/api/version":
             self._send_json(HTTPStatus.OK, {"version": VERSION})
         elif self.path == "/api/tags":
             models = [self._tag_entry(name) for name in configured_models()]
@@ -137,7 +142,12 @@ class StubHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"model '{model}' not found"})
         elif self.path == "/api/show":
             self._send_json(HTTPStatus.OK, self._model_details(model))
-        elif payload.get("stream", True) is False:
+        else:
+            CHAT_CALLS.append(model)
+            self._send_chat(model, payload)
+
+    def _send_chat(self, model: str, payload: JsonObject) -> None:
+        if payload.get("stream", True) is False:
             answer = joined_answer(list(chat_events(model, payload)))
             self._send_json(HTTPStatus.OK, answer)
         else:
