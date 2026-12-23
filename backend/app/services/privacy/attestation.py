@@ -22,11 +22,10 @@ from typing import Final
 
 from app.core.crypto.compare import secure_compare
 from app.services.audit import rfc3339_micros
+from app.services.privacy.ruleset import POLICY_VERSION
 
 #: Chain name in audit_checkpoints.
 CHAIN_EGRESS: Final = "egress_audit"
-#: Version of the routing and masking policy that a row was decided under.
-POLICY_VERSION: Final = "1"
 
 #: attest_key_id -> K_audit generation; None when the key is unknown.
 type KeyLookup = Callable[[int], bytes | None]
