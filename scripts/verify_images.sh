@@ -29,7 +29,9 @@ while read -r name ref; do
     continue
   fi
   echo "PASS: $name: digest resolves, linux/$platforms"
-done < <(awk '!/^#/ && NF >= 3 { print $1 " " $2 "@" $3 }' "$lock")
+  # Without the tag: given both, docker looks the tag up and fails once upstream has moved it,
+  # although the pinned digest still resolves.
+done < <(awk '!/^#/ && NF >= 3 { sub(/:[^:\/]*$/, "", $2); print $1 " " $2 "@" $3 }' "$lock")
 
 if [[ $count -eq 0 ]]; then
   echo "verify_images: no pins found in $lock" >&2
