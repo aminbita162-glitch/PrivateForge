@@ -1,0 +1,14 @@
+{
+  "corpora_sha256": "36c0c0fc19c124ed74568e3ae3bc0275064e149d9aa4d6ad606d689ac4342d5b",
+  "ruleset_hash": "d455174abe4f8b9ce5231f16f02a60e8dceea6397bf45214b5e1bdf99f88f367",
+  "metrics": {
+    "secrets_recall": 100.0,
+    "structured_recall": 100.0,
+    "names_addresses_recall": 96.5,
+    "person_recall": 94.167,
+    "precision": 100.0,
+    "coding_recall": 100.0,
+    "coding_precision": 100.0,
+    "adversarial_recall": 100.0
+  }
+}
