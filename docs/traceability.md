@@ -96,3 +96,12 @@ Maps each requirement / gate to its implementation and its test or check.
 | D6 PWA shell | 8 | frontend/public/{sw.js,manifest.webmanifest} | e2e 09-sw | |
 | D7/D8 e2e harness and CI job | 8 | scripts/e2e.sh, docker-compose.e2e.yml, tests/e2e/ | CI job e2e | |
 | G14 (CSP/XSS part), G35 (part) | 8 | infra/caddy/Caddyfile, tests/e2e/helpers/test.ts | every e2e test fails on a CSP or Trusted Types violation; 05-security (headers, guard self-test) | ZAP: Phase 17 |
+| C7 detection layers, normalization, overlap rules | 9 | backend/app/services/privacy/{normalize,engine,ruleset}.py, detectors/, rules/*.yaml | backend/tests/privacy/test_{normalize,signatures,layers,persian,ner,engine,ruleset}.py | |
+| C7 masking of class S and class P (map: Phase 10) | 9 | backend/app/services/privacy/masker.py | test_engine.py (idempotence, no secret in the output, stable placeholders) | |
+| C7 fail-closed on error or 2 s timeout | 9 | backend/app/services/privacy/pool.py | test_pool.py | routes: Phase 10 |
+| C7.3 coding profile, G41 | 9 | backend/app/services/privacy/coding_profile.py | test_engine.py; redact-eval (code_corpus) | |
+| C7.4 honeytokens (generation) | 9 | backend/app/services/privacy/honeytokens.py | test_honeytokens.py | nightly canary: later phase |
+| A8/G17 recall and precision, G18 Persian identifiers, ADD-23 | 9 | backend/app/services/privacy/evaluation.py, app/cli/privacy.py, tests/corpora/{generate.py,baseline.json} | CI step backend-redact-eval; test_evaluation.py | |
+| ADD-22 ReDoS gate | 9 | backend/app/services/privacy/rules/*.yaml | test_redos.py | |
+| ADD-19 mutation testing | 9 | scripts/mutation.{sh,py}, .github/workflows/nightly.yml | docs/verify.md, Phase 9 notes | required: Phase 17 |
+| D6 log scrubber on the shared rules | 9 | backend/app/core/logging.py | backend/tests/test_logging.py | |

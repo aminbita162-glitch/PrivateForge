@@ -30,3 +30,4 @@
 | [ADR-025](adr-025-build-attestation-lite.md) | Build attestation lite | Accepted |
 | [ADR-026](adr-026-single-backend-process.md) | Single backend process (DEV-5) | Accepted |
 | [ADR-027](adr-027-host-class-gates.md) | Host-class gates and macOS-dev/Linux-prod split (DEV-1) | Accepted |
+| [ADR-028](adr-028-ner-model.md) | spaCy model for English names | Accepted |

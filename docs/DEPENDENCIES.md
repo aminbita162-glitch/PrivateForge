@@ -28,6 +28,10 @@ classifiers, npm `license`).
 | uuid-utils | 1.3.0 | UUIDv7 (B5) | BSD-3-Clause | 2 |
 | uvicorn | 0.55.0 | ASGI server, one process (B5, B7) | BSD-3-Clause | 2 |
 | zxcvbn | 4.5.0 | password strength estimate, offline (B5, C4) | MIT | 6 |
+| presidio-analyzer | 2.2.366 | recognizer framework of the redactor (B5, Phase 9 D1) | MIT | 9 |
+| spacy | 3.8.18 | English named entities (B5, Phase 9 D1; 3.8.21 is younger than 14 days) | MIT | 9 |
+| regex | 2026.12.2 | rule patterns with a per-match timeout (Phase 9 D2) | Apache-2.0 AND CNRI-Python (KG-033) | 9 |
+| pyyaml | 6.0.4 | rules files (Phase 9 D2; 6.0.5 is younger than 14 days) | MIT | 9 |
 
 Phase 5 transitives of the crypto stack (pulled by argon2-cffi/cryptography,
 licenses from PyPI metadata): argon2-cffi-bindings 26.2.0 (MIT), cffi 2.1.1
@@ -58,6 +62,9 @@ sqlalchemy `[asyncio]` extra is expressed as an explicit companion pin.
 | ruff | 0.17.6 | lint + format (B5) | MIT | 2 |
 | mypy | 2.4.1 | strict type check (B5) | MIT | 2 |
 | types-zxcvbn | 4.5.0.20261204 | type stubs of zxcvbn (companion, KG-021) | Apache-2.0 | 6 |
+| types-pyyaml | 6.0.12.20261122 | type stubs for mypy --strict (companion, KG-033) | Apache-2.0 | 9 |
+| types-regex | 2026.11.30.20261201 | type stubs for mypy --strict (companion, KG-033) | Apache-2.0 | 9 |
+| mutmut | 3.10.0 | mutation testing of the privacy package (ADD-19) | BSD-3-Clause | 9 |
 
 ## Backend toolchain (backend/requirements-tools.in)
 
@@ -145,9 +152,12 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | Name | Version | Purpose | License | Phase added |
 | --- | --- | --- | --- | --- |
 | actions/upload-artifact | v7.0.2 (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`) | upload secret-free squid/unbound logs (Phase 3 D6) | MIT | 3 |
+| actions/cache | v6.1.0 (`55cc8345863c7cc4c66a329aec7e433d2d1c52a9`) | language model cache, keyed by the hash of `infra/models.lock` (Phase 9) | MIT | 9 |
 
 ## Vendored data (infra/models.lock, Phase 6)
 
 | Name | Version | Purpose | License | Phase added |
 | --- | --- | --- | --- | --- |
 | SecLists `Pwdb_top-1000000.txt` | commit `0aa4d39c6516e68840ed1c0a10a763d2710a7c1d` | common-password check (C4); `scripts/fetch_data.sh` keeps the entries of 14 or more characters in `backend/app/services/auth/common_passwords.txt` | MIT | 6 |
+| en_core_web_md | 3.8.0 | English model in the images, `/opt/models` (ADR-028); not vendored in the repository | MIT | 9 |
+| en_core_web_lg | 3.8.0 | benchmark candidate only (ADR-028); in no image | MIT | 9 |

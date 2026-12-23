@@ -1,0 +1,31 @@
+name: Nightly
+
+# Long checks outside the push pipeline: mutation testing of the privacy package
+# (ADD-19, scripts/mutation.sh). Required from Phase 17.
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LC_ALL: C.UTF-8
+  TZ: UTC
+
+jobs:
+  mutation:
+    name: mutation
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install hashed requirements
+        run: scripts/backend.sh install
+      - name: Mutation score of the privacy package
+        run: scripts/mutation.sh

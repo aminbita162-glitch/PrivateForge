@@ -32,6 +32,15 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | nft scope | Every drop rule matches `br-pf-*` (or `ct status dnat` + dport 8443); the runner keeps its connectivity (later CI steps and artifact upload succeed). |
 | Docker embedded DNS on internal networks | Containers attached only to internal networks get no external resolution (E7, E16). |
 
+## Phase 9 verification notes
+
+| Item | Result |
+| --- | --- |
+| Redaction metrics (A8, G17, G18, G41, ADD-23) | `scripts/backend.sh redact-eval`, 1938 generated texts: secrets recall 100%, structured IDs 100%, names and addresses 96.5% (names 94.2%), precision 100%; coding corpus recall 100%, precision 100%; adversarial unicode recall 100%. Eight other generator seeds also met every threshold. Limits of these numbers: KG-034. |
+| Mutation score of the privacy package (ADD-19) | One run of `scripts/mutation.sh` with mutmut 3.10.0 on 2026-12-23: 1160 of 1499 mutants killed = 77.4% (threshold 60%); 254 survived, 84 without a test (mostly `pool.py`, whose worker processes the tool cannot observe). |
+| ReDoS gate (ADD-22) | Every rule finishes within 2 s on 51 repeated patterns of 50,000 characters (`test_redos.py`). |
+| Wheels | spaCy, Presidio and all other locked packages have wheels for x86_64 and aarch64 (`scripts/verify_wheels.sh`). |
+
 ## Host-class gates ([L] / [M])
 
 | ID | Gate | Phase | Status | Owner instructions |
