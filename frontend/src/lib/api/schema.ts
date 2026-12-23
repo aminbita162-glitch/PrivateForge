@@ -2,7 +2,7 @@
 
 export interface AdminHealthReply {
   checks: Record<string, "ok" | "failed" | "pending" | "disabled">;
-  external_providers: "locked";
+  external_providers: "locked" | "available";
   reasons: string[];
 }
 
@@ -34,11 +34,44 @@ export interface ConversationPatch {
   archived?: boolean;
   model_profile_id?: string | null;
   pinned?: boolean;
+  sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
   title?: string | null;
 }
 
 export interface ConversationsReply {
   conversations: ConversationItem[];
+}
+
+export interface EgressAuditReply {
+  broken_id: number | null;
+  chain_ok: boolean;
+  checked: number;
+  detached: number;
+  items: EgressItem[];
+}
+
+export interface EgressItem {
+  conversation_id: string | null;
+  id: number;
+  model_id: string | null;
+  payload_sha256: string | null;
+  provider: string | null;
+  redaction_counts: Record<string, number> | null;
+  sensitivity: string | null;
+  status: string | null;
+  ts: string;
+  verified: boolean;
+}
+
+export interface EgressPreviewReply {
+  counts: Record<string, number>;
+  external: boolean;
+  model_id: string;
+  payload_sha256: string | null;
+  provider: string;
+  secrets_masked: number;
+  sensitivity: string;
+  turns: PreviewTurn[];
 }
 
 export interface EnrollReply {
@@ -118,6 +151,11 @@ export interface ModelsReply {
 export interface PasswordBody {
   current_password: string;
   new_password: string;
+}
+
+export interface PreviewTurn {
+  content: string;
+  role: string;
 }
 
 export interface ReauthBody {
@@ -208,6 +246,7 @@ export interface WindowItem {
 }
 
 export const ROUTE_PATHS = [
+  "/api/v1/admin/egress-audit",
   "/api/v1/admin/health",
   "/api/v1/auth/login",
   "/api/v1/auth/login/totp",
@@ -226,6 +265,7 @@ export const ROUTE_PATHS = [
   "/api/v1/conversations/{conversation_id}/tree",
   "/api/v1/health",
   "/api/v1/messages/{message_id}/cancel",
+  "/api/v1/messages/{message_id}/egress-preview",
   "/api/v1/messages/{message_id}/resume",
   "/api/v1/models",
   "/api/v1/search",

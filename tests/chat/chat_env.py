@@ -10,7 +10,7 @@ import asyncio
 import io
 import os
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from decimal import Decimal
@@ -33,12 +33,16 @@ from app.services.auth.service import AuthService
 from app.services.auth.store import UserRecord
 from app.services.auth.tokens import csrf_token
 from app.services.chat.service import ChatService
+from app.services.privacy.coding_profile import Profile
+from app.services.privacy.detectors.watchlist import WatchTerm
+from app.services.privacy.engine import PrivacyEngine, Span
+from app.services.privacy.ruleset import default_ruleset
 from app.services.usage.budget import BudgetService
 
 USER_AGENT = "chat-tests"
 _WIPE = (
     "TRUNCATE users, conversations, usage_ledger, budget_state, key_registry, audit_log,"
-    " system_prompts, projects CASCADE"
+    " egress_audit, system_prompts, projects CASCADE"
 )
 _RESET_PROFILES = (
     "UPDATE model_profiles SET is_enabled = false, model_id = 'UNSET', params = '{}',"
@@ -122,9 +126,36 @@ class Env:
         }
 
 
+class RulesInProcess:
+    """The detection rules without worker processes and language model: starts at once."""
+
+    def __init__(self) -> None:
+        self._engine = PrivacyEngine(default_ruleset())
+
+    def start(self) -> None:
+        """Nothing to start."""
+
+    def wait_ready(self) -> None:
+        """Always ready."""
+
+    def analyze(
+        self, text: str, profile: Profile | None = None, watchlist: Sequence[WatchTerm] = ()
+    ) -> list[Span]:
+        return self._engine.analyze(text, profile, watchlist)
+
+    def close(self) -> None:
+        """Nothing to stop."""
+
+
 @asynccontextmanager
-async def running_env(directory: Path, monthly_usd: int = 1000) -> AsyncIterator[Env]:
-    """Clean tables, initialized keys and an application inside its lifespan."""
+async def running_env(
+    directory: Path, monthly_usd: int = 1000, *, worker_pool: bool = False
+) -> AsyncIterator[Env]:
+    """Clean tables, initialized keys and an application inside its lifespan.
+
+    `worker_pool` uses the redactor of production: two processes with the language model
+    (PF_REDACTOR_MODEL); it needs several seconds to start.
+    """
     configure_logging(stream=io.StringIO())
     for name in ("pepper", "kek"):
         (directory / name).write_bytes(secrets.token_bytes(32))
@@ -138,6 +169,8 @@ async def running_env(directory: Path, monthly_usd: int = 1000) -> AsyncIterator
     )
     owner = create_db_engine(settings, user=MIGRATION_USER)
     app = create_app(settings=settings, log_stream=io.StringIO())
+    if not worker_pool:
+        app.state.redactor_pool._pool = RulesInProcess()
     env = Env(settings, app, owner)
     await env.as_owner(_WIPE, _RESET_PROFILES, _ENABLE_FAST)
     keys = app.state.key_manager.keys
@@ -145,6 +178,7 @@ async def running_env(directory: Path, monthly_usd: int = 1000) -> AsyncIterator
     await keys.initialize((directory / "kek").read_bytes())
     try:
         async with app.router.lifespan_context(app):
+            await asyncio.to_thread(app.state.redactor_pool.wait_ready)
             yield env
     finally:
         await env.as_owner(_WIPE, _RESET_PROFILES)

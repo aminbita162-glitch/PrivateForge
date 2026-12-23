@@ -25,6 +25,7 @@ class ErrorCode(StrEnum):
     PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
     CLIENT_SLOW = "CLIENT_SLOW"
     STREAM_INTERRUPTED = "STREAM_INTERRUPTED"
+    PRIVACY_BLOCKED = "PRIVACY_BLOCKED"
 
 
 #: Automatic retries before the first chunk (C6: at most 2; C12: a timeout only once).

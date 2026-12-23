@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Final
+from typing import Final, Protocol
 
 from app.core.crypto.compare import secure_compare
 from app.services.audit import rfc3339_micros
@@ -99,6 +99,34 @@ class EgressReport:
     @property
     def ok(self) -> bool:
         return self.broken_id is None
+
+
+@dataclass(frozen=True)
+class EgressEntry:
+    """A stored row as the owner sees it; `verified` is its place in the chain."""
+
+    id: int
+    ts: datetime
+    conversation_id: uuid.UUID | None
+    provider: str | None
+    model_id: str | None
+    sensitivity: str | None
+    redaction_counts: Mapping[str, int] | None
+    payload_sha256: bytes | None
+    status: str | None
+    verified: bool
+
+
+@dataclass(frozen=True)
+class EgressPage:
+    """The newest rows and the result for the whole chain."""
+
+    entries: list[EgressEntry]
+    report: EgressReport
+
+
+class EgressReader(Protocol):
+    async def page(self, limit: int) -> EgressPage: ...
 
 
 @dataclass

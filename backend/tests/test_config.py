@@ -38,7 +38,6 @@ def test_minimal_safe_production() -> None:
         ({"cookie_secure": False}, "COOKIE_INSECURE"),
         ({**PROD_OPENAI, "cookie_secure": False}, "COOKIE_INSECURE"),
         ({"openai_store": True}, "OPENAI_STORE_NOT_FALSE"),
-        ({"external_provider_enabled": True}, "EXTERNAL_PROVIDER_WITHOUT_PRIVACY_GATEWAY"),
         ({"env": "production", "provider_mode": "openai"}, "MISSING_KEK"),
     ],
 )
@@ -46,6 +45,11 @@ def test_unsafe_combinations_are_refused(overrides: dict[str, object], reason: s
     with pytest.raises(ValidationError) as excinfo:
         Settings.model_validate(overrides)
     assert reason in str(excinfo.value)
+
+
+def test_the_external_provider_is_an_explicit_choice() -> None:
+    assert Settings().external_provider_enabled is False
+    assert unsafe_reasons(Settings(external_provider_enabled=True)) == []
 
 
 def test_attended_production_needs_no_keyfile() -> None:

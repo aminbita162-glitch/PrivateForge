@@ -12,15 +12,18 @@ from app.core.config import Settings
 from app.core.crypto.registry import KeyService
 from app.services.audit import Action
 from app.services.privacy.attestation import EgressStatus
-from app.services.privacy.engine import PrivacyEngine
-from app.services.privacy.gateway import GatewayParts, Outgoing, PrivacyGateway
-from app.services.privacy.pseudonyms import PseudonymService
-from app.services.privacy.redaction import Analyzer, PrivacyError, Redactor
-from app.services.privacy.ruleset import default_ruleset
+from app.services.privacy.gateway import Outgoing, PrivacyGateway
+from app.services.privacy.redaction import Analyzer, PrivacyError
 from app.services.providers.base import Payload, Turn
 from app.services.providers.registry import ProviderRegistry
 from app.services.router.policy import PolicyViolationError, RoutingDecision, Target
-from tests.privacy.fakes import FixedSensitivity, MemoryAudit, MemoryEgress, MemoryPseudonymStore
+from tests.privacy.fakes import (
+    FixedSensitivity,
+    MemoryAudit,
+    MemoryEgress,
+    MemoryPseudonymStore,
+    PrivacyWorld,
+)
 from tests.privacy.test_redaction import BrokenAnalyzer
 
 ONE = uuid.UUID(int=1)
@@ -51,20 +54,11 @@ class Gate:
 
 
 def make_gate(keys: KeyService, analyzer: Analyzer | None = None) -> Gate:
-    pseudonyms, egress, audit = MemoryPseudonymStore(), MemoryEgress(), MemoryAudit()
     stored = FixedSensitivity("SENSITIVE")
-    gateway = PrivacyGateway(
-        GatewayParts(
-            redactor=Redactor(analyzer or PrivacyEngine(default_ruleset()), b"p" * 32),
-            pseudonyms=PseudonymService(pseudonyms, keys),
-            egress=egress,
-            audit=audit,
-            sensitivities=stored,
-            ruleset_hash=b"r" * 32,
-        )
-    )
+    world = PrivacyWorld(stored)
     registry = ProviderRegistry(Settings(env="test"))
-    return Gate(gateway, pseudonyms, egress, audit, stored, registry)
+    gateway = world.gateway(keys, analyzer)
+    return Gate(gateway, world.pseudonyms, world.egress, world.audit, stored, registry)
 
 
 @pytest.fixture

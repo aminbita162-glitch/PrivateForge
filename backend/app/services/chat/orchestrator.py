@@ -20,13 +20,17 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.clock import Clock
 from app.core.crypto.aead import CryptoError
+from app.core.crypto.columns import JSONValue
+from app.core.errors import ApiError
 from app.core.timing import Sleep, within
 from app.services.chat.context import TokenCounter
 from app.services.chat.events import (
     PING,
+    REPORT_SEQ,
     Outcome,
     SseEvent,
     closing_events,
+    report_event,
     start_event,
     token_event,
 )
@@ -38,7 +42,10 @@ from app.services.chat.states import (
 )
 from app.services.chat.store import ChatStore, MessageRecord, Release
 from app.services.chat.vault import Vault
+from app.services.privacy.depseudonymizer import Depseudonymizer, Lookup, restored
+from app.services.privacy.redaction import Report
 from app.services.providers.base import (
+    DomainEvent,
     Done,
     ErrorCode,
     Payload,
@@ -86,7 +93,11 @@ class StreamJob:
     payload: Payload
     tokens_in: int
     profile: ModelProfile
-    provider: Provider
+    #: Second policy layer and audit; hands out the provider right before the send.
+    release_provider: Callable[[], Awaitable[Provider]]
+    #: Originals of the placeholders of this conversation.
+    lookup: Lookup
+    report: Report
     reservation: Reservation | None
     user_id: uuid.UUID
     #: Frees the conversation lock and the stream slot.
@@ -210,10 +221,38 @@ class LiveStream:
         parts, job = self.parts, self.job
         await self._to_streaming()
         self._publish(start_event(job.message.id))
+        await self._publish_report()
+        try:
+            provider = await job.release_provider()
+        except (ApiError, *STORE_ERRORS) as exc:
+            log.error("stream.privacy_blocked", error_type=type(exc).__name__)
+            return self._broken(ErrorCode.PRIVACY_BLOCKED)
         self._sent = True
-        stream = stream_with_retry(
-            job.provider, job.payload, sleep=parts.sleep, jitter=parts.jitter
-        )
+        stream = stream_with_retry(provider, job.payload, sleep=parts.sleep, jitter=parts.jitter)
+        machine = Depseudonymizer(job.lookup)
+        async with aclosing(stream) as events:
+            try:
+                return await self._receive(restored(events, machine, parts.sleep))
+            finally:
+                # Cancelled while text was held: it was received, so it is kept.
+                if machine.holding:
+                    self._add_text(machine.flush())
+
+    async def _publish_report(self) -> None:
+        """privacy.report, stored like text so that a replay has the same events."""
+        report, message_id = self.job.report, self.job.message.id
+        if not report.counts:
+            return
+        data: dict[str, JSONValue] = {
+            # Sorted like the stored JSON: live and replayed events are the same bytes.
+            "counts": dict(sorted(report.counts.items())),
+            "secrets_masked": report.secrets_masked,
+        }
+        sealed = await self.parts.vault.seal_report(self.job.dek_id, message_id, REPORT_SEQ, data)
+        await self.parts.store.insert_chunk(message_id, REPORT_SEQ, sealed)
+        self._publish(report_event(REPORT_SEQ, data))
+
+    async def _receive(self, stream: AsyncGenerator[DomainEvent]) -> Outcome:
         async with aclosing(stream) as events:
             async for event in events:
                 if isinstance(event, TextDelta):

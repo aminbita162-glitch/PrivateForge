@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 
+from app.core.crypto.registry import KeyService
 from app.services.audit import AuditEvent
-from app.services.privacy.attestation import EgressRecord
-from app.services.privacy.pseudonyms import PseudonymRow
+from app.services.privacy.attestation import EgressPage, EgressRecord, EgressReport
+from app.services.privacy.engine import PrivacyEngine, Span
+from app.services.privacy.gateway import GatewayParts, PrivacyGateway, SensitivitySource
+from app.services.privacy.pseudonyms import PseudonymRow, PseudonymService
+from app.services.privacy.redaction import Analyzer, Redactor
+from app.services.privacy.ruleset import default_ruleset
 
 
 class MemoryPseudonymStore:
@@ -58,6 +64,49 @@ class MemoryAudit:
 
     async def append(self, event: AuditEvent) -> None:
         self.events.append(event)
+
+
+class MemoryEgressPages:
+    """GET /admin/egress-audit without a database."""
+
+    async def page(self, limit: int) -> EgressPage:
+        return EgressPage([], EgressReport(0, 0, None))
+
+
+async def ready() -> bool:
+    return True
+
+
+async def inline(analyze: Callable[[str], list[Span]], text: str) -> list[Span]:
+    """No thread: the number of event loop turns must not depend on the machine."""
+    return analyze(text)
+
+
+def inline_redactor(analyzer: Analyzer) -> Redactor:
+    return Redactor(analyzer, b"p" * 32, run=inline)
+
+
+@dataclass
+class PrivacyWorld:
+    """A real engine (without the language model) and in-memory stores."""
+
+    sensitivities: SensitivitySource
+    pseudonyms: MemoryPseudonymStore = field(default_factory=MemoryPseudonymStore)
+    egress: MemoryEgress = field(default_factory=MemoryEgress)
+    audit: MemoryAudit = field(default_factory=MemoryAudit)
+
+    def gateway(self, keys: KeyService, analyzer: Analyzer | None = None) -> PrivacyGateway:
+        return PrivacyGateway(
+            GatewayParts(
+                redactor=inline_redactor(analyzer or PrivacyEngine(default_ruleset())),
+                pseudonyms=PseudonymService(self.pseudonyms, keys),
+                egress=self.egress,
+                audit=self.audit,
+                sensitivities=self.sensitivities,
+                external_ready=ready,
+                ruleset_hash=bytes.fromhex(default_ruleset().ruleset_hash),
+            )
+        )
 
 
 class FixedSensitivity:

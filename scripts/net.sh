@@ -143,7 +143,10 @@ case "$cmd" in
       -e PF_DB_HOST=postgres -e PF_DB_PORT=5432 -e PF_DB_NAME=pf -e PF_DB_USER=pf_app
       -e PF_DB_PASSWORD_FILE=/work/run/secrets/db_password
       -e PF_DB_CA_FILE=/work/run/certs/ca.pem
+      -e PF_REDACTOR_MODEL=/work/.cache/models/en_core_web_md
     )
+    # Phase 10: the worker pool of the redactor loads the pinned language model.
+    scripts/fetch_models.sh en_core_web_md
     db_run() {
       docker run --rm --network pf_net_data --user "$(id -u):$(id -g)" --group-add 10100 \
         -e HOME=/tmp -e LC_ALL=C.UTF-8 -e TZ=UTC -e PYTHONDONTWRITEBYTECODE=1 \

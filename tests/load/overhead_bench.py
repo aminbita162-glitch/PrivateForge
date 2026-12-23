@@ -59,7 +59,7 @@ async def measure() -> tuple[float, list[float]]:
     samples: list[float] = []
     with tempfile.TemporaryDirectory() as directory:
         async with (
-            running_env(Path(directory), monthly_usd=100_000) as env,
+            running_env(Path(directory), monthly_usd=100_000, worker_pool=True) as env,
             serving(env.app) as port,
         ):
             for _ in range(USERS):

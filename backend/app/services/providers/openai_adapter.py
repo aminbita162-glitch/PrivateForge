@@ -58,6 +58,8 @@ from app.services.providers.base import (
     Usage,
 )
 
+#: The only external host the egress gateway admits.
+OPENAI_BASE_URL: Final = "https://api.openai.com/v1"
 CONNECT_TIMEOUT_S: Final = 10.0
 READ_TIMEOUT_S: Final = 120.0
 REASONING_READ_TIMEOUT_S: Final = 600.0

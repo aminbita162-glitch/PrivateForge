@@ -17,6 +17,8 @@ from app.services.providers.base import is_retriable
 
 PING: Final = b": ping\n\n"
 START_SEQ: Final = 1
+#: privacy.report directly follows message.start when something was replaced.
+REPORT_SEQ: Final = 2
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,11 @@ class Outcome:
 def start_event(message_id: uuid.UUID) -> SseEvent:
     data = {"id": str(message_id), "status": Status.STREAMING.value}
     return SseEvent(START_SEQ, "message.start", data)
+
+
+def report_event(seq: int, data: Mapping[str, object]) -> SseEvent:
+    """What the gateway replaced: {counts, secrets_masked}."""
+    return SseEvent(seq, "privacy.report", data)
 
 
 def token_event(seq: int, text: str) -> SseEvent:

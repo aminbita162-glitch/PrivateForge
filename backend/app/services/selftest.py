@@ -1,8 +1,8 @@
 """Startup self-test (ADD-09, B7): facts that must hold before anything may be sent outside.
 
-Checks: no direct internet route, TLS on the database connection, KEK loaded. The proxy path
-is checked once external providers can be enabled (Phase 10). Any failure locks the external
-providers; local operation continues.
+Checks: no direct internet route, the egress proxy answers (only when the external provider is
+enabled), TLS on the database connection, KEK loaded. Everything must be "ok" before a send:
+any other result locks the external providers; local operation continues.
 """
 
 from __future__ import annotations
@@ -38,6 +38,18 @@ async def direct_route_exists() -> bool:
     return True
 
 
+async def proxy_reachable(address: str) -> bool:
+    """True when the egress proxy accepts a TCP connection; nothing is sent."""
+    host, _, port = address.rpartition(":")
+    try:
+        async with asyncio.timeout(PROBE_TIMEOUT_S):
+            _, writer = await asyncio.open_connection(host, int(port))
+    except (OSError, ValueError):
+        return False
+    writer.close()
+    return True
+
+
 async def database_uses_tls(engine: AsyncEngine | None) -> bool:
     if engine is None:
         return False
@@ -54,6 +66,8 @@ class SelfTest:
     db_tls: Callable[[], Awaitable[bool]]
     unlocked: Callable[[], bool]
     probe: Callable[[], Awaitable[bool]] = direct_route_exists
+    #: Set when the external provider is enabled.
+    proxy: Callable[[], Awaitable[bool]] | None = None
     _route: CheckResult = field(default="pending")
 
     async def boot(self) -> None:
@@ -63,10 +77,19 @@ class SelfTest:
         failed = [name for name, result in checks.items() if result == "failed"]
         (log.warning if failed else log.info)("selftest.finished", failed=failed)
 
+    async def _proxy_path(self) -> CheckResult:
+        if self.proxy is None:
+            return "disabled"
+        return "ok" if await self.proxy() else "failed"
+
+    async def external_ready(self) -> bool:
+        """Asked before every external send."""
+        return all(result == "ok" for result in (await self.checks()).values())
+
     async def checks(self) -> dict[str, CheckResult]:
         return {
             "no_direct_route": self._route,
-            "proxy_path": "disabled",
+            "proxy_path": await self._proxy_path(),
             "db_tls": "ok" if await self.db_tls() else "failed",
             "kek": "ok" if self.unlocked() else "failed",
         }

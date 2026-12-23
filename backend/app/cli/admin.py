@@ -4,7 +4,8 @@
   to an interactive terminal. No KEK is needed.
 - admin totp-reset: needs the KEK (host access), see RB-06.
 - admin unlock-account: clears the lockout of one account.
-- audit verify: checks the audit_log hash chain.
+- audit verify: checks the audit_log hash chain and the egress_audit attestations (C7.1);
+  the second one needs the KEK as soon as egress_audit has rows.
 
 Email addresses are never logged and never written to the audit log (user ids are).
 """
@@ -31,6 +32,7 @@ from app.services.auth.passwords import Hasher
 from app.services.auth.service import reset_totp
 from app.services.auth.store import AuthStore, UserRecord
 from app.services.auth.tokens import Fingerprinter
+from app.services.privacy.attestation import EgressReport
 
 ADMIN_COMMANDS: Final = frozenset({"admin", "audit"})
 #: 24 letters and digits: about 142 bits.
@@ -66,6 +68,7 @@ class AdminContext:
     settings: Settings
     store: AuthStore
     audit: Verifier
+    egress: Callable[[], Awaitable[EgressReport]]
     clock: Clock
     #: Raises unless the configured KEK opens the key registry.
     prove_kek: Callable[[], Awaitable[None]]
@@ -88,7 +91,7 @@ def add_admin_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentP
             parser.add_argument("--dry-run", action="store_true")
     audit = subparsers.add_parser("audit", help="audit log")
     audit.add_subparsers(dest="audit_command", required=True).add_parser(
-        "verify", help="verify the audit_log hash chain"
+        "verify", help="verify the audit_log and egress_audit chains"
     )
 
 
@@ -167,6 +170,18 @@ async def cmd_audit_verify(ctx: AdminContext) -> int:
         ctx.out(f"pfctl audit verify: FAILED at row {report.broken_id} ({report.checked} rows OK)")
         return 1
     ctx.out(f"pfctl audit verify: OK, {report.checked} rows from the {start}")
+    egress = await ctx.egress()
+    log.info("audit.egress_verified", ok=egress.ok, checked=egress.checked)
+    if not egress.ok:
+        ctx.out(
+            f"pfctl audit verify: egress_audit FAILED at row {egress.broken_id}"
+            f" ({egress.checked} rows OK)"
+        )
+        return 1
+    ctx.out(
+        f"pfctl audit verify: egress_audit OK, {egress.checked} rows,"
+        f" {egress.detached} of purged conversations"
+    )
     return 0
 
 

@@ -26,6 +26,7 @@ from tests.auth import conftest as auth
 from tests.auth.conftest import ORIGIN, Browser, Login, World
 from tests.chat.conftest import ListProvider
 from tests.chat.fakes import MemoryChatStore
+from tests.privacy.fakes import MemoryEgressPages, PrivacyWorld
 from tests.usage.fakes import MemoryBudgetStore, MemoryProfileStore
 
 world = auth.world
@@ -43,6 +44,7 @@ class Site:
     budget: BudgetService
     store: MemoryChatStore
     budget_store: MemoryBudgetStore
+    privacy: PrivacyWorld
 
     @property
     def app(self) -> FastAPI:
@@ -86,16 +88,23 @@ class Site:
 @pytest.fixture
 async def site(ready: World, login: Login) -> AsyncIterator[Site]:
     store, budget_store = MemoryChatStore(), MemoryBudgetStore()
+    privacy = PrivacyWorld(store)
     install_chat(
         ready.app,
         Settings(env="test", monthly_budget_usd=Decimal(1000)),
         ready.clock,
-        ChatStores(store, MemoryProfileStore(), budget_store),
+        ChatStores(
+            chat=store,
+            profiles=MemoryProfileStore(),
+            budget=budget_store,
+            gateway=privacy.gateway,
+            egress=lambda _: MemoryEgressPages(),
+        ),
     )
     chat, budget = ready.app.state.chat, ready.app.state.budget
     assert isinstance(chat, ChatService)
     assert isinstance(budget, BudgetService)
-    yield Site(ready, await login(), chat, budget, store, budget_store)
+    yield Site(ready, await login(), chat, budget, store, budget_store, privacy)
     await chat.shutdown()
 
 

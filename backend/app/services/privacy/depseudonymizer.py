@@ -85,10 +85,12 @@ async def restored(
     async def following() -> DomainEvent | None:
         return await anext(events, None)
 
-    pending = asyncio.create_task(following())
+    # A task is needed only while text is held; every other delta is awaited directly.
+    pending: asyncio.Task[DomainEvent | None] | None = None
     try:
         while True:
             if machine.holding:
+                pending = pending or asyncio.create_task(following())
                 timer = asyncio.ensure_future(sleep(HOLD_SECONDS))
                 try:
                     await asyncio.wait({pending, timer}, return_when=asyncio.FIRST_COMPLETED)
@@ -97,7 +99,8 @@ async def restored(
                 if not pending.done():
                     yield TextDelta(machine.flush())
                     continue
-            event = await pending
+            event = await (following() if pending is None else pending)
+            pending = None
             text = machine.feed(event.text) if isinstance(event, TextDelta) else machine.flush()
             if text:
                 yield TextDelta(text)
@@ -105,7 +108,7 @@ async def restored(
                 return
             if not isinstance(event, TextDelta):
                 yield event
-            pending = asyncio.create_task(following())
     finally:
-        pending.cancel()
-        await asyncio.wait({pending})
+        if pending is not None:
+            pending.cancel()
+            await asyncio.wait({pending})

@@ -71,8 +71,9 @@ class ConversationBody(_Body):
 
 
 class ConversationPatch(_Body):
-    """Only the fields that are sent change. Sensitivity changes arrive with the gateway."""
+    """Only the fields that are sent change. A sensitivity can only be raised."""
 
+    sensitivity: Literal["PUBLIC", "SENSITIVE", "LOCAL_ONLY"] = "SENSITIVE"
     title: Title | None = None
     pinned: bool = False
     archived: bool = False
@@ -149,6 +150,24 @@ class MessageBody(_Body):
 class CancelReply(BaseModel):
     id: uuid.UUID
     status: str
+
+
+class PreviewTurn(BaseModel):
+    role: str
+    content: str
+
+
+class EgressPreviewReply(BaseModel):
+    """The exact text that leaves; empty when the message stays local."""
+
+    external: bool
+    provider: str
+    model_id: str
+    sensitivity: str
+    turns: list[PreviewTurn]
+    payload_sha256: str | None
+    counts: dict[str, int]
+    secrets_masked: int
 
 
 def _model(profile: ModelProfile) -> ModelItem:
@@ -267,6 +286,26 @@ async def send_message(
     principal: CurrentPrincipal,
 ) -> EventStream:
     return EventStream(await chat.send(principal.user.id, conversation_id, request))
+
+
+@router.get("/messages/{message_id}/egress-preview")
+async def egress_preview(
+    message_id: uuid.UUID, chat: Chat, principal: CurrentPrincipal
+) -> EgressPreviewReply:
+    preview = await chat.preview(principal.user.id, message_id)
+    payload = preview.payload
+    return EgressPreviewReply(
+        external=payload is not None,
+        provider=preview.decision.target.value,
+        model_id=preview.model_id,
+        sensitivity=preview.decision.sensitivity,
+        turns=[]
+        if payload is None
+        else [PreviewTurn(role=turn.role, content=turn.content) for turn in payload.turns],
+        payload_sha256=None if payload is None else payload.sha256().hex(),
+        counts=dict(preview.report.counts),
+        secrets_masked=preview.report.secrets_masked,
+    )
 
 
 @router.post("/messages/{message_id}/cancel", dependencies=_CSRF)

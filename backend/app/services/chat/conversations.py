@@ -12,7 +12,9 @@ from app.core.clock import Clock
 from app.core.errors import ApiError
 from app.services.chat.store import ChatStore, ConversationRecord, MessageRecord
 from app.services.chat.vault import Vault
+from app.services.privacy.redaction import Redactor
 from app.services.providers.registry import ProfileStore
+from app.services.router.policy import level
 
 SEARCH_LIMIT: Final = 50
 #: Characters of context on each side of a hit.
@@ -49,20 +51,26 @@ def snippet(text: str, query: str) -> str | None:
     return text[max(0, at - SNIPPET_CHARS) : at + len(query) + SNIPPET_CHARS]
 
 
+@dataclass(frozen=True)
+class ConversationParts:
+    """Collaborators of the service."""
+
+    store: ChatStore
+    vault: Vault
+    redactor: Redactor
+    profiles: ProfileStore
+    clock: Clock
+    new_id: Callable[[], uuid.UUID]
+
+
 class ConversationService:
-    def __init__(
-        self,
-        store: ChatStore,
-        vault: Vault,
-        profiles: ProfileStore,
-        clock: Clock,
-        new_id: Callable[[], uuid.UUID],
-    ) -> None:
-        self._store = store
-        self._vault = vault
-        self._profiles = profiles
-        self._clock = clock
-        self._new_id = new_id
+    def __init__(self, parts: ConversationParts) -> None:
+        self._store = parts.store
+        self._redactor = parts.redactor
+        self._vault = parts.vault
+        self._profiles = parts.profiles
+        self._clock = parts.clock
+        self._new_id = parts.new_id
 
     async def record(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> ConversationRecord:
         row = await self._store.conversation(user_id, conversation_id)
@@ -83,6 +91,8 @@ class ConversationService:
         profile_id: uuid.UUID | None,
     ) -> ConversationView:
         await self._check_profile(profile_id)
+        if title is not None:
+            title = (await self._redactor.mask_secrets(title)).text
         now = self._clock.now()
         row = ConversationRecord(
             id=self._new_id(),
@@ -110,11 +120,16 @@ class ConversationService:
     async def update(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, changes: Mapping[str, object]
     ) -> ConversationView:
-        """`changes`: title, pinned, archived, model_profile_id, active_leaf_id."""
+        """`changes`: title, pinned, archived, model_profile_id, active_leaf_id, sensitivity."""
         row = await self.record(user_id, conversation_id)
         values = dict(changes)
+        sensitivity = values.pop("sensitivity", None)
+        if isinstance(sensitivity, str):
+            await self._raise(row, sensitivity)
         if "title" in values:
             title = values.pop("title")
+            if isinstance(title, str):
+                title = (await self._redactor.mask_secrets(title)).text
             dek_id = await self._vault.dek(row.id)
             values["title_enc"] = (
                 await self._vault.seal_title(dek_id, row.id, title)
@@ -132,6 +147,13 @@ class ConversationService:
         if values:
             await self._store.update_conversation(row.id, values)
         return await self.get(user_id, conversation_id)
+
+    async def _raise(self, row: ConversationRecord, sensitivity: str) -> None:
+        """A sensitivity can only be raised (C7)."""
+        if level(sensitivity) < level(row.sensitivity):
+            raise ApiError(409, "SENSITIVITY_CANNOT_BE_LOWERED")
+        if not await self._store.raise_sensitivity(row.id, row.sensitivity, sensitivity):
+            raise ApiError(409, "CONFLICT")
 
     async def delete(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
         """Mark as deleted; the purge job removes rows and keys later (C2)."""

@@ -47,6 +47,13 @@ class Vault:
         value: list[JSONValue] = [*deltas]
         return await EncryptedJSON.seal(self._keys, ref, value)
 
+    async def seal_report(
+        self, dek_id: int, message_id: uuid.UUID, seq: int, report: dict[str, JSONValue]
+    ) -> Sealed:
+        """The privacy.report event as a message_chunks row: an object, not a list of deltas."""
+        ref = ColumnRef("message_chunks", "delta_enc", composite_row_id(message_id, seq), dek_id)
+        return await EncryptedJSON.seal(self._keys, ref, report)
+
     def title(self, row: ConversationRecord) -> str | None:
         if row.title_enc is None:
             return None
@@ -55,15 +62,23 @@ class Vault:
     def content(self, row: MessageRecord) -> str:
         return self.text(SealedText("messages", "content_enc", row.id, row.content_enc))
 
-    def deltas(self, message_id: uuid.UUID, seq: int, value: Sealed) -> list[tuple[int, str]]:
-        """(event seq, text) of every delta in a message_chunks row."""
-        opened = EncryptedJSON.open(
+    def _chunk(self, message_id: uuid.UUID, seq: int, value: Sealed) -> JSONValue:
+        return EncryptedJSON.open(
             self._keys,
             table="message_chunks",
             column="delta_enc",
             row_id=composite_row_id(message_id, seq),
             sealed=value,
         )
+
+    def report(self, message_id: uuid.UUID, seq: int, value: Sealed) -> dict[str, JSONValue] | None:
+        """The stored privacy.report; None when the row holds text."""
+        opened = self._chunk(message_id, seq, value)
+        return opened if isinstance(opened, dict) else None
+
+    def deltas(self, message_id: uuid.UUID, seq: int, value: Sealed) -> list[tuple[int, str]]:
+        """(event seq, text) of every delta in a message_chunks row."""
+        opened = self._chunk(message_id, seq, value)
         texts = [str(item) for item in opened] if isinstance(opened, list) else []
         first = seq - len(texts) + 1
         return list(enumerate(texts, start=first))

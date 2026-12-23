@@ -113,6 +113,35 @@ class RedactorPool:
             _kill(self._executor)
 
 
+class DeferredPool:
+    """A RedactorPool that starts with the application; until then every call is refused."""
+
+    def __init__(self, factory: EngineFactory) -> None:
+        self._factory = factory
+        self._pool: RedactorPool | None = None
+
+    def start(self) -> None:
+        if self._pool is None:
+            self._pool = RedactorPool(self._factory)
+
+    def wait_ready(self) -> None:
+        if self._pool is None:
+            raise RedactorUnavailableError
+        self._pool.wait_ready()
+
+    def analyze(
+        self, text: str, profile: Profile | None = None, watchlist: Sequence[WatchTerm] = ()
+    ) -> list[Span]:
+        if self._pool is None:
+            raise RedactorUnavailableError
+        return self._pool.analyze(text, profile, watchlist)
+
+    def close(self) -> None:
+        pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.close()
+
+
 def _failed[T](future: Future[T], timeout: float) -> bool:
     """Tell whether a call timed out, was cancelled or raised."""
     try:

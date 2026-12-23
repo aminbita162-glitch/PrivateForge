@@ -9,12 +9,13 @@ provider. Every failure on this way refuses the request.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 import structlog
 
+from app.core.errors import ApiError
 from app.services.audit import Action, AuditEvent, AuditSink
 from app.services.privacy.attestation import EgressRecord, EgressStatus
 from app.services.privacy.pseudonyms import (
@@ -25,7 +26,13 @@ from app.services.privacy.pseudonyms import (
 from app.services.privacy.redaction import PrivacyError, Redactor, Report, report_of
 from app.services.providers.base import Payload, Provider, Turn
 from app.services.providers.registry import ProviderRegistry
-from app.services.router.policy import PolicyViolationError, RoutingDecision, effective, level
+from app.services.router.policy import (
+    PolicyViolationError,
+    RoutingDecision,
+    Target,
+    effective,
+    level,
+)
 
 log = structlog.get_logger("app.privacy")
 
@@ -60,6 +67,8 @@ class GatewayParts:
     egress: EgressSink
     audit: AuditSink
     sensitivities: SensitivitySource
+    #: The startup self-test (B7): any failed check locks the real external provider.
+    external_ready: Callable[[], Awaitable[bool]]
     ruleset_hash: bytes
 
 
@@ -112,6 +121,9 @@ class PrivacyGateway:
         except PolicyViolationError:
             await self._deny(outgoing, current)
             raise
+        real = outgoing.decision.target is Target.OPENAI
+        if real and not await self._parts.external_ready():
+            raise ApiError(503, "EXTERNAL_PROVIDER_LOCKED")
         # Without this row nothing is sent: an error here ends the request.
         await self._parts.egress.append(
             self._record(outgoing, outgoing.decision.sensitivity, EgressStatus.ALLOWED)

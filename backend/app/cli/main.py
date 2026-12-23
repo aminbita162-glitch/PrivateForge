@@ -39,6 +39,7 @@ from app.cli.ops import OPS_COMMANDS, OpsContext, add_ops_commands, run_ops_comm
 from app.cli.privacy import PRIVACY_COMMANDS, add_privacy_commands, run_privacy_command
 from app.core.clock import SystemClock
 from app.core.config import Settings
+from app.core.crypto.keys import KeysLockedError
 from app.core.crypto.registry import KeyService
 from app.core.logging import configure_logging
 from app.db import advisory
@@ -46,10 +47,12 @@ from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
 from app.db.budgetstore import SqlBudgetStore
 from app.db.drift import schema_drift
+from app.db.egressaudit import SqlEgressAudit
 from app.db.engine import MIGRATION_USER, create_db_engine
 from app.db.keystore import SqlKeyStore
 from app.db.models import AUDIT_INSERT_ONLY, metadata
 from app.db.profilestore import SqlProfileStore
+from app.services.privacy.attestation import EgressReport
 from app.services.usage.budget import BudgetService
 
 #: Exit code when the migration lock is held by another process.
@@ -219,6 +222,23 @@ async def _prove_kek(settings: Settings, engine: AsyncEngine) -> None:
         keys.lock()
 
 
+async def _verify_egress(settings: Settings, engine: AsyncEngine) -> EgressReport:
+    """The attestation chain; the KEK is asked for only when there are rows to check."""
+    keys = KeyService(SqlKeyStore(engine))
+    reader = SqlEgressAudit(engine, SystemClock(), keys)
+    try:
+        return await reader.verify()
+    except KeysLockedError:
+        context = KeyContext(settings=settings, store=keys.store, engine=engine)
+        try:
+            await keys.unlock(await current_kek(context, keys))
+        except CommandError as exc:
+            raise AdminError(str(exc)) from None
+        return await reader.verify()
+    finally:
+        keys.lock()
+
+
 async def cmd_ops(args: argparse.Namespace, settings: Settings) -> int:
     """Phase 7 models and budget commands as pf_app."""
     clock = SystemClock()
@@ -245,6 +265,7 @@ async def cmd_admin(args: argparse.Namespace, settings: Settings) -> int:
             settings=settings,
             store=SqlAuthStore(engine, clock),
             audit=SqlAuditLog(engine, clock),
+            egress=partial(_verify_egress, settings, engine),
             clock=clock,
             prove_kek=partial(_prove_kek, settings, engine),
         )

@@ -17,7 +17,10 @@
             "type": "object"
           },
           "external_providers": {
-            "const": "locked",
+            "enum": [
+              "locked",
+              "available"
+            ],
             "title": "External Providers",
             "type": "string"
           },
@@ -179,7 +182,7 @@
       },
       "ConversationPatch": {
         "additionalProperties": false,
-        "description": "Only the fields that are sent change. Sensitivity changes arrive with the gateway.",
+        "description": "Only the fields that are sent change. A sensitivity can only be raised.",
         "properties": {
           "active_leaf_id": {
             "anyOf": [
@@ -215,6 +218,16 @@
             "title": "Pinned",
             "type": "boolean"
           },
+          "sensitivity": {
+            "default": "SENSITIVE",
+            "enum": [
+              "PUBLIC",
+              "SENSITIVE",
+              "LOCAL_ONLY"
+            ],
+            "title": "Sensitivity",
+            "type": "string"
+          },
           "title": {
             "anyOf": [
               {
@@ -246,6 +259,224 @@
           "conversations"
         ],
         "title": "ConversationsReply",
+        "type": "object"
+      },
+      "EgressAuditReply": {
+        "properties": {
+          "broken_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broken Id"
+          },
+          "chain_ok": {
+            "title": "Chain Ok",
+            "type": "boolean"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "detached": {
+            "title": "Detached",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EgressItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "chain_ok",
+          "checked",
+          "detached",
+          "broken_id",
+          "items"
+        ],
+        "title": "EgressAuditReply",
+        "type": "object"
+      },
+      "EgressItem": {
+        "description": "Metadata of one external send; there is no content to show.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "payload_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Sha256"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "redaction_counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Redaction Counts"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "ts": {
+            "format": "date-time",
+            "title": "Ts",
+            "type": "string"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ts",
+          "conversation_id",
+          "provider",
+          "model_id",
+          "sensitivity",
+          "redaction_counts",
+          "payload_sha256",
+          "status",
+          "verified"
+        ],
+        "title": "EgressItem",
+        "type": "object"
+      },
+      "EgressPreviewReply": {
+        "description": "The exact text that leaves; empty when the message stays local.",
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "external": {
+            "title": "External",
+            "type": "boolean"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "payload_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Sha256"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "secrets_masked": {
+            "title": "Secrets Masked",
+            "type": "integer"
+          },
+          "sensitivity": {
+            "title": "Sensitivity",
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewTurn"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "external",
+          "provider",
+          "model_id",
+          "sensitivity",
+          "turns",
+          "payload_sha256",
+          "counts",
+          "secrets_masked"
+        ],
+        "title": "EgressPreviewReply",
         "type": "object"
       },
       "EnrollReply": {
@@ -695,6 +926,24 @@
         "title": "PasswordBody",
         "type": "object"
       },
+      "PreviewTurn": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "PreviewTurn",
+        "type": "object"
+      },
       "ReauthBody": {
         "additionalProperties": false,
         "properties": {
@@ -1117,6 +1366,48 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/egress-audit": {
+      "get": {
+        "operationId": "egress_audit_api_v1_admin_egress_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EgressAuditReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Egress Audit"
+      }
+    },
     "/api/v1/admin/health": {
       "get": {
         "operationId": "admin_health_api_v1_admin_health_get",
@@ -1798,6 +2089,46 @@
           }
         },
         "summary": "Cancel Message"
+      }
+    },
+    "/api/v1/messages/{message_id}/egress-preview": {
+      "get": {
+        "operationId": "egress_preview_api_v1_messages__message_id__egress_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EgressPreviewReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Egress Preview"
       }
     },
     "/api/v1/messages/{message_id}/resume": {

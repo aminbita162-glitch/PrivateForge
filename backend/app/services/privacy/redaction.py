@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Final, Protocol
@@ -36,6 +36,9 @@ class Analyzer(Protocol):
     ) -> list[Span]: ...
 
 
+type Runner = Callable[[Callable[[str], list[Span]], str], Awaitable[list[Span]]]
+
+
 @dataclass(frozen=True)
 class Report:
     """What was replaced: numbers by kind, never a value."""
@@ -60,12 +63,19 @@ def report_of(spans: Sequence[Span]) -> Report:
 
 
 class Redactor:
+    """`run` moves the blocking call off the event loop; tests on a manual clock run inline."""
+
     def __init__(
-        self, analyzer: Analyzer, pepper: bytes, limit_s: float = REDACTOR_LIMIT_S
+        self,
+        analyzer: Analyzer,
+        pepper: bytes,
+        limit_s: float = REDACTOR_LIMIT_S,
+        run: Runner = asyncio.to_thread,
     ) -> None:
         self._analyzer = analyzer
         self._pepper = pepper
         self._limit_s = limit_s
+        self._run = run
 
     async def spans(self, text: str) -> list[Span]:
         """Return the findings of a text or raise PrivacyError."""
@@ -73,7 +83,7 @@ class Redactor:
         # The error itself is dropped: an exception could carry the text.
         with suppress(Exception):
             async with asyncio.timeout(self._limit_s):
-                found = await asyncio.to_thread(self._analyzer.analyze, text)
+                found = await self._run(self._analyzer.analyze, text)
         if found is None:
             raise PrivacyError
         return found

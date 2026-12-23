@@ -7,7 +7,6 @@ advisory lock, so two sends never attest against the same predecessor.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
 from typing import Any, Final
 
 import structlog
@@ -22,6 +21,8 @@ from app.db.models import metadata
 from app.services.privacy.attestation import (
     CHAIN_EGRESS,
     AttestedFields,
+    EgressEntry,
+    EgressPage,
     EgressRecord,
     EgressReport,
     EgressVerifier,
@@ -34,14 +35,7 @@ _LOG: Final = metadata.tables["egress_audit"]
 _CHECKPOINTS: Final = metadata.tables["audit_checkpoints"]
 _NEXT_ID: Final = "SELECT nextval(pg_get_serial_sequence('egress_audit', 'id'))"
 _BATCH: Final = 1000
-
-
-@dataclass(frozen=True)
-class EgressPage:
-    """The newest rows with their marks, and the result for the whole chain."""
-
-    rows: list[tuple[RowMapping, bool]]
-    report: EgressReport
+_ENTRY: Final = tuple(name for name in EgressEntry.__dataclass_fields__ if name != "verified")
 
 
 def _attested(row: RowMapping) -> AttestedFields:
@@ -136,9 +130,11 @@ class SqlEgressAudit:
         """Verify the whole chain and keep the newest `limit` rows with their marks."""
         async with self._engine.connect() as conn:
             verifier = EgressVerifier(self._key, await _checkpoint(conn))
-            kept: list[tuple[RowMapping, bool]] = []
+            kept: list[EgressEntry] = []
             async for row in self._rows(conn):
                 fits = verifier.feed(_attested(row), row["attest_key_id"], row["attestation"])
-                kept.append((row, fits and row["conversation_id"] is not None))
+                values = {name: row[name] for name in _ENTRY}
+                verified = fits and row["conversation_id"] is not None
+                kept.append(EgressEntry(**values, verified=verified))
                 del kept[: max(0, len(kept) - limit)]
         return EgressPage(kept[::-1], verifier.report())

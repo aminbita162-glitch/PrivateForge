@@ -68,6 +68,19 @@ class SqlChatStore:
         )
         return ConversationRecord(**rows[0]) if rows else None
 
+    async def sensitivity(self, conversation_id: uuid.UUID) -> str | None:
+        rows = await self._all(_CONVERSATION_ROWS.where(_CONVERSATIONS.c.id == conversation_id))
+        return str(rows[0]["sensitivity"]) if rows else None
+
+    async def raise_sensitivity(self, conversation_id: uuid.UUID, old: str, new: str) -> bool:
+        query = (
+            update(_CONVERSATIONS)
+            .where(_CONVERSATIONS.c.id == conversation_id, _CONVERSATIONS.c.sensitivity == old)
+            .values(sensitivity=new)
+        )
+        async with self._engine.begin() as conn:
+            return (await conn.execute(query)).rowcount == 1
+
     async def conversations(self, user_id: uuid.UUID) -> list[ConversationRecord]:
         query = _CONVERSATION_ROWS.where(_CONVERSATIONS.c.user_id == user_id).order_by(
             _CONVERSATIONS.c.updated_at.desc(), _CONVERSATIONS.c.id.desc()

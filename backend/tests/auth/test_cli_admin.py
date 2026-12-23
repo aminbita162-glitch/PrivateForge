@@ -20,6 +20,7 @@ from app.core.crypto.unlock import KeyManager
 from app.services.audit import Action, AuditEvent, ChainReport
 from app.services.auth.passwords import Hasher
 from app.services.auth.tokens import Fingerprinter
+from app.services.privacy.attestation import EgressReport
 from tests.auth.conftest import EMAIL, Login, World
 from tests.auth.fakes import MemoryAuthStore
 from tests.core.crypto.fakes import MemoryKeyStore
@@ -55,6 +56,7 @@ def console(store: MemoryAuthStore, clock: FrozenClock, pepper: Path) -> Console
         settings=Settings(env="test", kdf_test_params=True, pepper_file=pepper),
         store=store,
         audit=FixedVerifier(ChainReport(3, None, from_checkpoint=False)),
+        egress=intact,
         clock=clock,
         prove_kek=prove,
         out=lines.append,
@@ -142,9 +144,25 @@ async def test_unknown_accounts_and_missing_pepper(admin: Console, tmp_path: Pat
     assert "pepper" in admin.lines[-1]
 
 
+async def intact() -> EgressReport:
+    return EgressReport(2, 1, None)
+
+
+async def broken() -> EgressReport:
+    return EgressReport(4, 0, 5)
+
+
+async def test_audit_verify_includes_the_egress_chain(admin: Console) -> None:
+    assert await admin.run("audit", "verify") == 0
+    assert admin.lines[-1].endswith("egress_audit OK, 2 rows, 1 of purged conversations")
+    admin.ctx.egress = broken
+    assert await admin.run("audit", "verify") == 1
+    assert "egress_audit FAILED at row 5" in admin.lines[-1]
+
+
 async def test_audit_verify_exit_codes(admin: Console) -> None:
     assert await admin.run("audit", "verify") == 0
-    assert "OK, 3 rows from the first row" in admin.lines[-1]
+    assert "OK, 3 rows from the first row" in admin.lines[-2]
     admin.ctx.audit = FixedVerifier(ChainReport(2, 7, from_checkpoint=True))
     assert await admin.run("audit", "verify") == 1
     assert "FAILED at row 7" in admin.lines[-1]

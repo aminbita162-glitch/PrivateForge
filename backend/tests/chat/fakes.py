@@ -46,6 +46,19 @@ class MemoryChatStore:
         visible = row is not None and row.user_id == user_id and row.id not in self.deleted
         return row if visible else None
 
+    async def sensitivity(self, conversation_id: uuid.UUID) -> str | None:
+        await asyncio.sleep(0)
+        row = self.rows.get(conversation_id)
+        return None if row is None or row.id in self.deleted else row.sensitivity
+
+    async def raise_sensitivity(self, conversation_id: uuid.UUID, old: str, new: str) -> bool:
+        await asyncio.sleep(0)
+        row = self.rows[conversation_id]
+        if row.sensitivity != old:
+            return False
+        self.rows[conversation_id] = replace(row, sensitivity=new)
+        return True
+
     async def conversations(self, user_id: uuid.UUID) -> list[ConversationRecord]:
         rows = [r for r in self.rows.values() if r.user_id == user_id and r.id not in self.deleted]
         return sorted(rows, key=lambda row: (row.updated_at, row.id), reverse=True)

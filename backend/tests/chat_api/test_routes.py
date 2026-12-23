@@ -148,8 +148,14 @@ async def test_conversation_routes(site: Site) -> None:
     assert (await site.browser.get(path)).json() == changed.json()
     listed = (await site.browser.get("/conversations")).json()["conversations"]
     assert [item["id"] for item in listed] == [conversation]
-    lowered = await site.browser.send("PATCH", path, {"sensitivity": "PUBLIC"})
-    assert code(lowered) == (422, "VALIDATION_ERROR")
+    for level in ("PUBLIC", "SENSITIVE", "LOCAL_ONLY"):
+        raised = await site.browser.send("PATCH", path, {"sensitivity": level})
+        assert raised.json()["sensitivity"] == level
+    for level in ("PUBLIC", "SENSITIVE"):
+        lowered = await site.browser.send("PATCH", path, {"sensitivity": level})
+        assert code(lowered) == (409, "SENSITIVITY_CANNOT_BE_LOWERED")
+    unknown = await site.browser.send("PATCH", path, {"sensitivity": "SECRET"})
+    assert code(unknown) == (422, "VALIDATION_ERROR")
     assert (await site.browser.send("DELETE", path)).status_code == 204
     assert code(await site.browser.get(path)) == (404, "NOT_FOUND")
     assert (await site.browser.get("/conversations")).json() == {"conversations": []}
@@ -207,3 +213,15 @@ async def test_reservations_of_a_crash_are_released(site: Site) -> None:
     site.budget_store.rows["daily", now] = Amounts(Decimal(1), Decimal(5))
     async with site.app.router.lifespan_context(site.app):
         assert site.budget_store.rows["daily", now] == Amounts(Decimal(1), Decimal(0))
+
+
+async def test_egress_preview_and_audit_routes(site: Site) -> None:
+    conversation = await site.conversation()
+    await site.send(conversation, {"content": "mail sara@example.org"})
+    (answer,) = [row for row in site.store.message_rows.values() if row.role == "assistant"]
+    preview = (await site.browser.get(f"/messages/{answer.id}/egress-preview")).json()
+    assert preview["turns"] == [{"role": "user", "content": "mail <EMAIL_1>"}]
+    assert preview["payload_sha256"] == site.mock.payloads[-1].sha256().hex()
+    assert (preview["external"], preview["counts"]) == (True, {"EMAIL": 1})
+    audit = (await site.browser.get("/admin/egress-audit")).json()
+    assert audit == {"chain_ok": True, "checked": 0, "detached": 0, "broken_id": None, "items": []}

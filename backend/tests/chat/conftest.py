@@ -27,6 +27,7 @@ from app.services.providers.registry import ProviderRegistry
 from app.services.usage.budget import BudgetService
 from tests.chat.fakes import MemoryChatStore
 from tests.core.crypto.fakes import MemoryKeyStore
+from tests.privacy.fakes import PrivacyWorld
 from tests.timing import ManualTime
 from tests.usage.fakes import MemoryBudgetStore, MemoryProfileStore
 
@@ -125,6 +126,7 @@ class Chat:
     time: ManualTime
     keys: KeyService
     logs: io.StringIO
+    privacy: PrivacyWorld
     sent: list[uuid.UUID] = field(default_factory=list)
 
     @property
@@ -187,6 +189,7 @@ async def chat() -> AsyncIterator[Chat]:
     await keys.unlock(bytearray(kek))
     store, budget_store, profiles = MemoryChatStore(), MemoryBudgetStore(), MemoryProfileStore()
     registry = ProviderRegistry(Settings(env="test"))
+    privacy = PrivacyWorld(store)
     service = ChatService(
         ChatParts(
             store=store,
@@ -194,12 +197,13 @@ async def chat() -> AsyncIterator[Chat]:
             budget=BudgetService(budget_store, time, Decimal(1000)),
             keys=keys,
             registry=registry,
+            gateway=privacy.gateway(keys),
             clock=time,
             sleep=time.sleep,
             jitter=lambda: 0.0,
             new_id=new_id,
         )
     )
-    yield Chat(service, store, budget_store, profiles, registry, time, keys, logs)
+    yield Chat(service, store, budget_store, profiles, registry, time, keys, logs, privacy)
     await service.shutdown()
     keys.lock()

@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Final
@@ -19,8 +19,8 @@ from app.core.crypto.registry import KeyService
 from app.core.errors import ApiError
 from app.core.timing import Sleep
 from app.services.auth.throttle import KeyedLocks
-from app.services.chat.context import TokenCounter, build_context, input_budget
-from app.services.chat.conversations import ConversationService
+from app.services.chat.context import Context, TokenCounter, build_context, input_budget
+from app.services.chat.conversations import ConversationParts, ConversationService
 from app.services.chat.events import (
     START_SEQ,
     EventSource,
@@ -28,6 +28,7 @@ from app.services.chat.events import (
     Replay,
     SseEvent,
     closing_events,
+    report_event,
     start_event,
     token_event,
 )
@@ -55,6 +56,9 @@ from app.services.chat.tree import (
     question_to_regenerate,
 )
 from app.services.chat.vault import Vault
+from app.services.privacy.depseudonymizer import Lookup
+from app.services.privacy.gateway import PrivacyGateway
+from app.services.privacy.redaction import Report
 from app.services.providers.base import ErrorCode, Payload, Provider, Turn
 from app.services.providers.registry import (
     DEFAULT_PROFILE,
@@ -62,6 +66,7 @@ from app.services.providers.registry import (
     ProfileStore,
     ProviderRegistry,
 )
+from app.services.router.policy import RoutingDecision
 from app.services.usage.budget import BudgetRequest, BudgetService, Reservation
 
 MAX_STREAMS: Final = 4
@@ -80,6 +85,7 @@ class ChatParts:
     budget: BudgetService
     keys: KeyService
     registry: ProviderRegistry
+    gateway: PrivacyGateway
     clock: Clock
     sleep: Sleep
     jitter: Callable[[], float]
@@ -120,7 +126,30 @@ class _Plan:
     request: SendRequest
     digest: bytes
     profile: ModelProfile
-    provider: Provider
+    #: Secrets removed from the content of this request.
+    ingress: Report
+
+
+@dataclass(frozen=True)
+class _Ready:
+    """A payload and the way to the provider that may receive it."""
+
+    decision: RoutingDecision
+    payload: Payload = field(repr=False)
+    tokens: int
+    report: Report
+    lookup: Lookup = field(repr=False)
+    release_provider: Callable[[], Awaitable[Provider]] = field(repr=False)
+
+
+@dataclass(frozen=True)
+class EgressPreview:
+    """What leaves for a message; without a payload the message stays local."""
+
+    decision: RoutingDecision
+    model_id: str
+    payload: Payload | None = field(repr=False)
+    report: Report
 
 
 class ChatService:
@@ -130,7 +159,14 @@ class ChatService:
         self._clock = parts.clock
         self.vault = Vault(parts.keys)
         self.conversations = ConversationService(
-            parts.store, self.vault, parts.profiles, parts.clock, parts.new_id
+            ConversationParts(
+                store=parts.store,
+                vault=self.vault,
+                redactor=parts.gateway.redactor,
+                profiles=parts.profiles,
+                clock=parts.clock,
+                new_id=parts.new_id,
+            )
         )
         self._stream_parts = StreamParts(
             store=parts.store,
@@ -157,6 +193,9 @@ class ChatService:
     ) -> EventSource:
         """Start an answer, or return the one this Idempotency-Key already started."""
         conversation = await self.conversations.record(user_id, conversation_id)
+        # Ingress boundary: from here on nobody sees a secret, not even the request digest.
+        masked = await self._parts.gateway.redactor.mask_secrets(request.content)
+        request = replace(request, content=masked.text)
         digest = request.digest(conversation_id)
         # One process (DEV-5): parallel duplicates wait here until the first one is stored.
         async with self._keyed.hold(f"{user_id}:{request.key}"):
@@ -164,10 +203,9 @@ class ChatService:
             if known is not None:
                 return await self._repeat(known, digest)
             profile = await self._profile(request.model_profile_id or conversation.model_profile_id)
-            registry = self._parts.registry
-            decision = registry.decide(profile, conversation.sensitivity)
-            provider = registry.external(decision) if decision.external else registry.local()
-            return await self._start(_Plan(conversation, request, digest, profile, provider))
+            # Refuse early; the decision that counts is made under the conversation lock.
+            self._parts.registry.decide(profile, conversation.sensitivity)
+            return await self._start(_Plan(conversation, request, digest, profile, masked.report))
 
     async def _repeat(self, known: IdempotencyRecord, digest: bytes) -> EventSource:
         if not secure_compare(known.request_hash, digest):
@@ -245,19 +283,7 @@ class ChatService:
             question = replace(
                 question, parent_id=parent_id, branch_index=next_branch(messages, parent_id)
             )
-        context = build_context(
-            [self.vault.text(item) for item in await self._store.instructions(conversation)],
-            [turn for turn in history if turn.content],
-            input_budget(profile.context_window or 0, profile.max_output_tokens),
-            self._parts.counter,
-        )
-        payload = Payload(
-            model_id=profile.model_id,
-            api_flavor=profile.flavor,
-            turns=context.turns,
-            max_output_tokens=profile.max_output_tokens,
-            reasoning=profile.reasoning,
-        )
+        ready = await self._ready(conversation, profile, history)
         answer = await self._new_message(conversation, dek_id, "assistant", "", Status.CREATED)
         answer = replace(
             answer,
@@ -265,7 +291,7 @@ class ChatService:
             branch_index=next_branch(messages, question.id),
             model_profile_id=profile.id,
         )
-        reservation = await self._reserve(plan, payload, context.tokens)
+        reservation = await self._reserve(plan, ready.payload, ready.tokens)
         now = self._clock.now()
         exchange = Exchange(
             question=None if request.regenerate else question,
@@ -287,14 +313,79 @@ class ChatService:
         return StreamJob(
             message=answer,
             dek_id=dek_id,
-            payload=payload,
-            tokens_in=context.tokens,
+            payload=ready.payload,
+            tokens_in=ready.tokens,
             profile=profile,
-            provider=plan.provider,
+            release_provider=ready.release_provider,
+            lookup=ready.lookup,
+            report=plan.ingress + ready.report,
             reservation=reservation,
             user_id=conversation.user_id,
             release=release,
         )
+
+    async def _ready(
+        self, conversation: ConversationRecord, profile: ModelProfile, history: Sequence[Turn]
+    ) -> _Ready:
+        """The payload of a question. Sending and previewing both come through here."""
+        registry, gateway = self._parts.registry, self._parts.gateway
+        decision = registry.decide(profile, conversation.sensitivity)
+        preamble = [self.vault.text(item) for item in await self._store.instructions(conversation)]
+        context = self._context(profile, preamble, [turn for turn in history if turn.content])
+
+        def build(turns: Sequence[Turn]) -> Payload:
+            return Payload(
+                model_id=profile.model_id,
+                api_flavor=profile.flavor,
+                turns=tuple(turns),
+                max_output_tokens=profile.max_output_tokens,
+                reasoning=profile.reasoning,
+            )
+
+        if not decision.external:
+
+            async def local() -> Provider:
+                return registry.local()
+
+            payload = build(context.turns)
+            return _Ready(decision, payload, context.tokens, Report(), lambda _: None, local)
+
+        def fitted(turns: Sequence[Turn]) -> Payload:
+            # Placeholders change the length, so the masked text must fit as well.
+            fixed = [turn.content for turn in turns if turn.role == "system"]
+            rest = [turn for turn in turns if turn.role != "system"]
+            return build(self._context(profile, fixed, rest).turns)
+
+        outgoing = await gateway.prepare(conversation.id, decision, context.turns, fitted)
+        return _Ready(
+            decision=outgoing.decision,
+            payload=outgoing.payload,
+            tokens=sum(self._parts.counter.turn(turn) for turn in outgoing.payload.turns),
+            report=outgoing.report,
+            lookup=outgoing.book.original,
+            release_provider=lambda: gateway.release(outgoing, registry),
+        )
+
+    def _context(
+        self, profile: ModelProfile, preamble: Sequence[str], history: Sequence[Turn]
+    ) -> Context:
+        budget = input_budget(profile.context_window or 0, profile.max_output_tokens)
+        return build_context(preamble, history, budget, self._parts.counter)
+
+    async def preview(self, user_id: uuid.UUID, message_id: uuid.UUID) -> EgressPreview:
+        """The exact payload that answers a question (or answered it, given the answer)."""
+        row = await self._store.message(user_id, message_id)
+        if row is None:
+            raise ApiError(404, "NOT_FOUND")
+        conversation = await self.conversations.record(user_id, row.conversation_id)
+        await self.vault.dek(conversation.id)
+        messages = await self._store.messages(conversation.id)
+        question = question_to_regenerate(messages, row.id, ParentChoice())
+        profile = await self._profile(row.model_profile_id or conversation.model_profile_id)
+        history = [self._turn(item) for item in path_to(messages, question)]
+        ready = await self._ready(conversation, profile, history)
+        payload = ready.payload if ready.decision.external else None
+        return EgressPreview(ready.decision, profile.model_id, payload, ready.report)
 
     async def _reserve(self, plan: _Plan, payload: Payload, tokens: int) -> Reservation | None:
         authorize = plan.request.authorize_override
@@ -367,6 +458,9 @@ class ChatService:
     async def _stored_events(self, row: MessageRecord, last_event_id: int) -> list[SseEvent]:
         events = [start_event(row.id)]
         for seq, value in await self._store.chunks(row.id):
+            report = self.vault.report(row.id, seq, value)
+            if report is not None:
+                events.append(report_event(seq, report))
             events.extend(token_event(n, text) for n, text in self.vault.deltas(row.id, seq, value))
         content = self.vault.content(row)
         if content and len(events) == 1:

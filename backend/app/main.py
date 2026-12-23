@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -16,6 +16,7 @@ from fastapi.telemetry import TelemetryConfig
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
+from starlette.datastructures import State
 
 from app.api.cookies import AuthResponseMiddleware
 from app.api.v1.admin import router as admin_router
@@ -37,9 +38,11 @@ from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
 from app.db.budgetstore import SqlBudgetStore
 from app.db.chatstore import SqlChatStore
+from app.db.egressaudit import SqlEgressAudit
 from app.db.engine import create_db_engine
 from app.db.keystore import SqlKeyStore
 from app.db.profilestore import SqlProfileStore
+from app.db.pseudonymstore import SqlPseudonymStore
 from app.db.uuid7 import new_id
 from app.services.audit import Action, AuditEvent
 from app.services.auth.passwords import Hasher
@@ -48,9 +51,17 @@ from app.services.auth.store import AuthStore
 from app.services.auth.tokens import Fingerprinter
 from app.services.chat.service import ChatParts, ChatService
 from app.services.chat.store import ChatStore
+from app.services.privacy.attestation import EgressReader
+from app.services.privacy.gateway import GatewayParts, PrivacyGateway
+from app.services.privacy.pool import DeferredPool
+from app.services.privacy.pseudonyms import PseudonymService
+from app.services.privacy.redaction import Redactor
+from app.services.privacy.ruleset import default_ruleset
+from app.services.privacy.startup import build_engine
+from app.services.providers.openai_adapter import OPENAI_BASE_URL, OpenAIConfig, OpenAIProvider
 from app.services.providers.registry import ProfileStore, ProviderRegistry
 from app.services.providers.retry import random_jitter
-from app.services.selftest import SelfTest, database_uses_tls
+from app.services.selftest import SelfTest, database_uses_tls, proxy_reachable
 from app.services.usage.budget import BudgetService, BudgetStore
 
 log = structlog.get_logger("app.db")
@@ -118,14 +129,37 @@ class ChatStores:
     chat: ChatStore
     profiles: ProfileStore
     budget: BudgetStore
+    #: Builds the privacy gateway; without one there is no chat service at all.
+    gateway: Callable[[KeyService], PrivacyGateway]
+    egress: Callable[[KeyService], EgressReader]
     #: Engine without a pool for the conversation locks; disposed at shutdown.
     lock_engine: AsyncEngine | None = None
 
 
-def build_chat_stores(settings: Settings, clock: Clock, engine: AsyncEngine) -> ChatStores:
+def build_chat_stores(
+    settings: Settings, clock: Clock, engine: AsyncEngine, app_state: Callable[[], State]
+) -> ChatStores:
     lock_engine = create_db_engine(settings, poolclass=NullPool)
+    chat = SqlChatStore(engine, lock_engine)
+
+    def gateway(keys: KeyService) -> PrivacyGateway:
+        state = app_state()
+        return PrivacyGateway(
+            GatewayParts(
+                redactor=Redactor(state.redactor_pool, settings.pepper_file.read_bytes()),
+                pseudonyms=PseudonymService(SqlPseudonymStore(engine), keys),
+                egress=SqlEgressAudit(engine, clock, keys),
+                audit=SqlAuditLog(engine, clock),
+                sensitivities=chat,
+                external_ready=state.selftest.external_ready,
+                ruleset_hash=bytes.fromhex(default_ruleset().ruleset_hash),
+            )
+        )
+
     return ChatStores(
-        chat=SqlChatStore(engine, lock_engine),
+        chat=chat,
+        gateway=gateway,
+        egress=partial(SqlEgressAudit, engine, clock),
         profiles=SqlProfileStore(engine, clock),
         budget=SqlBudgetStore(engine, clock),
         lock_engine=lock_engine,
@@ -134,10 +168,16 @@ def build_chat_stores(settings: Settings, clock: Clock, engine: AsyncEngine) -> 
 
 def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatStores | None) -> None:
     """Put the chat services on app.state; without storage the routes answer 503."""
-    app.state.chat = app.state.budget = app.state.profiles = None
+    app.state.chat = app.state.budget = app.state.profiles = app.state.egress = None
     keys: KeyService | None = app.state.key_manager.keys
     if stores is None or keys is None:
         return
+    try:
+        gateway = stores.gateway(keys)
+    except (OSError, ValueError):
+        log.warning("chat.unavailable", reason="PRIVACY_GATEWAY_UNUSABLE")
+        return
+    app.state.egress = stores.egress(keys)
     budget = BudgetService(stores.budget, clock, settings.monthly_budget_usd)
     app.state.profiles = stores.profiles
     app.state.budget = budget
@@ -147,11 +187,24 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
             profiles=stores.profiles,
             budget=budget,
             keys=keys,
-            registry=ProviderRegistry(settings),
+            registry=ProviderRegistry(settings, openai_factory=partial(build_openai, settings)),
+            gateway=gateway,
             clock=clock,
             sleep=asyncio.sleep,
             jitter=random_jitter,
             new_id=new_id,
+        )
+    )
+
+
+def build_openai(settings: Settings) -> OpenAIProvider:
+    """Called by the registry on the first permitted external send, never at startup."""
+    return OpenAIProvider(
+        OpenAIConfig(
+            base_url=OPENAI_BASE_URL,
+            api_key_file=settings.openai_api_key_file,
+            proxy_host=settings.egress_proxy_host,
+            proxy_auth_file=settings.egress_proxy_auth_file,
         )
     )
 
@@ -212,13 +265,15 @@ def create_app(
         identities = SqlAuthStore(db_engine, resolved_clock)
     stores: ChatStores | None = None
     if db_engine is not None:
-        stores = build_chat_stores(resolved_settings, resolved_clock, db_engine)
+        stores = build_chat_stores(resolved_settings, resolved_clock, db_engine, lambda: app.state)
     rate_limiter = RateLimiter(resolved_clock)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await release_reservations(app.state.budget)
         await app.state.key_manager.start()
+        # The workers load their models in the background; until then sends get 503.
+        await asyncio.to_thread(app.state.redactor_pool.start)
         # In the background: without a route the probe may need its whole timeout.
         selftest = asyncio.create_task(app.state.selftest.boot())
         try:
@@ -227,6 +282,7 @@ def create_app(
             selftest.cancel()
             if app.state.chat is not None:
                 await app.state.chat.shutdown()
+            await asyncio.to_thread(app.state.redactor_pool.close)
             await app.state.key_manager.stop()
             if stores is not None and stores.lock_engine is not None:
                 await stores.lock_engine.dispose()
@@ -247,8 +303,13 @@ def create_app(
     app.state.key_manager = key_manager
     app.state.rate_limiter = rate_limiter
     app.state.selftest = SelfTest(
-        db_tls=partial(database_uses_tls, db_engine), unlocked=key_manager.is_unlocked
+        db_tls=partial(database_uses_tls, db_engine),
+        unlocked=key_manager.is_unlocked,
+        proxy=partial(proxy_reachable, resolved_settings.egress_proxy_host)
+        if resolved_settings.external_provider_enabled
+        else None,
     )
+    app.state.redactor_pool = DeferredPool(partial(build_engine, resolved_settings.redactor_model))
     app.state.auth = build_auth_service(
         resolved_settings, resolved_clock, identities, key_manager.keys
     )

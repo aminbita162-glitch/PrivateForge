@@ -94,6 +94,14 @@ class ChatStore(StatusStore, Protocol):
         """A conversation of this user that is not deleted."""
         ...
 
+    async def sensitivity(self, conversation_id: uuid.UUID) -> str | None:
+        """The stored sensitivity right now (second policy layer); None when deleted."""
+        ...
+
+    async def raise_sensitivity(self, conversation_id: uuid.UUID, old: str, new: str) -> bool:
+        """Compare-and-set, so parallel changes cannot lower it; False when `old` is stale."""
+        ...
+
     async def conversations(self, user_id: uuid.UUID) -> list[ConversationRecord]:
         """Newest activity first."""
         ...
