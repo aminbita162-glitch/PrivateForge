@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import uuid
-from collections.abc import AsyncIterator
 
 import pytest
 
@@ -17,21 +15,10 @@ from app.services.privacy.pseudonyms import (
     PseudonymRow,
     PseudonymService,
 )
-from tests.core.crypto.fakes import MemoryKeyStore
 from tests.privacy.fakes import MemoryPseudonymStore
 
 ONE = uuid.UUID(int=1)
 TWO = uuid.UUID(int=2)
-
-
-@pytest.fixture
-async def keys() -> AsyncIterator[KeyService]:
-    service = KeyService(MemoryKeyStore())
-    kek = os.urandom(32)
-    await service.initialize(kek)
-    await service.unlock(bytearray(kek))
-    yield service
-    service.lock()
 
 
 async def number(

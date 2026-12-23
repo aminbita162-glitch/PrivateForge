@@ -39,6 +39,7 @@ class Action(StrEnum):
     REAUTH_FAILURE = "reauth.failure"
     CREDENTIAL_CHANGED = "credential.changed"
     POLICY_CHANGE = "policy.change"
+    POLICY_VIOLATION = "policy.violation"
     KEYS_INITIALIZED = "keys.initialized"
     KEYS_UNLOCKED = "keys.unlocked"
     KEYS_KEK_ROTATED = "keys.kek_rotated"

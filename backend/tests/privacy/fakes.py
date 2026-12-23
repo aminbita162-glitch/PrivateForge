@@ -6,6 +6,8 @@ import asyncio
 import uuid
 from collections.abc import Sequence
 
+from app.services.audit import AuditEvent
+from app.services.privacy.attestation import EgressRecord
 from app.services.privacy.pseudonyms import PseudonymRow
 
 
@@ -34,3 +36,35 @@ class MemoryPseudonymStore:
             return False
         self.rows.update(zip(keys, rows, strict=True))
         return True
+
+
+class MemoryEgress:
+    """Keeps the records; `error` makes the next append fail."""
+
+    def __init__(self) -> None:
+        self.records: list[EgressRecord] = []
+        self.error: Exception | None = None
+
+    async def append(self, record: EgressRecord) -> None:
+        await asyncio.sleep(0)
+        if self.error is not None:
+            raise self.error
+        self.records.append(record)
+
+
+class MemoryAudit:
+    def __init__(self) -> None:
+        self.events: list[AuditEvent] = []
+
+    async def append(self, event: AuditEvent) -> None:
+        self.events.append(event)
+
+
+class FixedSensitivity:
+    """The stored sensitivity, as another request may have changed it."""
+
+    def __init__(self, value: str | None) -> None:
+        self.value = value
+
+    async def sensitivity(self, conversation_id: uuid.UUID) -> str | None:
+        return self.value
