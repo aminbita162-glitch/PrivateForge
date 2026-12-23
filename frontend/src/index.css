@@ -6,14 +6,14 @@
 :root {
   --bg: #f7f8fa;
   --fg: #1d232b;
-  --muted: #66707d;
+  --muted: #56606d;
   --card: #ffffff;
   --border: #d8dee6;
   --accent: #235ae6;
   --accent-fg: #ffffff;
   --danger: #b3373b;
   --ok: #2f7d43;
-  --warn: #a57a12;
+  --warn: #7d5a08;
   --code-bg: #f0f2f5;
 }
 
@@ -53,7 +53,7 @@ html[data-theme="dark"] .hljs-string {
 
 html[data-theme="dark"] .hljs-comment,
 html[data-theme="dark"] .hljs-quote {
-  color: #565f89;
+  color: #98a2c6;
 }
 
 html[data-theme="dark"] .hljs-number,
@@ -182,7 +182,8 @@ button.brand {
 }
 
 .login-page label,
-.enroll-page label {
+.enroll-page label,
+.reauth label {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -191,6 +192,7 @@ button.brand {
 
 .login-page input,
 .enroll-page input,
+.reauth input,
 .settings-page textarea,
 .settings-page select {
   background: var(--card);

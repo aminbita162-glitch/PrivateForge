@@ -9,6 +9,8 @@ import type {
   LoginReply,
   MeReply,
   ModelsReply,
+  ReauthReply,
+  ReauthScope,
   RecoveryCodesReply,
   SearchReply,
   SessionsReply,
@@ -75,6 +77,14 @@ export function totpVerify(body: TotpVerifyRequest): Promise<RecoveryCodesReply>
 
 export function passwordChange(body: PasswordRequest): Promise<Void> {
   return apiFetch<Void>(`${BASE}/auth/password/change`, { method: "POST", body });
+}
+
+/** Password and a fresh code allow one operation of `scope` (C4). */
+export function reauth(password: string, code: string, scope: ReauthScope): Promise<ReauthReply> {
+  return apiFetch<ReauthReply>(`${BASE}/auth/reauth`, {
+    method: "POST",
+    body: { password, totp_code: code, scope },
+  });
 }
 
 export function sessions(): Promise<SessionsReply> {

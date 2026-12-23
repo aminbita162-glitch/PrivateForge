@@ -4,6 +4,7 @@
 import { useState, type JSX } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { ReauthForm } from "../../components/ReauthForm.js";
 import * as api from "../../lib/api/endpoints.js";
 import { useAuth, usePrefs } from "../../app/stores.js";
 import { navigate } from "../../lib/router.js";
@@ -32,14 +33,18 @@ export function SettingsPage(): JSX.Element {
     document.documentElement.dataset["theme"] = theme;
   };
 
-  const revoke = (sessionId: string): void => {
-    void api.revokeSession(sessionId).then(() => {
-      return queryClient.invalidateQueries({ queryKey: ["sessions"] });
-    });
+  const [revoking, setRevoking] = useState<string | null>(null);
+
+  const revoke = async (sessionId: string): Promise<void> => {
+    await api.revokeSession(sessionId);
+    setRevoking(null);
+    await queryClient.invalidateQueries({ queryKey: ["sessions"] });
   };
 
+  /** Ending the own session, by its list entry or by the button, is a logout. */
   const logout = (): void => {
     void api.logout().then(() => {
+      queryClient.clear();
       useAuth.getState().setMe(null);
       navigate({ name: "login" });
     });
@@ -99,9 +104,10 @@ export function SettingsPage(): JSX.Element {
         </label>
       </section>
       <section>
-        <h2>{t("settings.defaultSensitivity")}</h2>
-        <label>
+        <h2 id="default-sensitivity-title">{t("settings.defaultSensitivity")}</h2>
+        <div>
           <select
+            aria-labelledby="default-sensitivity-title"
             data-testid="default-sensitivity"
             value={prefs.defaultSensitivity}
             onChange={(event) => {
@@ -120,12 +126,13 @@ export function SettingsPage(): JSX.Element {
               </option>
             ))}
           </select>
-        </label>
+        </div>
       </section>
       <section>
-        <h2>{t("settings.systemPrompt")}</h2>
+        <h2 id="system-prompt-title">{t("settings.systemPrompt")}</h2>
         <p className="hint">{t("settings.systemPromptHint")}</p>
         <textarea
+          aria-labelledby="system-prompt-title"
           value={prompt}
           onChange={(event) => {
             setPrompt(event.target.value);
@@ -148,7 +155,11 @@ export function SettingsPage(): JSX.Element {
                 type="button"
                 className="secondary"
                 onClick={() => {
-                  revoke(session.id);
+                  if (session.current) {
+                    logout();
+                  } else {
+                    setRevoking(session.id);
+                  }
                 }}
               >
                 {session.current ? t("settings.revokeOwn") : t("settings.revoke")}
@@ -156,6 +167,16 @@ export function SettingsPage(): JSX.Element {
             </li>
           ))}
         </ul>
+        {revoking !== null && (
+          <ReauthForm
+            key={revoking}
+            scope="revoke_other_session"
+            action={() => revoke(revoking)}
+            onCancel={() => {
+              setRevoking(null);
+            }}
+          />
+        )}
       </section>
       <section>
         <button type="button" className="secondary" onClick={logout}>
