@@ -12,5 +12,8 @@ forbidden.
 | backend/pyproject.toml `[tool.pytest.ini_options] filterwarnings`; tests/pytest.ini `filterwarnings` (Phase 6: tests/db and tests/auth import the app) | DeprecationWarning "The opentelemetry._logs module is deprecated" | third-party import-time warning inside opentelemetry-api (KG-004) | 2 |
 | backend/app/db/pgtypes.py:17, pgtypes.py:29 | ANN401 | `**kw: Any` is the signature of the sqlalchemy UserDefinedType.get_col_spec supertype being overridden | 4 |
 | backend/app/api/v1/health.py:33 | BLE001 | fail-closed health probe: every connection failure, of any exception type, is reported as "down" | 4 |
+| frontend/eslint.config.js `ignores` `vendor/`, `src/lib/qr/qrcodegen.js` | - | vendored upstream code (frontend/vendor/qrcodegen.ts and its tsc emission) ships with its own toolchain and license header; hand-written declarations live in src/lib/qr/qrcodegen.d.ts (KG-030) | 8 |
+| frontend/eslint.config.js `files: ["public/sw.js"]` extends disableTypeChecked + globals | no-undef | the service worker is plain JavaScript in the ServiceWorkerScope global scope, shipped verbatim (D6) | 8 |
+| frontend/eslint.config.js `files: ["src/lib/storage.ts"]` repeats `no-restricted-syntax` without the storage ban | no-restricted-syntax | the preference store is the single sanctioned localStorage user; every other file is banned (D1, R-064) | 8 |
 
 No blanket suppressions exist.

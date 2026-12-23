@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PrivateForge">
+  <rect width="64" height="64" rx="12" fill="#235ae6"></rect>
+  <path
+    d="M32 12 L48 20 v14 c0 10-7 15-16 18 c-9-3-16-8-16-18 V20 Z"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="4"
+  ></path>
+</svg>

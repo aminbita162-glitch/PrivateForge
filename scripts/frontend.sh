@@ -15,12 +15,13 @@ case "$cmd" in
   install) pf_container node bridge frontend npm ci --no-audit ;;
   lint) pf_container node none frontend npm run --silent lint ;;
   typecheck) pf_container node none frontend npm run --silent typecheck ;;
-  test) pf_container node none frontend npm run --silent test ;;
+  test) pf_container node none frontend npm run --silent test -- --coverage ;;
   build) pf_container node none frontend npm run --silent build ;;
   dist-csp) pf_container node none frontend node /work/scripts/check_dist_csp.mjs dist ;;
+  bundle-test) pf_container node none frontend node /work/scripts/check_bundle_storage.mjs dist ;;
   audit) pf_container node bridge frontend npm audit --omit=dev --audit-level=high ;;
   *)
-    echo "usage: $0 install|lint|typecheck|test|build|dist-csp|audit" >&2
+    echo "usage: $0 install|lint|typecheck|test|build|dist-csp|bundle-test|audit" >&2
     exit 2
     ;;
 esac

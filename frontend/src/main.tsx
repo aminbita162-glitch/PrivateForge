@@ -1,7 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { App } from "./app/App";
+// The Trusted Types default policy must exist before anything renders (D2).
+import "./app/tt.js";
+import { App } from "./app/App.js";
 import "./index.css";
 
 const container = document.getElementById("root");
@@ -13,3 +15,9 @@ createRoot(container).render(
     <App />
   </StrictMode>,
 );
+
+// Service worker: registered from an external file; it caches ONLY the
+// static shell and never any API response (D6).
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js");
+}

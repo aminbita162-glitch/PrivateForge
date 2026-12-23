@@ -1,0 +1,61 @@
+/** Route table of the SPA (Phase 8 D3). Locked (423) is an overlay, not a
+ * route: any API answer 423 switches the whole app to the locked page. */
+
+export type Route =
+  | { name: "login" }
+  | { name: "enroll" }
+  | { name: "password" }
+  | { name: "chat"; conversationId: string | null }
+  | { name: "settings" };
+
+export function routeFromPath(
+  pathname: string = typeof window === "undefined" ? "/" : window.location.pathname,
+): Route {
+  if (pathname === "/login") {
+    return { name: "login" };
+  }
+  if (pathname === "/enroll") {
+    return { name: "enroll" };
+  }
+  if (pathname === "/password") {
+    return { name: "password" };
+  }
+  if (pathname === "/settings") {
+    return { name: "settings" };
+  }
+  if (pathname === "/chat" || pathname === "/") {
+    return { name: "chat", conversationId: null };
+  }
+  if (pathname.startsWith("/chat/")) {
+    const id = pathname.slice("/chat/".length);
+    return { name: "chat", conversationId: id.length === 0 ? null : id };
+  }
+  return { name: "chat", conversationId: null };
+}
+
+export function pathForRoute(route: Route): string {
+  switch (route.name) {
+    case "login":
+      return "/login";
+    case "enroll":
+      return "/enroll";
+    case "password":
+      return "/password";
+    case "settings":
+      return "/settings";
+    case "chat":
+      return route.conversationId === null ? "/chat" : `/chat/${route.conversationId}`;
+  }
+}
+
+/** Push a route unless the URL already shows it. */
+export function navigate(route: Route): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const target = pathForRoute(route);
+  if (window.location.pathname !== target) {
+    window.history.pushState(null, "", target);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }
+}

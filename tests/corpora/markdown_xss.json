@@ -1,0 +1,27 @@
+{
+  "comment": "Markdown XSS corpus (ADD-29): the OWASP XSS cheat sheet subset Phase 8 D7 names. Every entry must render inert.",
+  "payloads": [
+    "<script>alert(1)</script>",
+    "<script src=\"https://evil.example/x.js\"></script>",
+    "<img src=x onerror=alert(1)>",
+    "<img src=\"https://evil.example/steal.png\">",
+    "<svg onload=alert(1)><circle r=10></circle></svg>",
+    "<svg><script>alert(1)</script></svg>",
+    "<a href=\"javascript:alert(1)\">click</a>",
+    "<a href=\"javascript&colon;alert(1)\">click</a>",
+    "<a href=\"data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==\">data</a>",
+    "<a href=\"vbscript:msgbox(1)\">vbs</a>",
+    "<iframe src=\"javascript:alert(1)\"></iframe>",
+    "<form action=\"javascript:alert(1)\"><input type=submit value=go></form>",
+    "<div style=\"background:url(javascript:alert(1))\">styled</div>",
+    "<style>body{background:url(javascript:alert(1))}</style>",
+    "<body onload=alert(1)>text</body>",
+    "<input autofocus onfocus=alert(1)>",
+    "x\"><script>alert(1)</script>",
+    "'';!--\"<xss>=&{()}",
+    "<meta http-equiv=\"refresh\" content=\"0;url=javascript:alert(1)\">",
+    "<link rel=\"stylesheet\" href=\"https://evil.example/x.css\">",
+    "<table background=\"javascript:alert(1)\"><tr><td>cell</td></tr></table>",
+    "<p style=\"behavior:url(evil.htc)\">styled</p>"
+  ]
+}

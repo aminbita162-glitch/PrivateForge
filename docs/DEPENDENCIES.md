@@ -96,6 +96,8 @@ sqlalchemy `[asyncio]` extra is expressed as an explicit companion pin.
 | typescript-eslint | 8.74.0 | TypeScript parser/rules for eslint (companion, KG-003) | MIT | 2 |
 | vitest | 5.1.2 | unit tests (B5) | MIT | 2 |
 | @vitest/coverage-v8 | 5.1.2 | coverage of the frontend logic (A5, Phase 8) | MIT | 8 |
+| lowlight | 3.3.0 | highlight.js through hast for class-based code blocks without innerHTML (companion of the named highlight.js, KG-030) | MIT | 8 |
+| hast-util-to-jsx-runtime | 2.3.7 | hast-to-React conversion for the same (companion of lowlight, KG-030) | MIT | 8 |
 | @playwright/test | 1.65.2 | e2e tests (B5, Phase 8 D7/D8) | Apache-2.0 | 8 |
 | @axe-core/playwright | 4.14.1 | accessibility checks in e2e (B5, ADD-28) | MPL-2.0 | 8 |
 | @types/react | 18.3.32 | React 18 type definitions (companion, KG-003) | MIT | 2 |
