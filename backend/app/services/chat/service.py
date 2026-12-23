@@ -32,7 +32,8 @@ from app.services.chat.events import (
     start_event,
     token_event,
 )
-from app.services.chat.orchestrator import LiveStream, StreamJob, StreamParts
+from app.services.chat.jobs import MAX_SUMMARY_CHARS, JobParts, LocalFirstJobs
+from app.services.chat.orchestrator import STORE_ERRORS, LiveStream, StreamJob, StreamParts
 from app.services.chat.states import (
     TERMINAL,
     Status,
@@ -66,12 +67,13 @@ from app.services.providers.registry import (
     ProfileStore,
     ProviderRegistry,
 )
-from app.services.router.policy import RoutingDecision
+from app.services.router.policy import LOCAL_ONLY, RoutingDecision
 from app.services.usage.budget import BudgetRequest, BudgetService, Reservation
 
 MAX_STREAMS: Final = 4
 RETRY_AFTER_S: Final = 5
 IDEMPOTENCY_TTL: Final = timedelta(hours=24)
+SUMMARY_LABEL: Final = "Summary of earlier turns of this conversation:\n"
 
 log = structlog.get_logger("app.chat")
 
@@ -91,6 +93,8 @@ class ChatParts:
     jitter: Callable[[], float]
     new_id: Callable[[], uuid.UUID]
     counter: TokenCounter = field(default_factory=TokenCounter)
+    #: Titles and summaries of older turns (Phase 11 D4).
+    background_jobs: bool = False
 
 
 @dataclass(frozen=True)
@@ -177,9 +181,24 @@ class ChatService:
             jitter=parts.jitter,
             counter=parts.counter,
         )
+        self._jobs: LocalFirstJobs | None = None
+        if parts.background_jobs:
+            self._jobs = LocalFirstJobs(
+                JobParts(
+                    profiles=parts.profiles,
+                    budget=parts.budget,
+                    registry=parts.registry,
+                    gateway=parts.gateway,
+                    clock=parts.clock,
+                    sleep=parts.sleep,
+                    counter=parts.counter,
+                )
+            )
+        self._titles: set[asyncio.Task[None]] = set()
         self._live: dict[uuid.UUID, LiveStream] = {}
         self._tasks: set[asyncio.Task[None]] = set()
         self._slots = 0
+        self._closing = False
         self._keyed = KeyedLocks()
 
     @property
@@ -203,6 +222,7 @@ class ChatService:
             if known is not None:
                 return await self._repeat(known, digest)
             profile = await self._profile(request.model_profile_id or conversation.model_profile_id)
+            profile = await self._permitted(conversation, profile)
             # Refuse early; the decision that counts is made under the conversation lock.
             self._parts.registry.decide(profile, conversation.sensitivity)
             return await self._start(_Plan(conversation, request, digest, profile, masked.report))
@@ -228,6 +248,21 @@ class ChatService:
             raise ApiError(503, "MODEL_DISABLED")
         return profile
 
+    async def _permitted(
+        self, conversation: ConversationRecord, profile: ModelProfile
+    ) -> ModelProfile:
+        """LOCAL_ONLY is answered by the enabled local profile, whatever was selected.
+
+        Without one the selected profile stays: route() still sends it to the local provider,
+        which answers with an explicit error.
+        """
+        if conversation.sensitivity != LOCAL_ONLY or profile.provider == "local":
+            return profile
+        for item in await self._parts.profiles.list():
+            if item.provider == "local" and item.is_enabled:
+                return item
+        return profile
+
     async def _start(self, plan: _Plan) -> EventSource:
         if self._slots >= MAX_STREAMS:
             raise ApiError(429, "TOO_MANY_STREAMS", headers={"Retry-After": str(RETRY_AFTER_S)})
@@ -250,7 +285,33 @@ class ChatService:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         task.add_done_callback(lambda _: self._live.pop(job.message.id, None))
+        task.add_done_callback(lambda _: self._start_title(job))
         return client
+
+    def _start_title(self, job: StreamJob) -> None:
+        if self._jobs is None or self._closing:
+            return
+        task = asyncio.create_task(self._title(self._jobs, job.user_id, job.message.id))
+        self._titles.add(task)
+        task.add_done_callback(self._titles.discard)
+
+    async def _title(self, jobs: LocalFirstJobs, user_id: uuid.UUID, message_id: uuid.UUID) -> None:
+        """Give a conversation without a title one after a complete answer."""
+        try:
+            answer = await self._message(user_id, message_id)
+            conversation = await self.conversations.record(user_id, answer.conversation_id)
+            if answer.state is not Status.COMPLETED or conversation.title_enc is not None:
+                return
+            await self.vault.dek(conversation.id)
+            messages = await self._store.messages(conversation.id)
+            turns = [self._turn(row) for row in path_to(messages, answer)]
+            title = await jobs.title(conversation, turns)
+            # The user may have named or deleted it in the meantime.
+            current = await self.conversations.record(user_id, conversation.id)
+            if title is not None and current.title_enc is None:
+                await self.conversations.update(user_id, conversation.id, {"title": title})
+        except (ApiError, *STORE_ERRORS) as exc:
+            log.warning("title.failed", error_type=type(exc).__name__)
 
     def _releaser(self, unlock: Release) -> Release:
         async def release() -> None:
@@ -331,7 +392,9 @@ class ChatService:
         registry, gateway = self._parts.registry, self._parts.gateway
         decision = registry.decide(profile, conversation.sensitivity)
         preamble = [self.vault.text(item) for item in await self._store.instructions(conversation)]
-        context = self._context(profile, preamble, [turn for turn in history if turn.content])
+        turns = [turn for turn in history if turn.content]
+        preamble += await self._summary(conversation, profile, preamble, turns)
+        context = self._context(profile, preamble, turns)
 
         def build(turns: Sequence[Turn]) -> Payload:
             return Payload(
@@ -368,6 +431,29 @@ class ChatService:
             provider=gateway.provider(outgoing, registry),
         )
 
+    async def _summary(
+        self,
+        conversation: ConversationRecord,
+        profile: ModelProfile,
+        preamble: Sequence[str],
+        turns: Sequence[Turn],
+    ) -> list[str]:
+        """A summary of the turns that do not fit; empty when all fit or the job was skipped."""
+        if self._jobs is None:
+            return []
+        whole = self._context(profile, preamble, turns)
+        if sum(turn.role != "system" for turn in whole.turns) == len(turns):
+            return []
+        room = SUMMARY_LABEL + "x" * MAX_SUMMARY_CHARS
+        try:
+            window = self._context(profile, [*preamble, room], turns)
+        except ApiError:
+            # The question needs the space; it goes out without a summary.
+            return []
+        kept = sum(turn.role != "system" for turn in window.turns)
+        text = await self._jobs.summary(conversation, turns[: len(turns) - kept])
+        return [] if text is None else [SUMMARY_LABEL + text]
+
     def _context(
         self, profile: ModelProfile, preamble: Sequence[str], history: Sequence[Turn]
     ) -> Context:
@@ -384,6 +470,7 @@ class ChatService:
         messages = await self._store.messages(conversation.id)
         question = question_to_regenerate(messages, row.id, ParentChoice())
         profile = await self._profile(row.model_profile_id or conversation.model_profile_id)
+        profile = await self._permitted(conversation, profile)
         history = [self._turn(item) for item in path_to(messages, question)]
         ready = await self._ready(conversation, profile, history)
         payload = ready.payload if ready.decision.external else None
@@ -515,10 +602,17 @@ class ChatService:
         await self.conversations.record(user_id, conversation_id)
         await self._stop_streams(Outcome(Status.CANCELLED), conversation_id)
         await self.conversations.delete(user_id, conversation_id)
+        if self._jobs is not None:
+            self._jobs.forget(conversation_id)
 
     async def shutdown(self) -> None:
         """Store what was received so far; clients can resume after the restart."""
+        self._closing = True
         await self._stop_streams(Outcome(Status.PARTIAL, ErrorCode.STREAM_INTERRUPTED.value))
+        titles = list(self._titles)
+        for task in titles:
+            task.cancel()
+        await asyncio.gather(*titles, return_exceptions=True)
 
     async def _stop_streams(
         self, outcome: Outcome, conversation_id: uuid.UUID | None = None

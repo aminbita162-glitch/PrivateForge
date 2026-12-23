@@ -196,6 +196,7 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
             sleep=asyncio.sleep,
             jitter=random_jitter,
             new_id=new_id,
+            background_jobs=settings.background_jobs,
         )
     )
 

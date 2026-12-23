@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     openai_api_key_file: Path = Path("/run/secrets/openai_api_key")
     # Local model server on net_llm (Phase 11); unset means that no local model is available.
     ollama_url: str | None = None
+    # Titles and summaries of older turns, local model first (Phase 11 D4).
+    background_jobs: bool = False
     # Language model of the redactor (backend/Dockerfile); it is never downloaded.
     redactor_model: Path = Path("/opt/models/en_core_web_md")
     unlock_mode: Literal["attended", "unattended"] = "unattended"
