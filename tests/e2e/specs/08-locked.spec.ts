@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { expect, test } from "../helpers/test.js";
 
 /** D3: a LOCKED backend (attended unlock) answers 423 and the SPA tells the
  * owner to run pfctl unlock. */

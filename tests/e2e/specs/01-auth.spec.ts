@@ -1,17 +1,16 @@
-import { test, expect } from "@playwright/test";
-import { consecutiveCodes } from "../helpers/totp.js";
-import { env, readState, writeState } from "../helpers/session.js";
+import { env, freshCode, updateState, useEnglish } from "../helpers/session.js";
+import { expect, test } from "../helpers/test.js";
+import { codeAt, currentStep } from "../helpers/totp.js";
 
-test.use({ locale: "en-US" });
+test.beforeEach(async ({ context }) => {
+  await useEnglish(context);
+});
 
 test("login with the one-time password, forced change, TOTP enrollment", async ({
   page,
   context,
 }) => {
   const e = env();
-  await context.addInitScript(() => {
-    window.localStorage.setItem("pf-prefs", JSON.stringify({ language: "en", theme: "light" }));
-  });
 
   await page.goto("/");
   await expect(page).toHaveURL(new RegExp("/login$"));
@@ -34,14 +33,14 @@ test("login with the one-time password, forced change, TOTP enrollment", async (
   const secret = (await page.locator("main.enroll-page code").first().textContent()) ?? "";
   expect(secret).toMatch(/^[A-Z2-7]+=*$/);
   expect(secret.length).toBeGreaterThanOrEqual(16);
-  writeState({ totpSecret: secret });
 
   // Two consecutive codes activate TOTP; recovery codes are shown exactly once.
-  const [first, second] = consecutiveCodes(secret);
-  await page.locator('input[name="first_code"]').fill(first);
-  await page.locator('input[name="second_code"]').fill(second);
+  const step = currentStep();
+  await page.locator('input[name="first_code"]').fill(codeAt(secret, step - 1));
+  await page.locator('input[name="second_code"]').fill(codeAt(secret, step));
   await page.getByRole("button", { name: "Activate" }).click();
   await expect(page.locator("ul.recovery-codes li")).toHaveCount(10);
+  updateState({ totpSecret: secret, totpStep: step });
 
   await page.getByRole("button", { name: "Continue to the chat" }).click();
   await expect(page).toHaveURL(new RegExp("/chat$"));
@@ -53,7 +52,19 @@ test("login with the one-time password, forced change, TOTP enrollment", async (
     Object.keys(window.localStorage).concat(Object.keys(window.sessionStorage)),
   );
   expect(storage).toEqual(["pf-prefs"]);
-  expect(readState().totpSecret).not.toBeNull();
+  updateState({ owner: await context.cookies() });
+});
+
+test("login with password and authenticator code", async ({ page, context }) => {
+  test.setTimeout(100_000);
+  await page.goto("/login");
+  await page.locator('input[name="email"]').fill(env().ownerEmail);
+  await page.locator('input[name="password"]').fill(env().ownerNewPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Authenticator code").fill(await freshCode());
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page.locator("nav.sidebar")).toBeVisible();
+  updateState({ second: await context.cookies() });
 });
 
 test("wrong password shows the generic error", async ({ page }) => {

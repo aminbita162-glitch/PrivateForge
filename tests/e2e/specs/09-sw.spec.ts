@@ -1,16 +1,21 @@
-import { test, expect } from "@playwright/test";
-import { apiLogin, env } from "../helpers/session.js";
+import { useOwnerSession } from "../helpers/session.js";
+import { expect, test } from "../helpers/test.js";
 
 /** D6: the service worker caches ONLY the static shell; no API response is
  * ever stored. The dedicated test runs with service workers allowed. */
 
-test.use({ serviceWorkers: "allow" });
+// ignoreHTTPSErrors does not cover the fetch of the worker script, so the browser
+// itself has to accept the certificate of the internal test CA.
+test.use({
+  serviceWorkers: "allow",
+  launchOptions: { args: ["--ignore-certificate-errors"] },
+});
 
 test("the service worker caches the shell and never the API", async ({
   page,
   context,
 }) => {
-  await apiLogin(context, env().ownerEmail, env().ownerNewPassword);
+  await useOwnerSession(context);
   await page.goto("/");
 
   const ready = await page.evaluate(async () => {

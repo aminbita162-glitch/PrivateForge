@@ -38,13 +38,10 @@ function hotp(key: Buffer, counter: number): string {
   return String(code % 1_000_000).padStart(6, "0");
 }
 
-/** Current TOTP code (30 s steps); step offset allows the second code. */
-export function totp(secret: string, offset = 0): string {
-  const counter = Math.floor(Date.now() / 30_000) + offset;
-  return hotp(base32Decode(secret), counter);
+export function currentStep(): number {
+  return Math.floor(Date.now() / 30_000);
 }
 
-/** Two consecutive codes, oldest first (POST /auth/totp/verify). */
-export function consecutiveCodes(secret: string): [string, string] {
-  return [totp(secret, 0), totp(secret, 1)];
+export function codeAt(secret: string, step: number): string {
+  return hotp(base32Decode(secret), step);
 }

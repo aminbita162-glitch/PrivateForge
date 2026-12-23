@@ -1,11 +1,11 @@
-import { test, expect } from "@playwright/test";
-import { apiLogin, env } from "../helpers/session.js";
+import { useOwnerSession } from "../helpers/session.js";
+import { expect, test } from "../helpers/test.js";
 
 /** D5: the layout mirrors for the RTL UI language; assertions are DOM-level,
  * no pixel screenshots. Persian is the default UI language. */
 
 test.beforeEach(async ({ context }) => {
-  await apiLogin(context, env().ownerEmail, env().ownerNewPassword);
+  await useOwnerSession(context);
 });
 
 test("fa is the default UI language and mirrors the layout", async ({ page }) => {
@@ -17,7 +17,7 @@ test("fa is the default UI language and mirrors the layout", async ({ page }) =>
   expect(await page.evaluate(() => document.documentElement.lang)).toBe("fa");
 
   // The chat page renders Persian strings and the composer is dir=auto.
-  await page.getByRole("button", { name: /گفتگوی جدید/ }).first().click();
+  await page.getByRole("button", { name: "گفتگوی جدید" }).click();
   const composer = page.locator(".composer textarea");
   await expect(composer).toBeVisible();
   expect(await composer.getAttribute("dir")).toBe("auto");
@@ -33,7 +33,7 @@ test("fa is the default UI language and mirrors the layout", async ({ page }) =>
 
 test("switching to en flips the document direction", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByText("English").locator("input").check();
+  await page.locator('input[name="language"]').nth(1).check();
   await expect
     .poll(async () => page.evaluate(() => document.documentElement.dir))
     .toBe("ltr");

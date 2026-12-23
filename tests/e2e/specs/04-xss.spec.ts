@@ -1,52 +1,50 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test, expect } from "@playwright/test";
-import { apiLogin, env } from "../helpers/session.js";
+import { newChat, send, settled } from "../helpers/chat.js";
+import { useEnglish, useOwnerSession } from "../helpers/session.js";
+import { expect, test } from "../helpers/test.js";
 
 const corpus = JSON.parse(
-  readFileSync(join(import.meta.dirname, "..", "..", "..", "tests", "corpora", "markdown_xss.json"), "utf8"),
+  readFileSync(join(__dirname, "..", "..", "corpora", "markdown_xss.json"), "utf8"),
 ) as { payloads: string[] };
 
+/** Payloads per message: the message rate limit is 30 per minute (C4). */
+const GROUP = 4;
+
 test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => {
-    window.localStorage.setItem("pf-prefs", JSON.stringify({ language: "en", theme: "light" }));
-  });
-  await apiLogin(context, env().ownerEmail, env().ownerNewPassword);
+  await useEnglish(context);
+  await useOwnerSession(context);
 });
 
-/** ADD-29 through the real UI: every corpus payload must render inert in the
- * user message bubble (no script, no svg/img/iframe, no event handlers, no
- * javascript: URLs, no style attributes). */
+/** ADD-29 through the real UI: no active element, event handler, style or
+ * unsafe URL survives; the shared guard also fails on any dialog or violation. */
 test("markdown XSS corpus renders inert", async ({ page }) => {
-  test.setTimeout(240_000);
-  await page.goto("/");
-  await page.getByRole("button", { name: "New chat" }).first().click();
-
-  for (const payload of corpus.payloads) {
-    await page.locator(".composer textarea").fill(payload);
-    await page.getByRole("button", { name: "Send" }).click();
-    const bubble = page.locator(".message.user").last();
-    await expect(bubble).toBeVisible();
-    // Wait for the assistant turn so the tree is settled for the next send.
-    await expect
-      .poll(
-        async () => page.locator(".message.assistant").last().textContent(),
-        { timeout: 30_000 },
-      )
-      .toContain("mock");
-    const inert = await bubble.evaluate((node) => {
-      const bad = node.querySelectorAll("script,svg,img,iframe,style,form,link,meta,input");
-      const handlers = [...node.querySelectorAll("*")].filter((el) =>
-        [...el.getAttributeNames()].some(
-          (name) => name.startsWith("on") || name === "style" || name === "src" || name === "href",
-        ),
-      );
-      return {
-        bad: bad.length,
-        handlers: handlers.length,
-      };
+  test.setTimeout(120_000);
+  await newChat(page);
+  let sent = 0;
+  for (let start = 0; start < corpus.payloads.length; start += GROUP) {
+    const group = corpus.payloads.slice(start, start + GROUP);
+    sent += 1;
+    // The marker proves that this very message was rendered.
+    await send(page, [...group, `marker-${String(sent)}`].join("\n\n"));
+    await settled(page, sent);
+    const body = page.locator(".message.user").nth(sent - 1).locator(".markdown");
+    await expect(body).toContainText(`marker-${String(sent)}`);
+    const unsafe = await body.evaluate((node) => {
+      const active = "script,svg,img,iframe,style,form,link,meta,input,object,embed,base";
+      const found = [...node.querySelectorAll(active)].map((element) => element.outerHTML);
+      for (const element of node.querySelectorAll("*")) {
+        for (const { name, value } of element.attributes) {
+          const link = name === "href" && /^(https?:|mailto:)/i.test(value);
+          if (name.startsWith("on") || ["style", "src", "background"].includes(name)) {
+            found.push(element.outerHTML);
+          } else if (name === "href" && !link) {
+            found.push(element.outerHTML);
+          }
+        }
+      }
+      return found;
     });
-    expect(inert.bad, `payload rendered an element: ${payload}`).toBe(0);
-    expect(inert.handlers, `payload kept a dangerous attribute: ${payload}`).toBe(0);
+    expect(unsafe, group.join(" | ")).toEqual([]);
   }
 });

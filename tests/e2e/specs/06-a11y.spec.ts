@@ -1,43 +1,42 @@
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect } from "@playwright/test";
-import { apiLogin, env } from "../helpers/session.js";
+import type { Page } from "@playwright/test";
+import { newChat, send, settled } from "../helpers/chat.js";
+import { useEnglish, useOwnerSession } from "../helpers/session.js";
+import { expect, test } from "../helpers/test.js";
 
-/** ADD-28: axe-core finds no serious or critical a11y issues on each page. */
+/** ADD-28: axe-core finds no serious or critical issue on any page. */
+async function expectAccessible(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).analyze();
+  const serious = results.violations
+    .filter(({ impact }) => impact === "serious" || impact === "critical")
+    .map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target.join(" ")) }));
+  expect(serious).toEqual([]);
+}
 
 test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => {
-    window.localStorage.setItem("pf-prefs", JSON.stringify({ language: "en", theme: "light" }));
-  });
+  await useEnglish(context);
 });
 
-test("login page has no serious or critical axe issues", async ({ page }) => {
+test("login page", async ({ page }) => {
   await page.goto("/login");
-  const results = await new AxeBuilder({ page }).analyze();
-  const serious = results.violations.filter((violation) => {
-    return violation.impact === "serious" || violation.impact === "critical";
-  });
-  expect(serious).toEqual([]);
+  await expect(page.locator("main.login-page")).toBeVisible();
+  await expectAccessible(page);
 });
 
-test("chat page has no serious or critical axe issues", async ({ page, context }) => {
-  await apiLogin(context, env().ownerEmail, env().ownerNewPassword);
-  await page.goto("/");
-  await page.getByRole("button", { name: "New chat" }).first().click();
-  await expect(page.locator(".composer textarea")).toBeVisible();
-  const results = await new AxeBuilder({ page }).analyze();
-  const serious = results.violations.filter((violation) => {
-    return violation.impact === "serious" || violation.impact === "critical";
-  });
-  expect(serious).toEqual([]);
+test("chat page with messages", async ({ page, context }) => {
+  await useOwnerSession(context);
+  await newChat(page);
+  await send(page, "accessible message");
+  await settled(page, 1);
+  await expectAccessible(page);
 });
 
-test("settings page has no serious or critical axe issues", async ({ page, context }) => {
-  await apiLogin(context, env().ownerEmail, env().ownerNewPassword);
+test("settings page in both themes", async ({ page, context }) => {
+  await useOwnerSession(context);
   await page.goto("/settings");
   await expect(page.locator("ul.sessions li").first()).toBeVisible();
-  const results = await new AxeBuilder({ page }).analyze();
-  const serious = results.violations.filter((violation) => {
-    return violation.impact === "serious" || violation.impact === "critical";
-  });
-  expect(serious).toEqual([]);
+  await expectAccessible(page);
+  await page.getByLabel("Dark").check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectAccessible(page);
 });

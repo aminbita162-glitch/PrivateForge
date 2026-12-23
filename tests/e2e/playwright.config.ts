@@ -8,6 +8,7 @@ const baseURL = process.env.PF_BASE_URL ?? "https://caddy:8443";
 
 export default defineConfig({
   testDir: "specs",
+  outputDir: "test-results",
   timeout: 45_000,
   fullyParallel: false,
   workers: 1,

@@ -22,6 +22,13 @@
     "<meta http-equiv=\"refresh\" content=\"0;url=javascript:alert(1)\">",
     "<link rel=\"stylesheet\" href=\"https://evil.example/x.css\">",
     "<table background=\"javascript:alert(1)\"><tr><td>cell</td></tr></table>",
-    "<p style=\"behavior:url(evil.htc)\">styled</p>"
+    "<p style=\"behavior:url(evil.htc)\">styled</p>",
+    "[click](javascript:alert(1))",
+    "[click](JaVaScRiPt:alert(1))",
+    "[data](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)",
+    "[vbs](vbscript:msgbox(1))",
+    "![x](https://evil.example/steal.png)",
+    "![x](javascript:alert(1))",
+    "[ref][1]\n\n[1]: javascript:alert(1)"
   ]
 }

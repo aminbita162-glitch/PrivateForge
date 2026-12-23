@@ -1,103 +1,86 @@
-import { test, expect } from "@playwright/test";
-import { apiLogin, env } from "../helpers/session.js";
+import { MOCK_REPLY, newChat, send, settled } from "../helpers/chat.js";
+import { useEnglish, useOwnerSession } from "../helpers/session.js";
+import { expect, test } from "../helpers/test.js";
 
 test.beforeEach(async ({ context }) => {
-  await context.addInitScript(() => {
-    window.localStorage.setItem("pf-prefs", JSON.stringify({ language: "en", theme: "light" }));
-  });
-  await apiLogin(context, env().ownerEmail, env().ownerNewPassword);
+  await useEnglish(context);
+  await useOwnerSession(context);
 });
 
 test("streams a reply with usage, then regenerates into a branch", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("nav.sidebar")).toBeVisible();
+  await newChat(page);
+  await send(page, "hello assistant");
+  await settled(page, 1);
+  const reply = page.locator(".message.assistant");
+  await expect(reply).toContainText(MOCK_REPLY);
+  await expect(reply.locator(".usage")).toContainText("12 in / 6 out");
 
-  await page.getByRole("button", { name: "New chat" }).first().click();
-  await expect(page.locator(".composer textarea")).toBeVisible();
-
-  await page.locator(".composer textarea").fill("hello assistant");
-  await page.getByRole("button", { name: "Send" }).click();
-
-  // Live tokens arrive through the SSE parser; the mock reply is known.
-  const reply = page.locator(".message.assistant").last();
-  await expect(reply).toContainText("This is a mock reply.", { timeout: 30_000 });
-  // Usage per message (12 in / 6 out with the mock provider).
-  await expect(reply.locator(".usage")).toContainText("12");
-
-  // Regenerate: a sibling assistant message grows the branch.
-  await page
-    .locator(".message.assistant", { has: page.getByRole("button", { name: "Regenerate" }) })
-    .last()
-    .getByRole("button", { name: "Regenerate" })
-    .click();
-  await expect(
-    page.locator(".message.assistant").last().getByText("Branch 2 of 2"),
-  ).toBeVisible();
+  await reply.getByRole("button", { name: "Regenerate" }).click();
+  await expect(reply.getByText("Branch 2 of 2")).toBeVisible();
+  await settled(page, 1);
+  await expect(reply).toContainText(MOCK_REPLY);
+  await expect(page.locator(".message.user")).toHaveCount(1);
 });
 
-test("stop ends the running stream without breaking the page", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "New chat" }).first().click();
-  await page.locator(".composer textarea").fill("stream please");
-  await page.getByRole("button", { name: "Send" }).click();
+test("stop cancels the running stream and keeps the partial reply", async ({ page }) => {
+  await newChat(page);
+  // "Standard" uses the slow mock script: one chunk per second.
+  await page.getByTestId("model-picker").selectOption({ label: "Standard" });
+  await expect(page.getByTestId("model-picker").locator("option:checked")).toHaveText("Standard");
+  await send(page, "stream please");
+  await expect(page.locator(".message.streaming")).toContainText("This is");
+  await expect(page.locator(".message.user")).toContainText("stream please");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await settled(page, 1);
+  await expect(page.locator(".message.assistant")).toContainText("This is");
 
-  const stop = page.getByRole("button", { name: "Stop" });
-  if ((await stop.count()) > 0 && (await stop.isVisible().catch(() => false))) {
-    await stop.click();
-  }
-  // The composer returns to its idle state and accepts another message.
-  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
-  await page.locator(".composer textarea").fill("after stop");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.locator(".message.assistant").last()).toContainText("mock", {
-    timeout: 30_000,
-  });
+  // The server stopped too: a reload shows the same partial text.
+  await page.reload();
+  await expect(page.locator(".message.assistant")).toContainText("This is");
+  await expect(page.locator(".message.assistant")).not.toContainText("reply.");
+
+  await page.getByTestId("model-picker").selectOption({ label: "Fast" });
+  await expect(page.getByTestId("model-picker").locator("option:checked")).toHaveText("Fast");
+  await send(page, "after stop");
+  await settled(page, 2);
+  await expect(page.locator(".message.assistant").last()).toContainText(MOCK_REPLY);
 });
 
-test("edit of a user message opens a new branch", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "New chat" }).first().click();
-  await page.locator(".composer textarea").fill("first draft");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.locator(".message.assistant").last()).toContainText("mock", {
-    timeout: 30_000,
-  });
+test("editing a message opens a branch and the navigator switches", async ({ page }) => {
+  await newChat(page);
+  await send(page, "first draft");
+  await settled(page, 1);
 
-  // Edit the first (root) user message: parent_id null starts a new root branch.
-  await page
-    .locator(".message.user")
-    .first()
-    .getByRole("button", { name: "Edit" })
-    .click();
-  await page.locator(".message.user .edit-box textarea").fill("second draft");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(
-    page.locator(".message.user").first().getByText("Branch 2 of 2"),
-  ).toBeVisible();
+  const question = page.locator(".message.user");
+  await question.getByRole("button", { name: "Edit" }).click();
+  await question.locator(".edit-box textarea").fill("second draft");
+  await question.getByRole("button", { name: "Save" }).click();
+  await expect(question.getByText("Branch 2 of 2")).toBeVisible();
+  await settled(page, 1);
+  await expect(question).toContainText("second draft");
 
-  // The branch navigator switches the active leaf back and forth.
-  await page.locator(".message.user").first().getByText("Branch 2 of 2").click();
-  await expect(page.locator(".message.user").first()).toContainText("first draft");
-  await page
-    .locator(".message.user")
-    .first()
-    .getByText(/Branch 1 of 2/)
-    .click();
-  await expect(page.locator(".message.user").first()).toContainText("second draft");
+  // Each version comes back with its own answer.
+  await question.getByText("Branch 2 of 2").click();
+  await expect(question).toContainText("first draft");
+  await expect(page.locator(".message.assistant")).toContainText(MOCK_REPLY);
+  await question.getByText("Branch 1 of 2").click();
+  await expect(question).toContainText("second draft");
 });
 
-test("sidebar search finds a conversation", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "New chat" }).first().click();
-  await page.locator(".composer textarea").fill("needle-in-haystack message");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.locator(".message.assistant").last()).toContainText("mock", {
-    timeout: 30_000,
-  });
+test("sidebar: search, pin and archive", async ({ page }) => {
+  await newChat(page);
+  await send(page, "needle-in-haystack message");
+  await settled(page, 1);
 
   await page.locator("[data-sidebar-search]").fill("needle-in-haystack");
   await page.locator("[data-sidebar-search]").press("Enter");
-  await expect(page.locator(".search-hits .snippet").first()).toContainText(
-    "needle-in-haystack",
-  );
+  await expect(page.locator(".search-hits .snippet").first()).toContainText("needle-in-haystack");
+
+  const active = page.locator("nav.sidebar li", { has: page.locator(".conversation.active") });
+  await active.getByRole("button", { name: "Pin", exact: true }).click();
+  await expect(active.getByRole("button", { name: "Unpin" })).toBeVisible();
+  await active.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.locator("details.archived summary").click();
+  await active.getByRole("button", { name: "Unarchive" }).click();
+  await expect(active.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
 });
