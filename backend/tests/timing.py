@@ -47,11 +47,17 @@ async def settle(rounds: int = 50) -> None:
         await asyncio.sleep(0)
 
 
-async def until(condition: Callable[[], bool], rounds: int = 20_000) -> None:
-    """Wait for a condition that other tasks will make true."""
-    for _ in range(rounds):
-        if condition():
-            return
-        await asyncio.sleep(0)
-    msg = "condition not reached"
-    raise AssertionError(msg)
+async def until(condition: Callable[[], bool], limit_s: float = 10.0) -> None:
+    """Wait for a condition that other tasks will make true.
+
+    Synchronous dependencies run in worker threads. The number of loop turns they take
+    depends on the load of the machine, so the limit is real time, and the short sleep
+    leaves the processor to those threads.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + limit_s
+    while not condition():
+        if loop.time() > deadline:
+            msg = "condition not reached"
+            raise AssertionError(msg)
+        await asyncio.sleep(0.001)
