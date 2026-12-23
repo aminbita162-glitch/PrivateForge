@@ -35,6 +35,10 @@ def test_regular_tokens_are_not_reported(text: str) -> None:
     assert EntropyDetector().detect(normalize(text)) == []
 
 
+def test_token_after_an_assignment_is_reported() -> None:
+    assert [item.value for item in EntropyDetector().detect(normalize(f"KEY={ALNUM}"))] == [ALNUM]
+
+
 def test_thresholds_are_configurable() -> None:
     assert EntropyDetector(base64_threshold=6.0).detect(normalize(ALNUM)) == []
     assert EntropyDetector(hex_threshold=4.0).detect(normalize(HEX)) == []
@@ -48,6 +52,7 @@ def test_thresholds_are_configurable() -> None:
         ("رمز عبور: hunter22", "hunter22"),
         ("رمز عبور من hunter22 است", "hunter22"),
         ("پسورد = abc!defg", "abc!defg"),
+        ("رمز عبور: hunter22!", "hunter22!"),
         ("کلید «zz11yy22» را بزن", "zz11yy22"),
         ("توکن سرور برابر با zz11yy22", "zz11yy22"),
         (f"recovery phrase: {WORDS}", WORDS),

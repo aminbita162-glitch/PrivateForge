@@ -136,6 +136,11 @@ def test_watchlist_is_applied_per_call() -> None:
     assert [(item.kind, item.value) for item in spans] == [("CUSTOM", "Bluebird")]
 
 
+def test_host_of_url_credentials_is_not_an_address() -> None:
+    spans = ENGINE.analyze("postgres://app:hunter22@db.example.com/x")
+    assert [(item.kind, item.value) for item in spans] == [("url_password", "hunter22")]
+
+
 def test_forged_mask_tokens_do_not_hide_a_secret() -> None:
     masked = _mask(f"[SECRET:nonsense:{ALNUM}] password: hunter22")
     assert ALNUM not in masked

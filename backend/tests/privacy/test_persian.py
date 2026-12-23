@@ -76,6 +76,7 @@ def test_identifiers_are_found_with_a_canonical_value(text: str, expected: tuple
         IBAN[:25] + str((int(IBAN[25]) + 1) % 10),
         f"x{NID}",
         "0812345678",
+        "00000000000018",
     ],
 )
 def test_wrong_checksums_and_shapes_are_ignored(text: str) -> None:
@@ -90,6 +91,11 @@ def test_wrong_checksums_and_shapes_are_ignored(text: str) -> None:
         (f"خانم مریم حسین{ZWNJ}زاده آمد", "مریم حسینزاده"),
         ("نام: سارا کریمی", "سارا کریمی"),
         ("با علي محمدي حرف زدم", "علی محمدی"),
+        ("دیروز با پویا نوری درباره پروژه حرف زدم", "پویا نوری"),
+        ("دیروز با بردیا جعفری حرف زدم", "بردیا جعفری"),
+        ("خانم تینا کریمی آمد", "تینا کریمی"),
+        ("آقای شکوهمند امروز آمد", "شکوهمند"),
+        ("نام: بردیا شکوهمند", "بردیا شکوهمند"),
     ],
 )
 def test_names_are_found(text: str, name: str) -> None:

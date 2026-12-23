@@ -11,7 +11,7 @@ from app.services.privacy.normalize import NormalizedText
 DEFAULT_BASE64_THRESHOLD: Final = 4.0
 DEFAULT_HEX_THRESHOLD: Final = 3.0
 
-_TOKEN: Final = re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{20,}={0,2}(?![A-Za-z0-9+/_=-])")
+_TOKEN: Final = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{20,}={0,2}(?![A-Za-z0-9+/_=-])")
 _HEX: Final = re.compile(r"[0-9a-f]+|[0-9A-F]+")
 _CLASSES: Final = (re.compile(r"[a-z]"), re.compile(r"[A-Z]"), re.compile(r"[0-9]"))
 

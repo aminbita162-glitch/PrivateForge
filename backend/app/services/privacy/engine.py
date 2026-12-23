@@ -98,6 +98,8 @@ def resolve(
             start, end = _trim(original, *piece)
             if start == end:
                 continue
+            if item.kind == "EMAIL" and original[start] == "@":
+                continue  # the host of URL credentials, not the rest of an address
             whole = (start, end) == (item.start, item.end)
             value = item.value if whole else normalize(original[start:end]).text
             result.append(Span(start, end, item.kind, item.span_class, value))

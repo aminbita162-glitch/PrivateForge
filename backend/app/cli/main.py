@@ -1,5 +1,5 @@
 """pfctl entry point: migrate, db-check (Phase 4), key commands (Phase 5), admin/audit (Phase 6),
-models/budget (Phase 7).
+models/budget (Phase 7), redact-eval (Phase 9).
 
 argparse only (Typer is not allowed, D3). Migrations run as pf_owner guarded
 by a session-level advisory lock so only one pfctl migrate can run at a time.
@@ -36,6 +36,7 @@ from app.cli.keys import (
     run_key_command,
 )
 from app.cli.ops import OPS_COMMANDS, OpsContext, add_ops_commands, run_ops_command
+from app.cli.privacy import PRIVACY_COMMANDS, add_privacy_commands, run_privacy_command
 from app.core.clock import SystemClock
 from app.core.config import Settings
 from app.core.crypto.registry import KeyService
@@ -74,6 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_key_commands(subparsers)
     add_admin_commands(subparsers)
     add_ops_commands(subparsers)
+    add_privacy_commands(subparsers)
     return parser
 
 
@@ -270,6 +272,8 @@ async def _dispatch(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     """pfctl entry point; returns the process exit code."""
     args = build_parser().parse_args(argv)
+    if args.command in PRIVACY_COMMANDS:
+        return run_privacy_command(args)
     return asyncio.run(_dispatch(args))
 
 

@@ -15,6 +15,7 @@ _LOOKALIKES: Final = str.maketrans(
     {"O": "0", "o": "0", "l": "1", "I": "1", "i": "1", "L": "1", "S": "5", "s": "5", "B": "8",
      "b": "8"}
 )  # fmt: skip
+_NAME_WINDOW: Final = 4
 _NID_LENGTH: Final = 10
 _CARD_LENGTHS: Final = range(13, 20)
 _COMMON_CARD_LENGTH: Final = 16
@@ -40,7 +41,7 @@ def is_national_id(digits: str) -> bool:
 
 def is_card_number(digits: str) -> bool:
     """Check the length and the Luhn checksum of a payment card number."""
-    if len(digits) not in _CARD_LENGTHS or len(set(digits)) == 1:
+    if len(digits) not in _CARD_LENGTHS or digits[0] == "0" or len(set(digits)) == 1:
         return False
     total = 0
     for index, char in enumerate(reversed(digits)):
@@ -104,31 +105,54 @@ class PersianDetector:
         self._rules = ruleset.of_layer("persian")
         self._given = ruleset.terms.get("persian_given_names", frozenset())
         self._family = ruleset.terms.get("persian_family_names", frozenset())
+        self._common = ruleset.terms.get("persian_common_words", frozenset())
 
     def _is_family(self, word: str) -> bool:
         return word in self._family or _FAMILY_SUFFIX.match(word) is not None
 
+    def _name_length(self, words: list[str], *, anchored: bool, labelled: bool) -> int:
+        """Return how many leading words form a name.
+
+        A title or a label is evidence for any word; without it a known given name
+        must be followed by a family name, or a listed family name must follow a word
+        that is not common.
+        """
+        if words[0] in self._common:
+            return 0
+        size = 0
+        while size < len(words) and words[size] in self._given:
+            size += 1
+        if size and size < len(words) and self._is_family(words[size]):
+            return size + 1
+        second = words[1] if len(words) > 1 else ""
+        if size == 0 and second in self._family:
+            return 2
+        if not anchored:
+            return 0
+        if labelled and second and second not in self._common:
+            return 2
+        return 2 if self._is_family(second) else max(size, 1)
+
     def _check_name(self, match: regex.Match[str]) -> Iterable[Finding]:
-        """Keep the known given and family names of a candidate phrase."""
+        """Find the names in a phrase of Persian words."""
         start, end = value_span(match)
+        prefix = match.string[match.start() : start]
+        labelled = ":" in prefix or "\u0627\u0633\u0645" in prefix
+        anchored = bool(prefix)
         words = [
             (start + part.start(), start + part.end(), part.group())
             for part in _WORD.finditer(match.string[start:end])
         ]
-        anchored = match.start() != start
         index = 0
         while index < len(words):
-            stop = index
-            while stop < len(words) and words[stop][2] in self._given:
-                stop += 1
-            given = stop - index
-            if stop < len(words) and self._is_family(words[stop][2]) and (given or anchored):
-                stop += 1
-            elif not (anchored and given):
-                index += 1
-                continue
-            yield words[index][0], words[stop - 1][1], None
-            index = stop
+            size = self._name_length(
+                [word for _, _, word in words[index : index + _NAME_WINDOW]],
+                anchored=anchored and index == 0,
+                labelled=labelled,
+            )
+            if size:
+                yield words[index][0], words[index + size - 1][1], None
+            index += max(size, 1)
 
     def detect(self, view: NormalizedText) -> list[Detection]:
         """Return Persian identifiers, names and addresses."""

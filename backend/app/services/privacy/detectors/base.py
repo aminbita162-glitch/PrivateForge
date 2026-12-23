@@ -37,7 +37,8 @@ class Detector(Protocol):
         ...
 
 
-_TRAILING: Final = ".,;:!?)]}>\u060c\u061b\u061f"
+# "!" and "?" are common in passwords, so they stay part of the value.
+_TRAILING: Final = ".,;:)]}>\u060c\u061b\u061f"
 _NOT_A_VALUE: Final = frozenset(
     {
         "any", "bool", "boolean", "bytes", "char", "false", "hidden", "int", "invalid",
