@@ -12,7 +12,9 @@ names is below 90%. Measured with `pfctl redact-eval` on the same generated corp
 | en_core_web_md 3.8.0 | 94.2% | 100.0% | 54 MB |
 | en_core_web_lg 3.8.0 | 94.2% | 99.8% | 430 MB |
 
-All misses of both models are Persian names, which the gazetteer handles, not the model.
+All misses of both models are Persian names, which the gazetteer handles, not the model. With other
+generator seeds the name recall of the small model ranged from 88.3% to 98.3% for the same reason, so
+the larger model would not raise it.
 
 ## Decision
 
