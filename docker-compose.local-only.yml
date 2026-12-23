@@ -26,7 +26,7 @@ services:
   ollama:
     build: !reset null
     image: python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
-    command: ["python", "/stub/server.py"]
+    command: ["python", "/stub/stub_ollama.py"]
     mem_limit: 256m
     cpus: 1.0
     environment:
@@ -46,7 +46,7 @@ services:
   openai-mock:
     image: python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
     profiles: ["full"]
-    command: ["python", "/stub/server.py"]
+    command: ["python", "/stub/stub_openai.py"]
     user: "10003:10003"
     read_only: true
     mem_limit: 256m
