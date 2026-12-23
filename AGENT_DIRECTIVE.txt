@@ -46,6 +46,7 @@ A1. AUTHORITY AND NO-INVENTION
         (Farsi), short and direct. Code, comments, commit messages, docs,
         identifiers, logs and this repository content are in English. The only
         exception: user-facing UI strings are provided in fa and en catalogs.
+R-018 Before any test or CI run (local or remote), fully verify all related code, configs, dependencies, and environment. If any issue, error, or uncertainty exists, fix it first. Do not run or trigger any test until verification is complete and clean. Red CI is forbidden. (Owner rule — pre-check before every test)
 
 A2. ABSOLUTE PROHIBITIONS (violation = stop and report immediately)
   R-010 No force push, no history rewrite (rebase of pushed commits, amend of
