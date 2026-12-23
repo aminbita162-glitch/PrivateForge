@@ -23,7 +23,7 @@ rules:
     class: P
     view: numeric
     check: phone
-    pattern: '(?<![0-9A-Za-z+])(?:\+|00)[1-9][0-9]{0,2}(?:[ .-]?\(?[0-9]{1,5}\)?){2,6}(?![0-9A-Za-z])'
+    pattern: '(?<![0-9A-Za-z+])(?:\+|00)(?!98)[1-9][0-9]{0,2}(?:[ .-]?\(?[0-9]{1,5}\)?){2,6}(?![0-9A-Za-z])'
   - id: north_american_phone
     kind: PHONE
     class: P

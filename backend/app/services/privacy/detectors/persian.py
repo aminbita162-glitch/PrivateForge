@@ -8,7 +8,6 @@ import regex
 
 from app.services.privacy.detectors.base import Detection
 from app.services.privacy.detectors.rules import Finding, run_rules, value_span
-from app.services.privacy.detectors.signatures import check_phone
 from app.services.privacy.normalize import NormalizedText
 from app.services.privacy.ruleset import RuleSet
 
@@ -62,7 +61,7 @@ def _check_national_id(match: regex.Match[str]) -> Iterable[Finding]:
         yield match.start(), match.end(), digits
 
 
-def _check_mobile(match: regex.Match[str]) -> Iterable[Finding]:
+def _check_iranian_phone(match: regex.Match[str]) -> Iterable[Finding]:
     yield match.start(), match.end(), "0" + _digits(match.group())[-10:]
 
 
@@ -135,10 +134,9 @@ class PersianDetector:
         """Return Persian identifiers, names and addresses."""
         checks = {
             "national_id": _check_national_id,
-            "mobile": _check_mobile,
+            "iranian_phone": _check_iranian_phone,
             "card": _check_card,
             "iban": _check_iban,
-            "phone": check_phone,
             "name": self._check_name,
         }
         return list(run_rules(self._rules, checks, view))

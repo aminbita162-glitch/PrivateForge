@@ -30,7 +30,14 @@ class Rule(BaseModel):
     pattern: str = Field(min_length=1)
     check: (
         Literal[
-            "assigned_value", "cue_value", "national_id", "mobile", "card", "iban", "phone", "name"
+            "assigned_value",
+            "cue_value",
+            "national_id",
+            "iranian_phone",
+            "card",
+            "iban",
+            "phone",
+            "name",
         ]
         | None
     ) = None
