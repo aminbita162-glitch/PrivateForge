@@ -15,7 +15,7 @@ is the CI run on that commit.
 | 07 | PROVIDERS, CHAT CORE, STREAMING, BUDGET BREAKER | DONE | 2026-12-22 | `2fe7081` (tag `phase-07`) | [run 51182922259](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51182922259) | A-ST1..A-ST4, G06, G39, G04 partial (router skeleton), A1 with CI bounds (strict M-02 PENDING), V9 fixtures (real API M-01 PENDING), ADD-09 |
 | 08 | FRONTEND SPA | DONE | 2026-12-23 | `2150a01` (tag `phase-08`) | [run 51223322462](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51223322462) | G14 (CSP/XSS e2e; ZAP Phase 17), G35 partial, A5 frontend logic coverage, ADD-17, ADD-28 (axe), ADD-29 (XSS corpus) |
 | 09 | REDACTOR ENGINE | DONE | 2026-12-23 | `0c59ea2` (tag `phase-09`) | [run 51240756917](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51240756917) | A8, G17, G18, G41, ADD-19 (77.4%, one run), ADD-22, ADD-23, A5 privacy coverage (98.5% line, 95.3% branch) |
-| 10 | PRIVACY GATEWAY INTEGRATION AND ROUTER | PENDING | | | | |
+| 10 | PRIVACY GATEWAY INTEGRATION AND ROUTER | DONE | 2026-12-23 | `cc5531a` (tag `phase-10`) | [run 51261397312](https://github.com/aminbita162-glitch/PrivateForge/actions/runs/51261397312) | G04, G05 (code part; capture A3: Phase 11), G06, G19, G21, G31 (job), G34, G38 (attestation part), CH-10, ADD-20 (canary runs in `net.sh db`; nightly schedule later) |
 | 11 | LOCAL MODEL (FULL PROFILE), LOCAL_ONLY PROOF | PENDING | | | | |
 | 12 | FILES, IMAGES, SCREENSHOTS, DOCUMENTS | PENDING | | | | |
 | 13 | RAG, MEMORY, PROJECTS, REPOSITORY IMPORT, TEMPORARY CHAT | PENDING | | | | |
