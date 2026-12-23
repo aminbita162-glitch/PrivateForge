@@ -225,6 +225,17 @@ def test_images_pinned_or_built_from_pinned_base(name: str) -> None:
         assert ref in _lock_refs(), ref
 
 
+def test_every_compose_file_uses_locked_image_pins() -> None:
+    """Overlays are not part of the rendered CORE config; a digest typo must fail here."""
+    files = sorted(ROOT.glob("docker-compose*.yml"))
+    assert len(files) >= 2
+    for path in files:
+        images = re.findall(r"^\s+image: (\S+)$", path.read_text(encoding="utf-8"), re.MULTILINE)
+        assert images, path
+        for image in images:
+            assert image in _lock_refs() or re.fullmatch(r"pf-[a-z-]+:local", image), image
+
+
 def test_networks_bridges_internal_flags_and_subnets() -> None:
     networks = _dict(CONFIG["networks"])
     assert set(networks) == set(BRIDGES)

@@ -1,8 +1,7 @@
-# E2E harness overlay (Phase 8 D7): the CORE stack with PF_ENV=test and the
-# mock provider, behind the REAL Caddy with the REAL headers, plus a locked
-# backend (attended unlock mode) for the 423 page. Used by tests/e2e and the
-# CI job "e2e" through scripts/e2e.sh.
-#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml --profile core up -d --wait
+# E2E overlay (Phase 8 D7): the CORE stack with PF_ENV=test and the mock provider
+# behind the real Caddyfile, plus a locked twin (attended unlock, never unlocked)
+# for the 423 page. The twin answers to the name "backend" on its own network, so
+# caddy-locked runs the same Caddyfile with the same headers. Used by scripts/e2e.sh.
 name: pf
 
 services:
@@ -10,23 +9,18 @@ services:
     environment:
       PF_ENV: test
       PF_PROVIDER_MODE: mock
-      PF_MONTHLY_BUDGET_USD: ${PF_MONTHLY_BUDGET_USD:-10}
+      PF_MONTHLY_BUDGET_USD: "10"
 
   worker:
     environment:
       PF_ENV: test
       PF_PROVIDER_MODE: mock
 
-  # Locked twin of the backend: attended unlock mode, no keyfile, so every
-  # /api/* route (health excepted) answers 423 LOCKED (C3).
   backend-locked:
     image: pf-backend:local
-    build:
-      context: ./backend
-      target: backend
+    pull_policy: never
     profiles: ["core"]
     user: "10001:10001"
-    group_add: ["10100"]
     read_only: true
     mem_limit: 512m
     cpus: 1.0
@@ -35,32 +29,29 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    restart: unless-stopped
     environment:
       PF_ENV: test
       PF_PROVIDER_MODE: mock
       PF_UNLOCK_MODE: attended
-      PF_UNLOCK_SOCKET: /run/pf/unlock.sock
-      NO_PROXY: postgres,ollama,stt,tts,localhost,127.0.0.1
+      PF_KEK_META_FILE: /run/pf/kek.meta
     tmpfs:
       - /tmp
       - /run/pf:uid=10001,gid=10001,mode=0700
     networks:
-      - net_web
+      net_locked:
+        aliases: ["backend"]
     healthcheck:
       test:
         - CMD
         - python
         - -c
         - "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8000, timeout=3); c.request('GET', '/api/v1/health'); raise SystemExit(0 if c.getresponse().status == 200 else 1)"
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 6
-      start_period: 10s
+      retries: 12
 
-  # Same Caddyfile, same headers, but proxying to the locked twin.
   caddy-locked:
-    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43f34d461099031faf5e20faefb9f61126836f0
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     profiles: ["core"]
     user: "1000:1000"
     group_add: ["10100"]
@@ -72,12 +63,11 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    restart: unless-stopped
     environment:
       XDG_CONFIG_HOME: /config
       XDG_DATA_HOME: /data
     volumes:
-      - ./infra/caddy/Caddyfile.locked:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./run/certs/caddy:/certs:ro
       - ./frontend/dist:/srv:ro
     tmpfs:
@@ -86,22 +76,20 @@ services:
       - /tmp
     networks:
       - net_public
-      - net_web
+      - net_locked
     depends_on:
       backend-locked:
         condition: service_healthy
     healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "-q",
-          "-O",
-          "/dev/null",
-          "--no-check-certificate",
-          "https://127.0.0.1:8443/",
-        ]
-      interval: 10s
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--no-check-certificate", "https://127.0.0.1:8443/"]
+      interval: 5s
       timeout: 5s
-      retries: 6
-      start_period: 10s
+      retries: 12
+
+networks:
+  net_locked:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-lock

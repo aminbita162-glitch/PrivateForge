@@ -100,6 +100,8 @@ jobs:
         run: scripts/frontend.sh build # parity:frontend-build
       - name: dist has no inline script or style
         run: scripts/frontend.sh dist-csp # parity:frontend-dist-csp
+      - name: Bundle keeps tokens out of web storage (D1)
+        run: scripts/frontend.sh bundle-test # parity:frontend-bundle-storage
 
   deps-audit:
     name: deps-audit
@@ -190,13 +192,11 @@ jobs:
         run: scripts/frontend.sh install # parity:e2e-frontend-install
       - name: vite build (the dist is served by caddy)
         run: scripts/frontend.sh build # parity:e2e-frontend-build
-      - name: File-based compose secrets (random DEV values)
-        run: scripts/render_secrets.sh # parity:e2e-secrets
-      - name: Local CA and server certificates
-        run: scripts/gen_certs.sh # parity:e2e-certs
-      - name: CORE stack with PF_ENV=test and the mock provider
+      - name: Host tools (htpasswd, openssl)
+        run: scripts/net.sh tools # parity:e2e-tools
+      - name: Secrets, certs, CORE stack with PF_ENV=test and the mock provider
         run: scripts/e2e.sh up # parity:e2e-up
-      - name: Migrate, bootstrap the owner, enable a model profile
+      - name: Migrate, keys, owner and mock model profiles
         run: scripts/e2e.sh bootstrap # parity:e2e-bootstrap
       - name: Playwright in the pinned browser image against the real caddy
         run: scripts/e2e.sh test # parity:e2e-test

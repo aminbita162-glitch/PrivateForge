@@ -26,6 +26,9 @@ WORKDIR /app
 COPY app ./app
 
 FROM runtime AS backend
+# pfctl migrate runs from this image.
+COPY alembic.ini ./
+COPY alembic ./alembic
 USER 10001:10001
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "app", "--host", "0.0.0.0", "--port", "8000"]

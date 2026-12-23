@@ -1,6 +1,8 @@
-# Only the runtime requirements and the app package enter the image build context.
+# Only the runtime requirements, the app package and the migrations enter the image build context.
 *
 !requirements.txt
 !app/
+!alembic.ini
+!alembic/
 **/__pycache__
 **/*.pyc

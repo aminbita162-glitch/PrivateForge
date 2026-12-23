@@ -1,65 +1,88 @@
 #!/usr/bin/env bash
-# E2E harness driver (Phase 8 D7/D8): the CORE stack with PF_ENV=test and
-# PF_PROVIDER_MODE=mock behind the real Caddy headers, then Playwright in the
-# pinned browser image. Playwright talks to caddy over the internal network,
-# so no port is published and no host networking is involved.
+# E2E driver (Phase 8 D7/D8): the CORE stack with PF_ENV=test and the mock provider
+# behind the real Caddy headers, then Playwright in the pinned browser image on the
+# compose network. The frontend dist must be built first (scripts/frontend.sh build).
 # Usage: scripts/e2e.sh up|bootstrap|test|down
-#   up        render secrets/certs (if missing), build the SPA, compose up --wait
-#   bootstrap migrate, bootstrap the owner, enable a model profile
-#   test      run the Playwright suite inside the pinned image
-#   down      compose down -v
+#   up         secrets/certs when absent (via sudo on Linux), build, compose up --wait
+#   bootstrap  migrate, init-keys, owner, two mock model profiles, backend restart
+#   test       run the suite (extra arguments go to playwright)
+#   down       remove the stack and its volumes (only one started by this checkout)
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 # shellcheck source=scripts/lib/images.sh
 source "$root/scripts/lib/images.sh"
+# shellcheck source=scripts/lib/stack.sh
+source "$root/scripts/lib/stack.sh"
 
 export PF_VPN_BIND_IP="${PF_VPN_BIND_IP:-127.0.0.1}"
-export PF_DOMAIN="${PF_DOMAIN:-localhost}"
-
-compose=(docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.e2e.yml)
+state="$root/.cache/ci/e2e"
 owner_email="owner@example.test"
 
-case "${1:-}" in
+compose() {
+  docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.e2e.yml --profile core "$@"
+}
+pfctl() {
+  compose exec -T backend python -m app.cli.main "$@" </dev/null
+}
+
+cmd="${1:-}"
+[[ $# -gt 0 ]] && shift
+case "$cmd" in
   up)
-    [[ -f run/secrets/kek_keyfile ]] || scripts/render_secrets.sh
-    [[ -f run/certs/caddy/fullchain.pem ]] || scripts/gen_certs.sh
-    scripts/frontend.sh build
-    "${compose[@]}" --profile core up -d --wait
+    if [[ ! -f frontend/dist/index.html ]]; then
+      echo "e2e: frontend/dist/index.html missing (run scripts/frontend.sh build)" >&2
+      exit 1
+    fi
+    claim_stack
+    render_run_files
+    compose build
+    compose up --detach --wait --wait-timeout 240
     ;;
   bootstrap)
-    "${compose[@]}" exec -T backend python -m app.cli.main migrate
-    # The CLI prints the one-time password only on an interactive terminal;
-    # compose exec allocates a tty exactly for that. The value is synthetic
-    # test data (R-069) and stays in the gitignored run/ directory.
-    one_time="$("${compose[@]}" exec backend python -m app.cli.main admin bootstrap "$owner_email" | tail -n 1)"
-    printf '%s' "$one_time" > run/e2e-one-time.txt
-    # A profile cannot be enabled before model id and prices exist (B7).
-    "${compose[@]}" exec -T backend python -m app.cli.main models set --profile Fast \
-      --model-id mock-model --api-flavor responses \
-      --context-window 32000 --max-output-tokens 4096 \
-      --price-in 0.000001 --price-out 0.000001
-    "${compose[@]}" exec -T backend python -m app.cli.main models enable --profile Fast
+    rm -rf "$state"
+    mkdir -p "$state"
+    pfctl migrate
+    pfctl init-keys
+    # The one-time password is written only to a terminal, so the command gets a pty
+    # inside the container. The value is synthetic (R-069) and is never printed here.
+    umask 077
+    compose exec -T backend python -c \
+      'import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))' \
+      python -m app.cli.main admin bootstrap --email "$owner_email" </dev/null \
+      | tr -d '\r' | grep -Ex '[A-Za-z0-9]{24}' >"$state/one-time"
+    # Fast answers at once; Standard uses the slow mock script (stop and cancel tests).
+    for profile in Fast:mock-model Standard:mock-slow; do
+      pfctl models set --profile "${profile%%:*}" --model-id "${profile##*:}" --api-flavor responses \
+        --context-window 32000 --max-output-tokens 1024 --price-in 0.000001 --price-out 0.000001
+      pfctl models enable --profile "${profile%%:*}"
+    done
+    # The keys exist now: the restarted backend unlocks itself from the keyfile.
+    compose restart backend
+    compose up --detach --wait --wait-timeout 120
     ;;
   test)
-    # Synthetic test value (R-069): format-valid, never a real secret.
-    test_password="$(openssl rand -hex 16)Aa1!"
-    image="$(pf_image playwright)"
-    network="$("${compose[@]}" --profile core config --format json \
-      | jq -r '.networks | to_entries[] | select(.key == "net_public") | .value.name')"
-    docker run --rm \
+    network="$(compose config --format json | jq -r '.networks.net_public.name')"
+    docker run --rm --init --shm-size=1g --network "$network" --user "$(id -u):$(id -g)" \
+      -e HOME=/tmp -e LC_ALL=C.UTF-8 -e TZ=UTC -e CI=1 \
       -e NODE_PATH=/work/frontend/node_modules \
-      -e PF_BASE_URL=https://caddy:8443 \
-      -e PF_LOCKED_BASE_URL=https://caddy-locked:8443 \
-      -e PF_OWNER_EMAIL="$owner_email" \
-      -e PF_OWNER_NEW_PASSWORD="$test_password" \
-      -e PF_OWNER_ONE_TIME="$(cat run/e2e-one-time.txt)" \
-      -v "$root:/work" -w /work --user "$(id -u):$(id -g)" -e HOME=/tmp \
-      --network "$network" \
-      "$image" node /work/frontend/node_modules/playwright/cli.js test -c tests/e2e
+      -e PF_BASE_URL=https://caddy:8443 -e PF_LOCKED_BASE_URL=https://caddy-locked:8443 \
+      -e PF_OWNER_EMAIL="$owner_email" -e PF_E2E_STATE=/work/.cache/ci/e2e \
+      -v "$root:/work" -w /work "$(pf_image playwright)" \
+      node frontend/node_modules/@playwright/test/cli.js test -c tests/e2e "$@"
     ;;
   down)
-    "${compose[@]}" --profile core down -v
+    if foreign_stack; then
+      echo "FAIL: the 'pf' stack belongs to another checkout; not touching it" >&2
+      exit 1
+    fi
+    if [[ -f "$pf_marker" ]]; then
+      compose down --volumes --remove-orphans --timeout 20
+      rm -f "$pf_marker"
+      rm -rf "$state"
+    else
+      echo "down: no stack started by this checkout"
+    fi
     ;;
   *)
     echo "usage: $0 up|bootstrap|test|down" >&2

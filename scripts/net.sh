@@ -20,30 +20,15 @@ cd "$root"
 source "$root/scripts/lib/images.sh"
 # shellcheck source=scripts/lib/containers.sh
 source "$root/scripts/lib/containers.sh"
+# shellcheck source=scripts/lib/stack.sh
+source "$root/scripts/lib/stack.sh"
 
 export PF_VPN_BIND_IP="${PF_VPN_BIND_IP:-127.0.0.1}"
-marker="$root/.cache/ci/net-owned"
+marker="$pf_marker"
 config="$root/.cache/ci/compose-config.json"
 logs="$root/.cache/ci/net-logs"
 linux=0
 [[ "$(uname -s)" == Linux ]] && linux=1
-
-as_root() {
-  if [[ $linux -eq 1 && "$(id -u)" -ne 0 ]]; then
-    # git refuses a repository owned by another user unless it is a safe.directory.
-    sudo -n env "PATH=$PATH" "PF_DOMAIN=${PF_DOMAIN:-}" "PF_VPN_IFACE=${PF_VPN_IFACE:-}" GIT_CONFIG_COUNT=1 \
-      GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$root" "$@"
-  else
-    "$@"
-  fi
-}
-
-foreign_stack() {
-  local dirs
-  dirs="$(docker ps -a --filter label=com.docker.compose.project=pf \
-    --format '{{.Label "com.docker.compose.project.working_dir"}}' | sort -u)"
-  [[ -n "$dirs" && "$dirs" != "$root" ]]
-}
 
 compose_hermetic() {
   docker compose --env-file /dev/null "$@"
@@ -101,22 +86,8 @@ case "$cmd" in
       -c tests/pytest.ini --rootdir tests tests/infra tests/net tests/contract
     ;;
   up)
-    if foreign_stack; then
-      echo "FAIL: a 'pf' compose stack from another checkout exists; not touching it" >&2
-      exit 1
-    fi
-    if [[ ! -f "$marker" && -n "$(docker volume ls -q --filter label=com.docker.compose.project=pf)" ]]; then
-      echo "FAIL: 'pf' volumes exist that this checkout did not create; not touching them" >&2
-      exit 1
-    fi
-    mkdir -p "$root/.cache/ci"
-    : >"$marker"
-    if [[ ! -e run/secrets/db_password ]]; then
-      as_root scripts/render_secrets.sh
-    fi
-    if [[ ! -e run/certs/ca.pem ]]; then
-      as_root scripts/gen_certs.sh
-    fi
+    claim_stack
+    render_run_files
     scripts/up.sh
     ;;
   nft)
