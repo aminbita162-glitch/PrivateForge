@@ -393,8 +393,8 @@ class ChatService:
         decision = registry.decide(profile, conversation.sensitivity)
         preamble = [self.vault.text(item) for item in await self._store.instructions(conversation)]
         turns = [turn for turn in history if turn.content]
-        preamble += await self._summary(conversation, profile, preamble, turns)
-        context = self._context(profile, preamble, turns)
+        summary, turns = await self._summarized(conversation, profile, preamble, turns)
+        context = self._context(profile, [*preamble, *summary], turns)
 
         def build(turns: Sequence[Turn]) -> Payload:
             return Payload(
@@ -431,28 +431,31 @@ class ChatService:
             provider=gateway.provider(outgoing, registry),
         )
 
-    async def _summary(
+    async def _summarized(
         self,
         conversation: ConversationRecord,
         profile: ModelProfile,
         preamble: Sequence[str],
-        turns: Sequence[Turn],
-    ) -> list[str]:
-        """A summary of the turns that do not fit; empty when all fit or the job was skipped."""
+        turns: list[Turn],
+    ) -> tuple[list[str], list[Turn]]:
+        """A summary of the turns that do not fit, and the turns it does not cover.
+
+        No summary when all fit or when the job was skipped.
+        """
         if self._jobs is None:
-            return []
+            return [], turns
         whole = self._context(profile, preamble, turns)
         if sum(turn.role != "system" for turn in whole.turns) == len(turns):
-            return []
+            return [], turns
         room = SUMMARY_LABEL + "x" * MAX_SUMMARY_CHARS
         try:
             window = self._context(profile, [*preamble, room], turns)
         except ApiError:
             # The question needs the space; it goes out without a summary.
-            return []
-        kept = sum(turn.role != "system" for turn in window.turns)
-        text = await self._jobs.summary(conversation, turns[: len(turns) - kept])
-        return [] if text is None else [SUMMARY_LABEL + text]
+            return [], turns
+        first = len(turns) - sum(turn.role != "system" for turn in window.turns)
+        text = await self._jobs.summary(conversation, turns[:first])
+        return ([], turns) if text is None else ([SUMMARY_LABEL + text], turns[first:])
 
     def _context(
         self, profile: ModelProfile, preamble: Sequence[str], history: Sequence[Turn]
