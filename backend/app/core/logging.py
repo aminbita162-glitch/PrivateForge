@@ -3,12 +3,11 @@
 Tracebacks and exception messages are never logged (they may carry user content).
 
 The scrubber redacts values of deny-listed keys and any value matching a secret
-signature. The signature list is a placeholder; Phase 9 extends it.
+signature. The signatures are the class S rules of the privacy engine.
 """
 
 from __future__ import annotations
 
-import re
 import sys
 from collections.abc import Mapping, MutableMapping
 from typing import Any, Final, TextIO
@@ -16,6 +15,10 @@ from typing import Any, Final, TextIO
 import structlog
 
 from app.core.clock import Clock, SystemClock
+from app.services.privacy.detectors.base import SpanClass
+from app.services.privacy.detectors.signatures import SignatureDetector
+from app.services.privacy.normalize import normalize
+from app.services.privacy.ruleset import default_ruleset
 
 REDACTED: Final = "[REDACTED]"
 
@@ -38,21 +41,6 @@ DENY_KEY_PARTS: Final[tuple[str, ...]] = (
     "dek",
 )
 
-SECRET_SIGNATURES: Final[tuple[re.Pattern[str], ...]] = (
-    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,255}\b"),
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,255}\b"),
-    re.compile(r"\bxox[baprs]-[A-Za-z0-9_-]{10,}"),
-    re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}"),
-    re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"\bAIza[0-9A-Za-z_-]{35}"),
-    re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}"),
-    re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----"),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"),
-    re.compile(r"\b[a-z][a-z0-9+.-]{0,31}://[^\s/:@]+:[^\s/@]+@"),
-)
-
 
 def _is_denied_key(key: object) -> bool:
     if not isinstance(key, str):
@@ -63,9 +51,21 @@ def _is_denied_key(key: object) -> bool:
 
 def scrub_text(text: str) -> str:
     """Replace every secret signature match with the redaction marker."""
-    for pattern in SECRET_SIGNATURES:
-        text = pattern.sub(REDACTED, text)
-    return text
+    view = normalize(text)
+    try:
+        found = SignatureDetector(default_ruleset()).detect(view)
+    except TimeoutError:
+        return REDACTED
+    spans = sorted(
+        view.original_span(item.start, item.end) for item in found if item.span_class == SpanClass.S
+    )
+    parts: list[str] = []
+    position = 0
+    for start, end in spans:
+        if start >= position:
+            parts += [text[position:start], REDACTED]
+        position = max(position, end)
+    return "".join([*parts, text[position:]])
 
 
 def scrub_value(value: object) -> object:
