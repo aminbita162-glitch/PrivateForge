@@ -21,7 +21,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.clock import Clock
 from app.core.crypto.aead import CryptoError
 from app.core.crypto.columns import JSONValue
-from app.core.errors import ApiError
 from app.core.timing import Sleep, within
 from app.services.chat.context import TokenCounter
 from app.services.chat.events import (
@@ -93,8 +92,8 @@ class StreamJob:
     payload: Payload
     tokens_in: int
     profile: ModelProfile
-    #: Second policy layer and audit; hands out the provider right before the send.
-    release_provider: Callable[[], Awaitable[Provider]]
+    #: Local, or the external one behind the privacy gateway.
+    provider: Provider
     #: Originals of the placeholders of this conversation.
     lookup: Lookup
     report: Report
@@ -222,13 +221,10 @@ class LiveStream:
         await self._to_streaming()
         self._publish(start_event(job.message.id))
         await self._publish_report()
-        try:
-            provider = await job.release_provider()
-        except (ApiError, *STORE_ERRORS) as exc:
-            log.error("stream.privacy_blocked", error_type=type(exc).__name__)
-            return self._broken(ErrorCode.PRIVACY_BLOCKED)
         self._sent = True
-        stream = stream_with_retry(provider, job.payload, sleep=parts.sleep, jitter=parts.jitter)
+        stream = stream_with_retry(
+            job.provider, job.payload, sleep=parts.sleep, jitter=parts.jitter
+        )
         machine = Depseudonymizer(job.lookup)
         async with aclosing(stream) as events:
             try:

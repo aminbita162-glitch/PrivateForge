@@ -256,6 +256,11 @@ class BudgetService:
         if await tx.spent_since(start) > self.cap("daily") * BURN_PERCENT_OF_DAILY / 100:
             await self._trip(tx, TRIP_BURN_RATE, now)
 
+    async def open_circuit(self, reason: str) -> None:
+        """Stop all external sends until the owner resets (honeytoken alarm, C7.4)."""
+        async with self.store.begin() as tx:
+            await self._trip(tx, reason, self.clock.now())
+
     async def _trip(self, tx: BudgetTx, reason: str, now: datetime) -> None:
         if await tx.trip(reason, now):
             tx.audit(AuditEvent(Action.BUDGET_TRIPPED, target=reason))

@@ -16,7 +16,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "tests", "probe", "reconcile", "chat_env"]
+known-first-party = ["app", "tests", "probe", "reconcile", "chat_env", "nightly_canary"]
 
 [tool.ruff.lint.per-file-ignores]
 # Listed in docs/SUPPRESSIONS.md: pytest uses bare assert; tests compare literal status codes.
@@ -35,6 +35,7 @@ files = [
   "../tests/infra", "../tests/net", "../tests/db", "../tests/crypto/test_keystore_sql.py",
   "../tests/crypto/canary_run.py", "../tests/crypto/test_canary_scan.py",
   "../tests/auth/test_auth_sql.py", "../tests/chat", "../tests/load",
+  "../tests/privacy/nightly_canary.py",
   "../tests/contract", "../tests/corpora/generate.py",
 ]
 plugins = ["pydantic.mypy"]

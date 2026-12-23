@@ -18,6 +18,8 @@ from app.services.privacy.detectors.watchlist import WatchTerm
 from app.services.privacy.engine import PrivacyEngine, Span
 from app.services.privacy.redaction import PrivacyError
 from app.services.privacy.ruleset import default_ruleset
+from app.services.providers.base import ErrorCode, StreamError, Turn
+from app.services.providers.mock import MockScript
 from tests.chat.conftest import USER, Chat, ListProvider, deltas, read_all, status_of, text_of
 from tests.privacy.fakes import inline_redactor
 from tests.privacy.test_redaction import TOKEN, BrokenAnalyzer
@@ -179,3 +181,28 @@ async def test_preview_of_an_unknown_message(chat: Chat) -> None:
     with pytest.raises(ApiError) as caught:
         await chat.service.preview(USER, uuid.uuid4())
     assert caught.value.code == "NOT_FOUND"
+
+
+async def test_every_attempt_has_its_own_audit_row(chat: Chat) -> None:
+    """Squid sees one CONNECT per attempt; usage and budget count the request once."""
+    chat.mock.script = MockScript.ERROR_FIRST
+    task = asyncio.create_task(chat.ask(await chat.conversation()))
+    await until(lambda: chat.mock.calls == 1)
+    await chat.time.pass_time(5)
+    assert status_of(await task) == "FAILED"
+    records = chat.privacy.egress.records
+    assert len(records) == chat.mock.calls == 3
+    assert {record.payload_sha256 for record in records} == {chat.mock.payloads[0].sha256()}
+    assert chat.budget_store.ledger == []
+
+
+async def test_the_gated_provider_sends_only_its_own_payload(chat: Chat) -> None:
+    source = await chat.open(await chat.conversation())
+    provider = next(iter(chat.service._live.values())).job.provider
+    await read_all(source)
+    calls = chat.mock.calls
+    forged = replace(chat.mock.payloads[0], turns=(Turn("user", MAIL),))
+    assert [event async for event in provider.stream(forged)] == [
+        StreamError(ErrorCode.PRIVACY_BLOCKED)
+    ]
+    assert chat.mock.calls == calls

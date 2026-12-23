@@ -34,6 +34,7 @@ from app.core.lockgate import LockGateMiddleware
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.ratelimit import RateLimiter, RateLimitMiddleware
+from app.db.approvalstore import SqlApprovalStore
 from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
 from app.db.budgetstore import SqlBudgetStore
@@ -51,6 +52,7 @@ from app.services.auth.store import AuthStore
 from app.services.auth.tokens import Fingerprinter
 from app.services.chat.service import ChatParts, ChatService
 from app.services.chat.store import ChatStore
+from app.services.privacy.approvals import ApprovalService
 from app.services.privacy.attestation import EgressReader
 from app.services.privacy.gateway import GatewayParts, PrivacyGateway
 from app.services.privacy.pool import DeferredPool
@@ -152,6 +154,7 @@ def build_chat_stores(
                 audit=SqlAuditLog(engine, clock),
                 sensitivities=chat,
                 external_ready=state.selftest.external_ready,
+                approvals=ApprovalService(SqlApprovalStore(engine), clock, new_id),
                 ruleset_hash=bytes.fromhex(default_ruleset().ruleset_hash),
             )
         )

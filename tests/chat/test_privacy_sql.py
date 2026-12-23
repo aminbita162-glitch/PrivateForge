@@ -14,28 +14,27 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import Delete, Update, delete, text, update
+from sqlalchemy import Delete, Update, delete, insert, update
 
 from app.cli.main import build_parser, cmd_admin
 from app.core.clock import SystemClock
+from app.db.approvalstore import SqlApprovalStore
 from app.db.egressaudit import SqlEgressAudit
 from app.db.models import metadata
 from app.db.pseudonymstore import SqlPseudonymStore
 from app.db.uuid7 import new_id
 from app.services.chat.service import SendRequest
+from app.services.privacy.approvals import ApprovalService, ApprovalState, Binding
 from app.services.privacy.attestation import EgressRecord, EgressStatus
 from app.services.privacy.pseudonyms import PseudonymService
+from app.services.router.policy import NeedsApprovalError
 from chat_env import Env, running_env
+from nightly_canary import dump_tables
 
 MAIL = "sara@example.org"
 TOKEN = "ghp_" + "a1B2" * 9
 _EGRESS = metadata.tables["egress_audit"]
 _CONVERSATIONS = metadata.tables["conversations"]
-#: Every table as text; bytea values as hex.
-_DUMP = (
-    "SELECT tablename, table_to_xml(to_regclass('public.' || quote_ident(tablename)),"
-    " true, false, '')::text FROM pg_tables WHERE schemaname = 'public'"
-)
 
 
 @pytest_asyncio.fixture
@@ -113,9 +112,7 @@ async def test_no_table_holds_a_secret_or_a_readable_value(env: Env) -> None:
     user = (await env.user()).id
     where = await conversation(env, user, f"about {TOKEN}")
     await ask(env, user, where, f"key {TOKEN}, mail {MAIL}")
-    async with env.owner.begin() as conn:
-        await conn.execute(text("SET LOCAL xmlbinary = 'hex'"))
-        dumps = {str(row[0]): str(row[1]) for row in await conn.execute(text(_DUMP))}
+    dumps = await dump_tables(env)
     assert str(where) in dumps["egress_audit"]
     assert len(dumps["pseudonym_map"]) > len(str(where))
     for table, dump in dumps.items():
@@ -197,3 +194,36 @@ async def test_a_sensitivity_is_raised_once(env: Env) -> None:
     assert await store.raise_sensitivity(where, "SENSITIVE", "LOCAL_ONLY")
     assert not await store.raise_sensitivity(where, "SENSITIVE", "PUBLIC")
     assert await store.sensitivity(where) == "LOCAL_ONLY"
+
+
+async def test_approvals_are_single_use_on_the_database(env: Env) -> None:
+    user = (await env.user()).id
+    where = await conversation(env, user)
+    await ask(env, user, where, "hello")
+    message = (await env.chat.conversations.tree(user, where))[0].row.id
+    file_id, digest = new_id(), b"h" * 32
+    async with env.engine.begin() as conn:
+        await conn.execute(
+            insert(metadata.tables["files"]).values(
+                id=file_id,
+                user_id=user,
+                key_scope="conversation",
+                conversation_id=where,
+                object_key=str(file_id),
+                sha256=digest,
+                mime="image/png",
+                size=1,
+            )
+        )
+    approvals = ApprovalService(SqlApprovalStore(env.engine), SystemClock(), new_id)
+    binding = Binding(message, file_id, digest)
+    pending = await approvals.request(binding)
+    with pytest.raises(NeedsApprovalError):
+        await approvals.consume([binding])
+    assert (await approvals.decide(pending.id, approve=True)).state is ApprovalState.APPROVED
+    results = await asyncio.gather(
+        *(approvals.consume([binding]) for _ in range(5)), return_exceptions=True
+    )
+    assert results.count(None) == 1
+    assert all(isinstance(item, NeedsApprovalError) for item in results if item is not None)
+    assert (await approvals.get(pending.id)).state is ApprovalState.CONSUMED

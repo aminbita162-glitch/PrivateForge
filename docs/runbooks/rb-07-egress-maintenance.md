@@ -46,8 +46,15 @@ workflow is added in Phase 10.
 - Squid: volume `pf_squid_logs` (`access.log`, `cache.log`); logformat `pf` records
   time, client, user, method, CONNECT target, status, bytes; never headers.
 - Unbound: `docker compose logs unbound` (query names only).
-- Reconciliation (E15, DEV-13): `tests/net/reconcile.py --squid-log <access.log>
-  --audit-success-count <n>`; from Phase 10 the count comes from `egress_audit`.
+- Reconciliation (E15, DEV-13): `scripts/reconcile.sh` compares the CONNECT tunnels of the
+  backend with the ALLOWED rows of `egress_audit` (one row and one tunnel per attempt).
+  Run it hourly from the host scheduler, for example
+  `7 * * * * cd <checkout> && scripts/reconcile.sh` in cron.
+- Exit 1 prints an `ALERT` line. More tunnels than rows: something used the proxy without the
+  privacy gateway; stop the backend, keep both logs, then `pfctl audit verify`. More rows than
+  tunnels: sends that never reached the proxy (check `cache.log` and the provider errors).
+- Rotate `access.log` only together with the retention of `egress_audit`: both sides are
+  counted from their beginning.
 
 ## 6. Failure handling
 

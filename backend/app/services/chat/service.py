@@ -132,14 +132,14 @@ class _Plan:
 
 @dataclass(frozen=True)
 class _Ready:
-    """A payload and the way to the provider that may receive it."""
+    """A payload and the provider that may receive it."""
 
     decision: RoutingDecision
     payload: Payload = field(repr=False)
     tokens: int
     report: Report
     lookup: Lookup = field(repr=False)
-    release_provider: Callable[[], Awaitable[Provider]] = field(repr=False)
+    provider: Provider = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -316,7 +316,7 @@ class ChatService:
             payload=ready.payload,
             tokens_in=ready.tokens,
             profile=profile,
-            release_provider=ready.release_provider,
+            provider=ready.provider,
             lookup=ready.lookup,
             report=plan.ingress + ready.report,
             reservation=reservation,
@@ -343,12 +343,14 @@ class ChatService:
             )
 
         if not decision.external:
-
-            async def local() -> Provider:
-                return registry.local()
-
-            payload = build(context.turns)
-            return _Ready(decision, payload, context.tokens, Report(), lambda _: None, local)
+            return _Ready(
+                decision=decision,
+                payload=build(context.turns),
+                tokens=context.tokens,
+                report=Report(),
+                lookup=lambda _: None,
+                provider=registry.local(),
+            )
 
         def fitted(turns: Sequence[Turn]) -> Payload:
             # Placeholders change the length, so the masked text must fit as well.
@@ -363,7 +365,7 @@ class ChatService:
             tokens=sum(self._parts.counter.turn(turn) for turn in outgoing.payload.turns),
             report=outgoing.report,
             lookup=outgoing.book.original,
-            release_provider=lambda: gateway.release(outgoing, registry),
+            provider=gateway.provider(outgoing, registry),
         )
 
     def _context(

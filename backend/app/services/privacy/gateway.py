@@ -9,14 +9,18 @@ provider. Every failure on this way refuses the request.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 import structlog
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.crypto.aead import CryptoError
 from app.core.errors import ApiError
 from app.services.audit import Action, AuditEvent, AuditSink
+from app.services.privacy.approvals import ApprovalService, Binding
 from app.services.privacy.attestation import EgressRecord, EgressStatus
 from app.services.privacy.pseudonyms import (
     PseudonymBook,
@@ -24,7 +28,15 @@ from app.services.privacy.pseudonyms import (
     PseudonymService,
 )
 from app.services.privacy.redaction import PrivacyError, Redactor, Report, report_of
-from app.services.providers.base import Payload, Provider, Turn
+from app.services.privacy.shadow import ShadowEvaluator
+from app.services.providers.base import (
+    DomainEvent,
+    ErrorCode,
+    Payload,
+    Provider,
+    StreamError,
+    Turn,
+)
 from app.services.providers.registry import ProviderRegistry
 from app.services.router.policy import (
     PolicyViolationError,
@@ -58,6 +70,8 @@ class Outgoing:
     payload: Payload = field(repr=False)
     report: Report
     book: PseudonymBook = field(repr=False)
+    #: Sanitized images of the payload (Phase 12); each one needs its approval.
+    images: tuple[Binding, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -69,7 +83,39 @@ class GatewayParts:
     sensitivities: SensitivitySource
     #: The startup self-test (B7): any failed check locks the real external provider.
     external_ready: Callable[[], Awaitable[bool]]
+    approvals: ApprovalService
     ruleset_hash: bytes
+    #: Metrics about a candidate ruleset; off by default.
+    shadow: ShadowEvaluator | None = None
+
+
+class GatedProvider:
+    """The external provider behind release(): every attempt is checked and recorded.
+
+    A retry is a new connection through the egress gateway, so it gets a row of its own; the
+    reconciliation compares exactly these numbers.
+    """
+
+    def __init__(
+        self, gateway: PrivacyGateway, outgoing: Outgoing, registry: ProviderRegistry
+    ) -> None:
+        self._gateway = gateway
+        self._outgoing = outgoing
+        self._registry = registry
+
+    async def stream(self, payload: Payload) -> AsyncGenerator[DomainEvent]:
+        """Send the prepared payload; any other one is a violation."""
+        try:
+            if payload is not self._outgoing.payload:
+                raise PolicyViolationError
+            provider = await self._gateway.release(self._outgoing, self._registry)
+        except (ApiError, CryptoError, SQLAlchemyError, OSError, ValueError) as exc:
+            log.error("privacy.blocked", error_type=type(exc).__name__)
+            yield StreamError(ErrorCode.PRIVACY_BLOCKED)
+            return
+        async with aclosing(provider.stream(payload)) as events:
+            async for event in events:
+                yield event
 
 
 class PrivacyGateway:
@@ -101,6 +147,8 @@ class PrivacyGateway:
             masked, book = await self._parts.pseudonyms.apply(conversation_id, work)
         except PseudonymConflictError:
             raise PrivacyError from None
+        if self._parts.shadow is not None:
+            self._parts.shadow.submit(turns[-1].content, spans[-1])
         report = sum((report_of(found) for found in spans), Report())
         sensitivity = effective(decision.sensitivity, findings=bool(report.counts))
         return Outgoing(
@@ -110,6 +158,10 @@ class PrivacyGateway:
             report,
             book,
         )
+
+    def provider(self, outgoing: Outgoing, registry: ProviderRegistry) -> Provider:
+        """The provider for this payload, and only for this one."""
+        return GatedProvider(self, outgoing, registry)
 
     async def release(self, outgoing: Outgoing, registry: ProviderRegistry) -> Provider:
         """Check the policy again, write the audit row, then return the provider."""
@@ -124,6 +176,7 @@ class PrivacyGateway:
         real = outgoing.decision.target is Target.OPENAI
         if real and not await self._parts.external_ready():
             raise ApiError(503, "EXTERNAL_PROVIDER_LOCKED")
+        await self._parts.approvals.consume(outgoing.images)
         # Without this row nothing is sent: an error here ends the request.
         await self._parts.egress.append(
             self._record(outgoing, outgoing.decision.sensitivity, EgressStatus.ALLOWED)
@@ -152,4 +205,5 @@ class PrivacyGateway:
             payload_sha256=outgoing.payload.sha256(),
             status=status,
             ruleset_hash=self._parts.ruleset_hash,
+            sanitized_image_sha256=tuple(image.sha256 for image in outgoing.images),
         )

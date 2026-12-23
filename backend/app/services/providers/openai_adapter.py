@@ -97,6 +97,8 @@ def build_http_client(config: OpenAIConfig) -> httpx2.AsyncClient:
         verify=ssl.create_default_context(),
         trust_env=False,
         follow_redirects=False,
+        # One CONNECT per attempt, so that Squid and egress_audit count the same thing.
+        limits=httpx2.Limits(max_keepalive_connections=0),
     )
 
 

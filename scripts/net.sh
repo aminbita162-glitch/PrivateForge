@@ -178,20 +178,26 @@ case "$cmd" in
     # Phase 7 D5: chat, budget and streaming over HTTP; platform overhead with CI bounds (A1).
     db_run -e PF_DB_NAME="$chatdb" -w /work/backend "$image" \
       /work/.cache/ci/venv/bin/python -m app.cli.main migrate || rc=$?
-    db_run -e "PF_CHAT_TEST_DB=$chatdb" -e PYTHONPATH=/work/backend -w /work "$image" \
+    db_run -e "PF_CHAT_TEST_DB=$chatdb" -e PYTHONPATH=/work/backend:/work/tests/privacy \
+      -w /work "$image" \
       /work/.cache/ci/venv/bin/python -m pytest -c tests/pytest.ini --rootdir tests tests/chat || rc=$?
     db_run -e "PF_CHAT_TEST_DB=$chatdb" -e "PF_BENCH_STRICT=${PF_BENCH_STRICT:-0}" \
       -e PYTHONPATH=/work/backend:/work/tests/chat -w /work "$image" \
       /work/.cache/ci/venv/bin/python tests/load/overhead_bench.py || rc=$?
+    # Phase 10 D6: honeytoken canary with the production redactor.
+    db_run -e "PF_CHAT_TEST_DB=$chatdb" -e PYTHONPATH=/work/backend:/work/tests/chat \
+      -w /work "$image" /work/.cache/ci/venv/bin/python tests/privacy/nightly_canary.py || rc=$?
+    # Phase 10 D3: Squid tunnels against egress_audit.
+    tests/net/reconcile_test.sh || rc=$?
     psql_root -c "DROP DATABASE IF EXISTS $scratch" || true
     psql_root -c "DROP DATABASE IF EXISTS $crypto" || true
     psql_root -c "DROP DATABASE IF EXISTS $authdb" || true
     psql_root -c "DROP DATABASE IF EXISTS $chatdb" || true
     if [[ $rc -ne 0 ]]; then
-      echo "FAIL: net db: schema, migrations, db, crypto, auth or chat tests failed" >&2
+      echo "FAIL: net db: schema, migrations, db, crypto, auth, chat, canary or reconciliation tests failed" >&2
       exit "$rc"
     fi
-    echo "net db: PASS (V4, pfctl migrate + db-check, G32, tests/db, tests/crypto, tests/auth, tests/chat, A1)"
+    echo "net db: PASS (V4, pfctl migrate + db-check, G32, tests/db, tests/crypto, tests/auth, tests/chat, A1, ADD-20, reconciliation)"
     ;;
   logs)
     rm -rf "$logs"
