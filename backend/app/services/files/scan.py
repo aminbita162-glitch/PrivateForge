@@ -26,7 +26,8 @@ class ScanError(Exception):
 
 
 class Scanner(Protocol):
-    engine: str
+    @property
+    def engine(self) -> str: ...
 
     def infected(self, content: bytes) -> bool:
         """True for a file that must be destroyed; ScanError without a verdict."""

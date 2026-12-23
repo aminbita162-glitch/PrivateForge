@@ -66,6 +66,7 @@ _JOB_COLUMNS: Final = (
     "last_error",
 )
 
+
 def _fields(record: type[DocumentRecord | ChunkRecord]) -> tuple[str, ...]:
     return tuple(record.__dataclass_fields__)
 
@@ -362,4 +363,3 @@ class SqlJobQueue:
         )
         async with self._engine.connect() as conn:
             return int((await conn.execute(query)).scalar_one())
-

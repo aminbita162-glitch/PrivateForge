@@ -6,6 +6,11 @@ export interface AdminHealthReply {
   reasons: string[];
 }
 
+export interface Body_upload_file_api_v1_files_post {
+  conversation_id?: string | null;
+  upload: string;
+}
+
 export interface CancelReply {
   id: string;
   status: string;
@@ -77,6 +82,25 @@ export interface EgressPreviewReply {
 export interface EnrollReply {
   otpauth_uri: string;
   secret: string;
+}
+
+export interface FileItem {
+  created_at: string;
+  id: string;
+  mime: string;
+  original_name: string | null;
+  parse_status: string;
+  scan_status: string;
+  size: number;
+}
+
+export interface FileReply {
+  file: FileItem;
+  url: string | null;
+}
+
+export interface FileUploadReply {
+  file: FileItem;
 }
 
 export interface HTTPValidationError {
@@ -263,6 +287,9 @@ export const ROUTE_PATHS = [
   "/api/v1/conversations/{conversation_id}",
   "/api/v1/conversations/{conversation_id}/messages",
   "/api/v1/conversations/{conversation_id}/tree",
+  "/api/v1/files",
+  "/api/v1/files/{file_id}",
+  "/api/v1/files/{file_id}/download",
   "/api/v1/health",
   "/api/v1/messages/{message_id}/cancel",
   "/api/v1/messages/{message_id}/egress-preview",

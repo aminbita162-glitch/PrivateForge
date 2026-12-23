@@ -140,9 +140,7 @@ class FileProcessor:
         """q/ -> c/: verified copy, then the row, then the q/ object (C8 D3)."""
         if row.scan_status == SCAN_CLEAN:
             return
-        await context.files.set_scan(
-            row.id, SCAN_PENDING, SCAN_PENDING, engine=self.scanner.engine
-        )
+        await context.files.set_scan(row.id, SCAN_PENDING, SCAN_PENDING, engine=self.scanner.engine)
         new_key = await asyncio.to_thread(self.vault.promote, row.object_key)
         if new_key is None or not await context.files.promote_object_key(
             row.id, row.object_key, new_key
