@@ -53,6 +53,7 @@ from app.db.keystore import SqlKeyStore
 from app.db.models import AUDIT_INSERT_ONLY, metadata
 from app.db.profilestore import SqlProfileStore
 from app.services.privacy.attestation import EgressReport
+from app.services.providers.local import LocalProvider
 from app.services.usage.budget import BudgetService
 
 #: Exit code when the migration lock is held by another process.
@@ -244,14 +245,17 @@ async def cmd_ops(args: argparse.Namespace, settings: Settings) -> int:
     clock = SystemClock()
     configure_logging(stream=sys.stderr, clock=clock)
     engine = create_db_engine(settings)
+    local = LocalProvider(settings.ollama_url)
     try:
         ctx = OpsContext(
             profiles=SqlProfileStore(engine, clock),
             budget=BudgetService(SqlBudgetStore(engine, clock), clock, settings.monthly_budget_usd),
             prove_kek=partial(_prove_kek, settings, engine),
+            local=local,
         )
         return await run_ops_command(args, ctx)
     finally:
+        await local.aclose()
         await engine.dispose()
 
 

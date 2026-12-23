@@ -1,6 +1,7 @@
 """pfctl models and budget commands (Phase 7 D1, D3).
 
 - models list | set | enable | disable: the only way to set model ids and prices (OD-10).
+- models check: is the local model server up, are its models installed, can they see images?
 - budget status | reset: the budget circuit breaker; a reset needs the KEK (host access).
 """
 
@@ -8,14 +9,15 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
 from app.cli.admin import AdminError, _write_line
 from app.core.crypto.aead import CryptoError
 from app.services.audit import Action, AuditEvent
-from app.services.providers.registry import ModelProfile, ProfileStore, enable_problems
+from app.services.providers.local import LocalProvider
+from app.services.providers.registry import UNSET, ModelProfile, ProfileStore, enable_problems
 from app.services.usage.budget import BudgetService, describe
 
 OPS_COMMANDS: Final = frozenset({"models", "budget"})
@@ -28,6 +30,7 @@ class OpsContext:
     #: Raises unless the configured KEK opens the key registry.
     prove_kek: Callable[[], Awaitable[None]]
     out: Callable[[str], None] = _write_line
+    local: LocalProvider = field(default_factory=LocalProvider)
 
 
 def _price(value: str) -> Decimal:
@@ -43,6 +46,7 @@ def add_ops_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
     models = subparsers.add_parser("models", help="model profiles")
     actions = models.add_subparsers(dest="ops_command", required=True)
     actions.add_parser("list", help="show every profile")
+    actions.add_parser("check", help="probe the local model server and its models")
     for name, text in (
         ("set", "set model id, limits and prices of a profile"),
         ("enable", "enable a complete profile"),
@@ -91,8 +95,30 @@ def _changed(profile: ModelProfile, args: argparse.Namespace) -> ModelProfile:
     return replace(profile, **changes, params=params)
 
 
+async def _check_local(profiles: list[ModelProfile], ctx: OpsContext) -> None:
+    """Health probe; stores the vision capability that the server reports."""
+    if not await ctx.local.healthy():
+        msg = "the local model server does not answer"
+        raise AdminError(msg)
+    ctx.out("local model server: ok")
+    for item in profiles:
+        if item.provider != "local" or item.model_id == UNSET:
+            continue
+        vision = await ctx.local.supports_vision(item.model_id)
+        if vision is None:
+            msg = f"model {item.model_id} is not installed"
+            raise AdminError(msg)
+        if vision is not item.supports_vision:
+            event = AuditEvent(Action.POLICY_CHANGE, target=str(item.id))
+            await ctx.profiles.save(replace(item, supports_vision=vision), event)
+        ctx.out(f"{item.display_name}: model={item.model_id} vision={'yes' if vision else 'no'}")
+
+
 async def _models(args: argparse.Namespace, ctx: OpsContext) -> None:
     profiles = await ctx.profiles.list()
+    if args.ops_command == "check":
+        await _check_local(profiles, ctx)
+        return
     if args.ops_command == "list":
         for item in profiles:
             ctx.out(_line(item))
