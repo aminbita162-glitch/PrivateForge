@@ -62,6 +62,20 @@ class Settings(BaseSettings):
     db_password_file: Path = Path("/run/secrets/db_password")
     db_ca_file: Path = Path("/certs/postgres/ca.pem")
     db_statement_timeout_ms: int = 5000
+    # Phase 12 (C8): the q/ and c/ halves of the object vault share this root;
+    # backend and worker mount the same volume.
+    files_dir: Path = Path("/var/lib/pf/files")
+    # Phase 12 (D4): OCR engine #2 of ADR-014. False forces OCR-TEXT-ONLY
+    # mode: images are never sent, OCR text still reaches the conversation.
+    ocr_second_engine: bool = True
+    # Phase 12 (C8): ClamAV socket of the FULL profile; None (CORE) means the
+    # sandbox-only scan plus the hash blocklist.
+    clamd_socket: Path | None = None
+    # Phase 12 (C8): SHA-256 values of files that are destroyed on sight, one per line.
+    blocked_hashes_file: Path | None = None
+    # Phase 12 (D2): the worker consumes the job queue (compose sets this);
+    # without it the Phase 3 heartbeat loop runs.
+    worker_queue: bool = False
 
     @model_validator(mode="after")
     def _refuse_unsafe_combinations(self) -> Self:

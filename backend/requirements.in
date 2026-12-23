@@ -7,14 +7,36 @@ fastapi==0.165.1
 greenlet==3.5.6
 httpx2==2.18.0
 openai==3.63.0
+# Phase 12 (C8): XLSX parsing in the worker.
+openpyxl==3.1.5
 pydantic==2.14.4
 pydantic-settings==2.16.4
 presidio-analyzer==2.2.366
+# Phase 12 (C8): image decode, re-encode and the synthetic OCR corpora (D5).
+pillow==13.0.0
+# Phase 12 (D2): PDF rendering without JavaScript execution (pdfium).
+pypdfium2==5.15.2
+# Phase 12 (D2): DOCX parsing with macro stripping.
+python-docx==1.2.0
+# Phase 12 (C8): true type detection via the system libmagic.
+python-magic==0.4.27
 pyotp==2.12.4
 pyyaml==6.0.4
 regex==2026.12.2
+# Phase 12 (D4): OCR engine #2 with its models inside the wheel (ADR-014 addendum).
+rapidocr-onnxruntime==1.4.4
 spacy==3.8.18
 sqlalchemy==2.1.10
+# Phase 12 (D2): code chunking boundaries (C8). Each grammar is a wheel of its own: the
+# collected language pack downloads native parsers at run time, which R-073 forbids.
+tree-sitter==0.27.0
+tree-sitter-bash==0.25.1
+tree-sitter-javascript==0.25.0
+tree-sitter-json==0.24.8
+tree-sitter-python==0.25.0
+tree-sitter-typescript==0.23.2
+# Phase 12 (C5): multipart form parsing of the upload route.
+python-multipart==0.0.34
 structlog==26.1.0
 uuid-utils==1.3.0
 uvicorn==0.55.0

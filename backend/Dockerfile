@@ -2,7 +2,8 @@
 # Every stage starts from the digest-pinned python base (infra/IMAGES.lock, name "python").
 # Stage "wheelhouse" downloads the hashed runtime requirements as wheels only (network
 # at build time); the runtime stage installs them offline (--no-index, --require-hashes,
-# --no-deps). The runtime has no compiler; the build context is backend/ (.dockerignore).
+# --no-deps). The runtime has no compiler; libmagic, Tesseract and the libraries of OCR
+# engine 2 are Debian packages (KG-007); the build context is backend/ (.dockerignore).
 
 FROM python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS wheelhouse
 WORKDIR /build
@@ -36,7 +37,25 @@ COPY --from=models /opt/models /opt/models
 WORKDIR /app
 COPY app ./app
 
-FROM runtime AS backend
+# Language data of OCR engine 1 (infra/models.lock); the Debian package has no Persian data here.
+FROM python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS tessdata
+ADD --checksum=sha256:7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 \
+    https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata \
+    /opt/tessdata/eng.traineddata
+ADD --checksum=sha256:db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505 \
+    https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/fas.traineddata \
+    /opt/tessdata/fas.traineddata
+RUN chmod -R a=rX /opt/tessdata
+
+# Both services use the files volume. A new volume takes owner and mode of this directory: the
+# shared group 10100 may write, and the setgid bit keeps the group on everything inside.
+FROM runtime AS files
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libmagic1t64 \
+ && rm -rf /var/lib/apt/lists/* \
+ && install -d -o 10001 -g 10100 -m 2770 /var/lib/pf/files /var/lib/pf/files/q /var/lib/pf/files/c
+
+FROM files AS backend
 # pfctl migrate runs from this image.
 COPY alembic.ini ./
 COPY alembic ./alembic
@@ -44,6 +63,11 @@ USER 10001:10001
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "app", "--host", "0.0.0.0", "--port", "8000"]
 
-FROM runtime AS worker
+FROM files AS worker
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tesseract-ocr libgl1 libglib2.0-0t64 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=tessdata /opt/tessdata /opt/tessdata
+ENV TESSDATA_PREFIX=/opt/tessdata
 USER 10002:10002
 ENTRYPOINT ["python", "-m", "app.workers.main"]

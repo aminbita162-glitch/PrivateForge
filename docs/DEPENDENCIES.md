@@ -28,6 +28,15 @@ classifiers, npm `license`).
 | uuid-utils | 1.3.0 | UUIDv7 (B5) | BSD-3-Clause | 2 |
 | uvicorn | 0.55.0 | ASGI server, one process (B5, B7) | BSD-3-Clause | 2 |
 | zxcvbn | 4.5.0 | password strength estimate, offline (B5, C4) | MIT | 6 |
+| openpyxl | 3.1.5 | XLSX parsing in the worker (Phase 12 D2; brings et-xmlfile 2.0.0, MIT) | MIT | 12 |
+| pillow | 13.0.0 | image decoding, clean re-encoding, black boxes (C8) | MIT-CMU (KG-042) | 12 |
+| pypdfium2 | 5.15.2 | PDF text and rendering in the worker, build without JavaScript (Phase 12 D2) | BSD-3-Clause AND Apache-2.0 | 12 |
+| python-docx | 1.2.0 | DOCX parsing in the worker (brings lxml 6.2.1, BSD-3-Clause) | MIT | 12 |
+| python-magic | 0.4.27 | file type by content, binding of libmagic (C8) | MIT | 12 |
+| python-multipart | 0.0.34 | multipart form parsing for FastAPI (companion, KG-042) | Apache-2.0 | 12 |
+| rapidocr-onnxruntime | 1.4.4 | OCR engine 2 with its models in the wheel (ADR-014; brings onnxruntime MIT, opencv-python Apache-2.0, shapely BSD-3-Clause, pyclipper MIT, protobuf BSD-3-Clause, flatbuffers Apache-2.0, six MIT) | Apache-2.0 | 12 |
+| tree-sitter | 0.27.0 | syntax trees for code chunks (C8) | MIT | 12 |
+| tree-sitter-bash / -javascript / -json / -python / -typescript | 0.25.1 / 0.25.0 / 0.24.8 / 0.25.0 / 0.23.2 | grammars as separate wheels; the collected language pack is not used because it downloads native code at run time | MIT | 12 |
 | presidio-analyzer | 2.2.366 | recognizer framework of the redactor (B5, Phase 9 D1) | MIT | 9 |
 | spacy | 3.8.18 | English named entities (B5, Phase 9 D1; 3.8.21 is younger than 14 days) | MIT | 9 |
 | regex | 2026.12.2 | rule patterns with a per-match timeout (Phase 9 D2) | Apache-2.0 AND CNRI-Python (KG-033) | 9 |
@@ -147,6 +156,9 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | squid | 6.13-2+deb13u4 | egress-gateway | CONNECT-only proxy with basic auth (C1.1) | GPL-2.0 (separate container service, R-071) | 3 |
 | unbound | 1.26.3-0+deb13u1 | unbound | resolver, DNS over TLS (C1.2) | BSD-3-Clause | 3 |
 | ca-certificates | trixie | unbound | trust store for DoT upstream verification | MPL-2.0 / GPL-2.0+ (data) | 3 |
+| libmagic1t64 | trixie | backend, worker | file type by content (Phase 12 D1) | BSD-2-Clause | 12 |
+| tesseract-ocr | trixie (5.x) | worker | OCR engine 1, run as a separate process (Phase 12 D4) | Apache-2.0 | 12 |
+| libgl1, libglib2.0-0t64 | trixie | worker | system libraries that the opencv-python wheel needs | MIT / LGPL-2.1+ (dynamic system libraries) | 12 |
 
 ## CI actions (Phase 3)
 
@@ -162,3 +174,6 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | SecLists `Pwdb_top-1000000.txt` | commit `0aa4d39c6516e68840ed1c0a10a763d2710a7c1d` | common-password check (C4); `scripts/fetch_data.sh` keeps the entries of 14 or more characters in `backend/app/services/auth/common_passwords.txt` | MIT | 6 |
 | en_core_web_md | 3.8.0 | English model in the images, `/opt/models` (ADR-028); not vendored in the repository | MIT | 9 |
 | en_core_web_lg | 3.8.0 | benchmark candidate only (ADR-028); in no image | MIT | 9 |
+| tessdata_fast eng, fas | 4.1.0 | language data of OCR engine 1, `/opt/tessdata` in the worker image | Apache-2.0 | 12 |
+| DejaVu Sans Mono | 2.37 | renders the synthetic OCR corpus (`scripts/fetch_fonts.sh`); in no image | Bitstream Vera (permissive) | 12 |
+| Vazirmatn Regular | 33.003 | renders the Persian part of the OCR corpus; in no image | SIL OFL 1.1 (KG-042) | 12 |

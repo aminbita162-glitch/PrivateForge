@@ -78,6 +78,7 @@ services:
       - pepper
     volumes:
       - ./run/certs/postgres:/certs/postgres:ro
+      - files_data:/var/lib/pf/files
     tmpfs:
       - /tmp
       - /run/pf:uid=10001,gid=10001,mode=0700
@@ -112,17 +113,24 @@ services:
     user: "10002:10002"
     group_add: ["10100"]
     read_only: true
-    mem_limit: 512m
+    # C8 worker sandbox: 1 GB RAM, 1 CPU, 128 processes, 1 GB tmpfs.
+    mem_limit: 1g
     cpus: 1.0
+    pids_limit: 128
     environment:
       PF_ENV: development
+      PF_KEK_KEYFILE: /run/secrets/kek_keyfile
+      PF_WORKER_QUEUE: "true"
     secrets:
       - kek_keyfile
       - db_password
       - pepper
     tmpfs:
-      - /tmp
+      - /tmp:size=1g
       - /run/pf-worker:uid=10002,gid=10002,mode=0700
+    volumes:
+      - files_data:/var/lib/pf/files
+      - ./run/certs/postgres:/certs/postgres:ro
     networks:
       - net_data
       - net_llm
@@ -305,6 +313,7 @@ volumes:
   pg_data:
   ollama_models:
   squid_logs:
+  files_data:
 
 secrets:
   openai_api_key:

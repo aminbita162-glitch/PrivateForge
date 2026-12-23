@@ -8,3 +8,12 @@ common_passwords  https://raw.githubusercontent.com/danielmiessler/SecLists/0aa4
 # chosen one, by backend/Dockerfile into the images; "-" means nothing is vendored in the repository.
 en_core_web_md  https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl  5e6329fe3fecedb1d1a02c3ea2172ee0fede6cea6e4aefb6a02d832dba78a310  -  -
 en_core_web_lg  https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl  293e9547a655b25499198ab15a525b05b9407a75f10255e405e8c3854329ab63  -  -
+# Fonts of the synthetic OCR corpora (Phase 12 D5), fetched by scripts/fetch_fonts.sh
+# into .cache/fonts/. DejaVu (Bitstream-style BSD-family license) renders Latin
+# text; Vazirmatn (SIL OFL 1.1, see docs/KNOWN_GAPS.md) renders Persian text.
+dejavu_mono  https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2  fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7  -  b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582
+vazirmatn_regular  https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003/fonts/ttf/Vazirmatn-Regular.ttf  b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56  -  -
+# Language data of OCR engine 1 (Phase 12 D2, Apache-2.0): in the worker image only
+# (backend/Dockerfile), never downloaded at run time.
+tessdata_eng  https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata  7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  -  -
+tessdata_fas  https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/fas.traineddata  db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505  -  -

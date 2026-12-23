@@ -36,7 +36,7 @@ files = [
   "../tests/crypto/canary_run.py", "../tests/crypto/test_canary_scan.py",
   "../tests/auth/test_auth_sql.py", "../tests/chat", "../tests/load",
   "../tests/privacy/nightly_canary.py",
-  "../tests/contract", "../tests/corpora/generate.py",
+  "../tests/contract", "../tests/corpora/generate.py", "../tests/corpora/gen_ocr.py",
 ]
 plugins = ["pydantic.mypy"]
 

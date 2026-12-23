@@ -22,6 +22,7 @@ from app.api.cookies import AuthResponseMiddleware
 from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
+from app.api.v1.files import router as files_router
 from app.api.v1.health import router as health_router
 from app.api.v1.usage import router as usage_router
 from app.core.bodylimit import BodyLimitMiddleware
@@ -41,6 +42,7 @@ from app.db.budgetstore import SqlBudgetStore
 from app.db.chatstore import SqlChatStore
 from app.db.egressaudit import SqlEgressAudit
 from app.db.engine import create_db_engine
+from app.db.filestore import SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.profilestore import SqlProfileStore
 from app.db.pseudonymstore import SqlPseudonymStore
@@ -52,6 +54,10 @@ from app.services.auth.store import AuthStore
 from app.services.auth.tokens import Fingerprinter
 from app.services.chat.service import ChatParts, ChatService
 from app.services.chat.store import ChatStore
+from app.services.files.detect import detect_mime
+from app.services.files.service import FileParts, FileService
+from app.services.files.store import FileStore, JobQueue
+from app.services.files.vault import Vault
 from app.services.privacy.approvals import ApprovalService
 from app.services.privacy.attestation import EgressReader
 from app.services.privacy.gateway import GatewayParts, PrivacyGateway
@@ -201,6 +207,32 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
     )
 
 
+def install_files(
+    app: FastAPI,
+    settings: Settings,
+    clock: Clock,
+    engine: AsyncEngine | None,
+    keys: KeyService | None,
+) -> None:
+    """Put the file service on app.state; without storage the routes answer 503."""
+    app.state.files = None
+    if engine is None or keys is None:
+        return
+    store: FileStore = SqlFileStore(engine)
+    queue: JobQueue = SqlJobQueue(engine)
+    app.state.files = FileService(
+        FileParts(
+            store=store,
+            queue=queue,
+            keys=keys,
+            vault=Vault(settings.files_dir, keys),
+            clock=clock,
+            new_id=new_id,
+            detector=detect_mime,
+        )
+    )
+
+
 def build_openai(settings: Settings) -> OpenAIProvider:
     """Called by the registry on the first permitted external send, never at startup."""
     return OpenAIProvider(
@@ -229,6 +261,7 @@ def _install_http(app: FastAPI, clock: Clock) -> None:
     app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(chat_router)
+    app.include_router(files_router)
     app.include_router(usage_router)
     app.include_router(admin_router)
     # Added last runs first: context, cookies, lock gate, rate limit, body limit.
@@ -318,6 +351,13 @@ def create_app(
         resolved_settings, resolved_clock, identities, key_manager.keys
     )
     install_chat(app, resolved_settings, resolved_clock, stores)
+    install_files(
+        app,
+        resolved_settings,
+        resolved_clock,
+        db_engine,
+        key_manager.keys,
+    )
     _install_http(app, resolved_clock)
     return app
 
