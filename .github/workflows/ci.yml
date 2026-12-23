@@ -64,6 +64,13 @@ jobs:
           persist-credentials: false
       - name: Install hashed requirements (uv, --require-hashes)
         run: scripts/backend.sh install # parity:backend-install
+      - name: Cache the language model by the hash of its lock file
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/models
+          key: models-${{ hashFiles('infra/models.lock') }}
+      - name: Language model with SHA-256 check (R-073)
+        run: scripts/fetch_models.sh # parity:backend-models
       - name: ruff check and format --check
         run: scripts/backend.sh lint # parity:backend-lint
       - name: mypy --strict
@@ -74,6 +81,8 @@ jobs:
         run: scripts/backend.sh test # parity:backend-test
       - name: Coverage thresholds (R-068, enforced from Phase 4)
         run: scripts/backend.sh coverage # parity:backend-coverage
+      - name: Redaction recall and precision against the baseline (G17, G18, G41, ADD-23)
+        run: scripts/backend.sh redact-eval # parity:backend-redact-eval
       - name: Lock drift
         run: scripts/verify_locks.sh # parity:backend-locks
       - name: Wheels for manylinux x86_64 and aarch64

@@ -2,7 +2,7 @@
 # Backend toolchain steps, all inside the pinned python container (infra/IMAGES.lock).
 # Virtual environments live in .cache/ci/ (gitignored build output).
 # Network is enabled only for steps that need the package index.
-# Usage: scripts/backend.sh install-tools|install|lint|typecheck|test|coverage|audit
+# Usage: scripts/backend.sh install-tools|install|lint|typecheck|test|coverage|redact-eval|audit
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -59,6 +59,15 @@ case "$cmd" in
     pf_container python none backend "$venv/bin/python" /work/scripts/check_coverage.py \
       --mode enforce /work/.cache/ci/coverage.json
     ;;
+  redact-eval)
+    scripts/fetch_models.sh en_core_web_md
+    rm -rf .cache/ci/corpora
+    pf_container python none backend bash -euo pipefail -c "
+      $venv/bin/python /work/tests/corpora/generate.py /work/.cache/ci/corpora
+      $venv/bin/python -m app.cli.main redact-eval --corpora /work/.cache/ci/corpora \\
+        --model /work/.cache/models/en_core_web_md --baseline /work/tests/corpora/baseline.json \\
+        --report /work/.cache/ci/redact-eval.json"
+    ;;
   audit)
     ensure_tools
     pf_container python bridge backend "$tools/bin/pip-audit" --strict --require-hashes \
@@ -66,7 +75,7 @@ case "$cmd" in
       -r requirements.txt -r requirements-dev.txt -r requirements-tools.txt
     ;;
   *)
-    echo "usage: $0 install-tools|install|lint|typecheck|test|coverage|audit" >&2
+    echo "usage: $0 install-tools|install|lint|typecheck|test|coverage|redact-eval|audit" >&2
     exit 2
     ;;
 esac
