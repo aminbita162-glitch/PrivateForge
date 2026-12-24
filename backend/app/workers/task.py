@@ -19,6 +19,7 @@ TASKS: Final = {
     "image.decode": ("app.workers.imagetask", "run_decode"),
     "image.ocr": ("app.workers.imagetask", "run_ocr"),
     "document": ("app.workers.doctask", "run"),
+    "repository": ("app.workers.repotask", "run"),
 }
 _EXIT_UNKNOWN_KIND: Final = 2
 

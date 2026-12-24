@@ -196,6 +196,9 @@ async def assert_purged(
         async with env.owner.connect() as conn:
             query = select(func.count()).select_from(metadata.tables[table])
             assert (await conn.execute(query)).scalar_one() == 0, table
+    # No word of it is left in the search (Phase 13: G33 with the lexical index).
+    await env.app.state.index.refresh()
+    assert env.app.state.index._lexical.groups() == set()
     # The bytes wait for the job; the job removes them.
     assert await env.scalar("SELECT count(*) FROM object_purge_queue") == len(copies)
     await files.work()

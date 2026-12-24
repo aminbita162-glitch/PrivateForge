@@ -19,6 +19,7 @@ from app.services.chat.store import (
     Exchange,
     IdempotencyRecord,
     MessageRecord,
+    ProjectDefaults,
     Release,
     SealedText,
 )
@@ -81,6 +82,16 @@ class SqlChatStore:
         )
         async with self._engine.begin() as conn:
             return (await conn.execute(query)).rowcount == 1
+
+    async def project_defaults(
+        self, user_id: uuid.UUID, project_id: uuid.UUID
+    ) -> ProjectDefaults | None:
+        query = select(_PROJECTS.c.default_sensitivity, _PROJECTS.c.default_profile_id).where(
+            _PROJECTS.c.id == project_id, _PROJECTS.c.user_id == user_id
+        )
+        async with self._engine.connect() as conn:
+            row = (await conn.execute(query)).first()
+        return None if row is None else ProjectDefaults(row[0], row[1])
 
     async def conversations(self, user_id: uuid.UUID) -> list[ConversationRecord]:
         query = _CONVERSATION_ROWS.where(_CONVERSATIONS.c.user_id == user_id).order_by(

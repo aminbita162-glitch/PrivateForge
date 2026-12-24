@@ -7,6 +7,7 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -29,6 +30,7 @@ from tests.chat.conftest import ListProvider
 from tests.chat.fakes import MemoryChatStore
 from tests.files.fakes import MemoryJobQueue
 from tests.privacy.fakes import MemoryEgressPages, PrivacyWorld
+from tests.projects.desk import ProjectDesk
 from tests.rag.fakes import FakeQuestions, MemoryRagStore
 from tests.usage.fakes import MemoryBudgetStore, MemoryProfileStore
 
@@ -48,6 +50,7 @@ class Site:
     store: MemoryChatStore
     budget_store: MemoryBudgetStore
     privacy: PrivacyWorld
+    projects: ProjectDesk
 
     @property
     def app(self) -> FastAPI:
@@ -89,17 +92,17 @@ class Site:
 
 
 @pytest.fixture
-async def site(ready: World, login: Login) -> AsyncIterator[Site]:
+async def site(ready: World, login: Login, tmp_path: Path) -> AsyncIterator[Site]:
     store, budget_store = MemoryChatStore(), MemoryBudgetStore()
     privacy = PrivacyWorld(store)
-    rag = MemoryRagStore(store)
+    rag, profiles = MemoryRagStore(store), MemoryProfileStore()
     install_chat(
         ready.app,
         Settings(env="test", monthly_budget_usd=Decimal(1000)),
         ready.clock,
         ChatStores(
             chat=store,
-            profiles=MemoryProfileStore(),
+            profiles=profiles,
             budget=budget_store,
             gateway=privacy.gateway,
             egress=lambda _: MemoryEgressPages(),
@@ -112,7 +115,18 @@ async def site(ready: World, login: Login) -> AsyncIterator[Site]:
     chat, budget = ready.app.state.chat, ready.app.state.budget
     assert isinstance(chat, ChatService)
     assert isinstance(budget, BudgetService)
-    yield Site(ready, await login(), chat, budget, store, budget_store, privacy)
+    desk = ProjectDesk(
+        chat._parts.keys,
+        ready.clock,
+        tmp_path,
+        store,
+        profiles,
+        chat.redactor,
+        rag,
+        ready.app.state.index,
+    )
+    ready.app.state.projects = desk.service
+    yield Site(ready, await login(), chat, budget, store, budget_store, privacy, desk)
     await chat.shutdown()
 
 

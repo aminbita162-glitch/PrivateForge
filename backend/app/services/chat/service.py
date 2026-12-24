@@ -65,7 +65,7 @@ from app.services.files.validate import IMAGE_MIMES
 from app.services.privacy.approvals import Binding
 from app.services.privacy.depseudonymizer import Lookup
 from app.services.privacy.gateway import PrivacyGateway
-from app.services.privacy.redaction import Report
+from app.services.privacy.redaction import Redactor, Report
 from app.services.providers.base import (
     ErrorCode,
     Payload,
@@ -81,6 +81,7 @@ from app.services.providers.registry import (
     ProviderRegistry,
 )
 from app.services.rag.retrieval import (
+    CODING_NOTICE,
     SOURCES_NOTICE,
     Asked,
     Grounding,
@@ -255,6 +256,10 @@ class ChatService:
         self._slots = 0
         self._closing = False
         self._keyed = KeyedLocks()
+
+    @property
+    def redactor(self) -> Redactor:
+        return self._parts.gateway.redactor
 
     @property
     def active_streams(self) -> int:
@@ -468,6 +473,10 @@ class ChatService:
         budget = input_budget(profile.context_window or 0, profile.max_output_tokens)
         # At most a quarter of the context, and never the space that the question needs.
         room = min(budget // 4, budget // 2 - self._parts.counter.turn(asked))
+        maps = await retriever.maps(conversation.project_id)
+        if self._parts.counter.count(maps) > room:
+            maps = ""
+        room -= self._parts.counter.count(maps)
         sources: list[Source] = []
         if room > 0:
             wanted = Asked(conversation.user_id, conversation.id, conversation.project_id, question)
@@ -476,8 +485,8 @@ class ChatService:
                 if room < 0:
                     break
                 sources.append(source)
-        grounding = ground(sources)
-        return replace(asked, content=asked.content + grounding.documents), grounding
+        grounding = replace(ground(sources), maps=maps)
+        return replace(asked, content=asked.content + maps + grounding.documents), grounding
 
     # -- attached files --------------------------------------------------------
 
@@ -544,7 +553,9 @@ class ChatService:
         preamble = [self.vault.text(item) for item in await self._store.instructions(conversation)]
         if prompt.grounding.memory:
             preamble.append(prompt.grounding.memory)
-        if prompt.files or prompt.grounding.documents:
+        if prompt.grounding.maps:
+            preamble.append(CODING_NOTICE)
+        if prompt.files or prompt.grounding.documents or prompt.grounding.maps:
             preamble.append(UNTRUSTED_NOTICE)
         if prompt.grounding.documents:
             preamble.append(SOURCES_NOTICE)

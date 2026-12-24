@@ -30,6 +30,14 @@ class ConversationRecord:
 
 
 @dataclass(frozen=True)
+class ProjectDefaults:
+    """What a conversation takes over from its project."""
+
+    sensitivity: str
+    profile_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
 class MessageRecord:
     id: uuid.UUID
     conversation_id: uuid.UUID
@@ -102,6 +110,12 @@ class ChatStore(StatusStore, Protocol):
 
     async def raise_sensitivity(self, conversation_id: uuid.UUID, old: str, new: str) -> bool:
         """Compare-and-set, so parallel changes cannot lower it; False when `old` is stale."""
+        ...
+
+    async def project_defaults(
+        self, user_id: uuid.UUID, project_id: uuid.UUID
+    ) -> ProjectDefaults | None:
+        """None when the user has no such project."""
         ...
 
     async def conversations(self, user_id: uuid.UUID) -> list[ConversationRecord]:

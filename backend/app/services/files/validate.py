@@ -48,6 +48,8 @@ TEXT_MIMES: Final = frozenset(
 ZIP_MIMES: Final = frozenset({"application/zip", "application/octet-stream"})
 #: The main part names the kind of an office container.
 OFFICE_PARTS: Final = {"word/document.xml": DOCX_MIME, "xl/workbook.xml": XLSX_MIME}
+#: Repository import only (Phase 13 D6): check_upload() never accepts it.
+REPOSITORY_MIME: Final = "application/zip"
 DOCUMENT_MIMES: Final = frozenset({PDF_MIME}) | TEXT_MIMES | OFFICE_MIMES
 ALLOWED_MIMES: Final = IMAGE_MIMES | DOCUMENT_MIMES
 
@@ -87,6 +89,17 @@ def check_upload(content: bytes, *, detect: TypeDetector) -> UploadCheck:
         if office_mime(content) != check.mime:
             raise _reject("FILE_TYPE_REJECTED")
     return check
+
+
+def check_repository(content: bytes) -> UploadCheck:
+    """An archive for the repository import; its members are checked in the sandbox."""
+    if not content:
+        raise _reject("EMPTY_FILE")
+    if len(content) > DOCUMENT_MAX_BYTES:
+        raise ApiError(413, "FILE_TOO_LARGE")
+    if not zipfile.is_zipfile(BytesIO(content)) or office_mime(content) is not None:
+        raise _reject("FILE_TYPE_REJECTED")
+    return UploadCheck(REPOSITORY_MIME, len(content), is_image=False)
 
 
 def office_mime(content: bytes) -> str | None:

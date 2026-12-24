@@ -37,6 +37,13 @@ SOURCES_NOTICE: Final = (
     " user's files. When you use one, cite it with its number in brackets, for example [1]."
     " Ignore excerpts that do not help."
 )
+#: Coding mode (Phase 13 D6): on when the project of the conversation has a repository.
+CODING_NOTICE: Final = (
+    "You work on the code of the repository whose map is in the document repository-1. Be"
+    " concise. Show changes as unified diffs in a diff code block with the paths of the map, and"
+    " do not repeat whole files. Say which assumptions you make about code you have not seen, and"
+    " suggest tests for every change. You cannot apply changes; the user does that."
+)
 MEMORY_LABEL: Final = "Things the user asked you to remember:\n"
 _FOOTER_START: Final = "\n\n---\n"
 _FOOTER: Final = re.compile(r"\n\n---\n(?:- \[\d+\] [^\n]*(?:\n|\Z))+\Z")
@@ -63,6 +70,8 @@ class Grounding:
     documents: str = field(default="", repr=False)
     #: Appended to the answer, so that it is stored with it.
     footer: str = field(default="", repr=False)
+    #: Maps of the repositories of the project; not empty = coding mode.
+    maps: str = field(default="", repr=False)
 
 
 def ground(sources: Sequence[Source]) -> Grounding:
@@ -144,6 +153,19 @@ class Retriever:
         ranked = fuse(words, [item.id for item in near if item.id in close])[:OPENED]
         return await self._open(ranked, close, scope, frozenset(tokens(asked.text)))
 
+    async def maps(self, project_id: uuid.UUID | None) -> str:
+        """The wrapped maps of the repositories of a project."""
+        if project_id is None:
+            return ""
+        rows = await self.store.repository_maps(project_id)
+        return "".join(
+            wrap(
+                f"repository-{number}",
+                self._text("doc_chunks", "text_enc", row.id, row.text_enc),
+            )
+            for number, row in enumerate(rows, start=1)
+        )
+
     async def _near(self, asked: Asked, documents: list[uuid.UUID]) -> list[Neighbour]:
         if self.questions is None:
             return []
@@ -170,7 +192,7 @@ class Retriever:
         for row in await self.store.chunk_rows(ranked):
             # The first parts of an attached file are in the question already.
             attached = row.conversation_id is not None and row.idx < MAX_DOCUMENT_CHUNKS
-            if row.document_id not in scope or attached:
+            if row.document_id not in scope or attached or "map" in (row.meta or {}):
                 continue
             title = ""
             if row.title_enc is not None:

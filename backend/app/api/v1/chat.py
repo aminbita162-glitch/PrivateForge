@@ -67,8 +67,10 @@ class ModelsReply(BaseModel):
 
 class ConversationBody(_Body):
     title: Title | None = None
-    sensitivity: Literal["PUBLIC", "SENSITIVE", "LOCAL_ONLY"] = "SENSITIVE"
+    #: Omitted: the default of the project, or SENSITIVE.
+    sensitivity: Literal["PUBLIC", "SENSITIVE", "LOCAL_ONLY"] | None = None
     model_profile_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
 
 
 class ConversationPatch(_Body):
@@ -80,10 +82,12 @@ class ConversationPatch(_Body):
     archived: bool = False
     model_profile_id: uuid.UUID | None = None
     active_leaf_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
 
 
 class ConversationItem(BaseModel):
     id: uuid.UUID
+    project_id: uuid.UUID | None
     title: str | None
     sensitivity: str
     model_profile_id: uuid.UUID | None
@@ -211,6 +215,7 @@ async def create_conversation(
         title=body.title,
         sensitivity=body.sensitivity,
         profile_id=body.model_profile_id,
+        project_id=body.project_id,
     )
     return _conversation(view)
 

@@ -17,6 +17,15 @@ export interface ApprovalReply {
   state: string;
 }
 
+export interface Body_add_document_api_v1_documents_post {
+  project_id?: string | null;
+  upload: string;
+}
+
+export interface Body_import_repository_api_v1_projects__project_id__import_post {
+  upload: string;
+}
+
 export interface Body_upload_file_api_v1_files_post {
   conversation_id?: string | null;
   upload: string;
@@ -29,7 +38,8 @@ export interface CancelReply {
 
 export interface ConversationBody {
   model_profile_id?: string | null;
-  sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
+  project_id?: string | null;
+  sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY" | null;
   title?: string | null;
 }
 
@@ -40,6 +50,7 @@ export interface ConversationItem {
   id: string;
   model_profile_id: string | null;
   pinned: boolean;
+  project_id: string | null;
   sensitivity: string;
   title: string | null;
   updated_at: string;
@@ -50,6 +61,7 @@ export interface ConversationPatch {
   archived?: boolean;
   model_profile_id?: string | null;
   pinned?: boolean;
+  project_id?: string | null;
   sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
   title?: string | null;
 }
@@ -60,6 +72,23 @@ export interface ConversationsReply {
 
 export interface DecisionBody {
   approve: boolean;
+}
+
+export interface DocumentItem {
+  chunks: number;
+  created_at: string;
+  embedded: number;
+  id: string;
+  mime: string;
+  project_id: string | null;
+  report: ImportReport | null;
+  size: number;
+  state: string;
+  title: string;
+}
+
+export interface DocumentsReply {
+  documents: DocumentItem[];
 }
 
 export interface EgressAuditReply {
@@ -123,6 +152,15 @@ export interface HTTPValidationError {
 }
 
 export type ImageMode = "ocr_text" | "local_vlm" | "sanitized";
+
+export interface ImportReport {
+  files?: number;
+  links?: number;
+  refused?: string | null;
+  secret_files?: string[];
+  secrets?: number;
+  skipped?: number;
+}
 
 export interface LoginBody {
   email: string;
@@ -219,6 +257,33 @@ export interface PreviewTurn {
   content: string;
   images: string[];
   role: string;
+}
+
+export interface ProjectBody {
+  default_profile_id?: string | null;
+  default_sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
+  instructions?: string | null;
+  name: string;
+}
+
+export interface ProjectItem {
+  created_at: string;
+  default_profile_id: string | null;
+  default_sensitivity: string;
+  id: string;
+  instructions: string | null;
+  name: string;
+}
+
+export interface ProjectPatch {
+  default_profile_id?: string | null;
+  default_sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
+  instructions?: string | null;
+  name?: string;
+}
+
+export interface ProjectsReply {
+  projects: ProjectItem[];
 }
 
 export interface PurgeBody {
@@ -333,6 +398,8 @@ export const ROUTE_PATHS = [
   "/api/v1/conversations/{conversation_id}",
   "/api/v1/conversations/{conversation_id}/messages",
   "/api/v1/conversations/{conversation_id}/tree",
+  "/api/v1/documents",
+  "/api/v1/documents/{document_id}",
   "/api/v1/files",
   "/api/v1/files/{file_id}",
   "/api/v1/files/{file_id}/download",
@@ -343,6 +410,9 @@ export const ROUTE_PATHS = [
   "/api/v1/messages/{message_id}/egress-preview",
   "/api/v1/messages/{message_id}/resume",
   "/api/v1/models",
+  "/api/v1/projects",
+  "/api/v1/projects/{project_id}",
+  "/api/v1/projects/{project_id}/import",
   "/api/v1/search",
   "/api/v1/usage",
   "/api/v1/usage/budget/reset",

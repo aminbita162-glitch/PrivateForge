@@ -6,6 +6,7 @@ import io
 import json
 import os
 import uuid
+import zipfile
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
@@ -81,6 +82,8 @@ class FakeSandbox:
             engines = sorted({str(row["engine"]) for row in self.readings})
             report = {"engines": engines, "readings": self.readings}
             (out / "reading.json").write_text(json.dumps(report))
+        elif kind == "repository":
+            (out / "repository.json").write_text(json.dumps(self.documents.pop(0)))
         else:
             (out / "document.json").write_text(json.dumps(self.documents.pop(0)))
         return SandboxResult(ok=True, returncode=0, killed_by_timeout=False)
@@ -324,3 +327,76 @@ async def test_document_pages_are_stored_once_masked_and_queued(world: World) ->
             sealed=chunk.text_enc,
         )
         assert SECRET not in text
+
+
+# -- repositories ----------------------------------------------------------------
+
+
+def repository() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as target:
+        target.writestr("app.py", f"TOKEN = '{SECRET}'")
+        target.writestr(".env", SECRET)
+    return buffer.getvalue()
+
+
+async def test_a_repository_becomes_masked_chunks_and_the_archive_is_destroyed(
+    world: World,
+) -> None:
+    world.mime = "application/zip"
+    report = {"files": 1, "secret_files": [".env"], "secrets": 1, "links": 0, "skipped": 0}
+    world.sandbox.documents = [
+        {
+            "refused": None,
+            "chunks": [
+                {"text": "app.py", "meta": {"map": True}},
+                {"text": f"File: app.py\nTOKEN = '{SECRET}'", "meta": {"lines": [1, 1]}},
+            ],
+            "report": report,
+        }
+    ]
+    row = await world.upload(repository())
+    done = await world.process(row)
+    assert (done.scan_status, done.parse_status) == ("CLEAN", "COMPLETED")
+    # The archive holds the .env file: nobody can download it, and its bytes are gone.
+    assert done.object_key.startswith("q/")
+    assert not world.vault.exists(row.object_key)
+    chunks = await world.documents.chunks_of_file(row.id, 10)
+    assert [chunk.meta for chunk in chunks] == [{"map": True}, {"lines": [1, 1]}]
+    text = EncryptedText.open(
+        world.keys,
+        table="doc_chunks",
+        column="text_enc",
+        row_id=chunks[1].id,
+        sealed=chunks[1].text_enc,
+    )
+    assert text.startswith("File: app.py")
+    assert SECRET not in text
+    assert done.ocr_text_enc is not None
+    stored = EncryptedJSON.open(
+        world.keys, table="files", column="ocr_text_enc", row_id=row.id, sealed=done.ocr_text_enc
+    )
+    assert stored == report
+    assert world.kinds() == [JOB_EMBED]
+    # The worker died before the state was written: the repetition needs no archive.
+    world.files.rows[row.id] = replace(done, parse_status="PENDING")
+    assert (await world.process(row)).parse_status == "COMPLETED"
+    assert len(await world.documents.chunks_of_file(row.id, 10)) == 2
+
+
+@pytest.mark.parametrize("crash", [False, True])
+async def test_a_refused_repository_leaves_only_the_reason(world: World, crash: bool) -> None:
+    world.mime = "application/zip"
+    world.sandbox.documents = [{"refused": "REPO_UNSAFE_PATH", "chunks": [], "report": {}}]
+    world.sandbox.broken = "repository" if crash else None
+    row = await world.upload(repository())
+    if crash:
+        with pytest.raises(SandboxLimitError):
+            await world.process(row)
+    else:
+        await world.process(row)
+    done = world.files.rows[row.id]
+    assert (done.scan_status, done.parse_status) == ("ERROR", "ERROR")
+    assert not world.vault.exists(row.object_key)
+    assert await world.documents.chunks_of_file(row.id, 10) == []
+    assert (done.ocr_text_enc is None) is crash

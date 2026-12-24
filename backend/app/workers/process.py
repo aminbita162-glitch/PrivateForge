@@ -49,6 +49,7 @@ from app.services.privacy.pseudonyms import PseudonymBook
 from app.services.privacy.redaction import PrivacyError, Redactor
 from app.workers.imagetask import PIXELS, READING, SIZE
 from app.workers.queue import JobContext, RetryableJobError
+from app.workers.repotask import REPOSITORY
 from app.workers.sandbox import (
     DOCUMENT_LIMIT_S,
     IMAGE_LIMIT_S,
@@ -103,10 +104,19 @@ class FileProcessor:
         except Exception:
             await context.files.set_parse(file_id, PARSE_PENDING, PARSE_ERROR)
             await context.files.set_scan(file_id, SCAN_PENDING, SCAN_ERROR)
+            failed = await context.files.file(file_id)
+            if failed is not None and failed.mime == validate.REPOSITORY_MIME:
+                self.vault.remove(failed.object_key)
             raise
 
     async def _process(self, context: JobContext, row: FileRecord, first_page: int | None) -> None:
         dek_id = await _file_dek(context.keys, row)
+        if row.mime == validate.REPOSITORY_MIME:
+            known = await self.documents.document_of_file(row.id)
+            if known is not None and known.status == READY:
+                # An earlier run stored everything; the archive may be gone already.
+                await self._imported(context, row, known.id)
+                return
         content = await asyncio.to_thread(self.vault.read_bytes, row.id, row.object_key)
         if hashlib.sha256(content).digest() != row.sha256:
             msg = "stored bytes differ from the uploaded ones"
@@ -115,7 +125,12 @@ class FileProcessor:
             if await asyncio.to_thread(self.scanner.infected, content):
                 await self._destroy(context, row)
                 return
-            found = await asyncio.to_thread(validate.check_upload, content, detect=self.detector)
+            if row.mime == validate.REPOSITORY_MIME:
+                found = validate.check_repository(content)
+            else:
+                found = await asyncio.to_thread(
+                    validate.check_upload, content, detect=self.detector
+                )
             if found.mime != row.mime:
                 msg = "type differs from the uploaded one"
                 raise ValueError(msg)
@@ -125,6 +140,8 @@ class FileProcessor:
             del content
             if row.mime in validate.IMAGE_MIMES:
                 await self._image(context, row, dek_id, job)
+            elif row.mime == validate.REPOSITORY_MIME:
+                await self._repository(context, row, dek_id, job)
             else:
                 await self._document(context, row, dek_id, job, first_page)
 
@@ -265,6 +282,41 @@ class FileProcessor:
                 await context.jobs.send(JOB_PROCESS, payload)
                 return
         await context.jobs.send(JOB_EMBED, {"document_id": str(document.id)})
+        await context.files.set_parse(row.id, PARSE_PENDING, PARSE_COMPLETED)
+
+    # -- repositories ----------------------------------------------------------
+
+    async def _repository(
+        self, context: JobContext, row: FileRecord, dek_id: int, job: Path
+    ) -> None:
+        """Code chunks instead of the archive, which may hold files that must not be kept."""
+        document = await self._row(context, row, dek_id)
+        request: dict[str, object] = {"input": str(job / "input"), "output": str(job)}
+        await self._run("repository", request, DOCUMENT_LIMIT_S)
+        found = json.loads((job / REPOSITORY).read_text(encoding="utf-8"))
+        refused = found["refused"]
+        report = {"refused": refused} if refused is not None else found["report"]
+        ref = ColumnRef("files", "ocr_text_enc", row.id, dek_id)
+        sealed = await EncryptedJSON.seal(context.keys, ref, report)
+        await context.files.set_ocr_text(row.id, sealed)
+        if refused is not None:
+            await context.files.set_scan(row.id, SCAN_PENDING, SCAN_ERROR)
+            await context.files.set_parse(row.id, PARSE_PENDING, PARSE_ERROR)
+            self.vault.remove(row.object_key)
+            log.warning("repository.refused", file_id=str(row.id), reason=refused)
+            return
+        rows = []
+        for number, item in enumerate(found["chunks"]):
+            masked = await self.redactor.mask_secrets(str(item["text"]))
+            chunk = Chunk(masked.text, dict(item["meta"]))
+            rows.append(await _sealed_chunk(context, document.id, dek_id, number, chunk))
+        await self.documents.add_chunks(document.id, rows, document.status, READY)
+        await self._imported(context, row, document.id)
+
+    async def _imported(self, context: JobContext, row: FileRecord, document_id: uuid.UUID) -> None:
+        self.vault.remove(row.object_key)
+        await context.jobs.send(JOB_EMBED, {"document_id": str(document_id)})
+        await context.files.set_scan(row.id, SCAN_PENDING, SCAN_CLEAN)
         await context.files.set_parse(row.id, PARSE_PENDING, PARSE_COMPLETED)
 
     async def _row(self, context: JobContext, row: FileRecord, dek_id: int) -> DocumentRecord:

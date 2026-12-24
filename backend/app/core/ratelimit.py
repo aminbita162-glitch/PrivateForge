@@ -40,7 +40,12 @@ RATE_RULES: Final[tuple[RateRule, ...]] = (
     RateRule("login", re.compile(r"^/api/v1/auth/(?:login|recovery/use)$"), 5, "ip"),
     RateRule("login_totp", re.compile(r"^/api/v1/auth/login/totp$"), 5, "ip"),
     RateRule("messages", re.compile(r"^/api/v1/conversations/[^/]+/messages$"), 30, "user"),
-    RateRule("files", re.compile(r"^/api/v1/files$"), 20, "user"),
+    RateRule(
+        "files",
+        re.compile(r"^/api/v1/(?:files|documents|projects/[^/]+/import)$"),
+        20,
+        "user",
+    ),
     RateRule("transcribe", re.compile(r"^/api/v1/voice/transcribe$"), 10, "user"),
 )
 

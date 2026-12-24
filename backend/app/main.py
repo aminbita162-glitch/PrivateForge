@@ -26,6 +26,7 @@ from app.api.v1.chat import router as chat_router
 from app.api.v1.files import router as files_router
 from app.api.v1.health import router as health_router
 from app.api.v1.memory import router as memory_router
+from app.api.v1.projects import router as projects_router
 from app.api.v1.usage import router as usage_router
 from app.core.bodylimit import BodyLimitMiddleware
 from app.core.clock import Clock, SystemClock
@@ -47,6 +48,7 @@ from app.db.engine import create_db_engine
 from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.profilestore import SqlProfileStore
+from app.db.projectstore import SqlProjectStore
 from app.db.pseudonymstore import SqlPseudonymStore
 from app.db.ragstore import SqlRagStore
 from app.db.uuid7 import new_id
@@ -72,6 +74,7 @@ from app.services.privacy.pseudonyms import PseudonymService
 from app.services.privacy.redaction import Redactor
 from app.services.privacy.ruleset import default_ruleset
 from app.services.privacy.startup import build_engine
+from app.services.projects.service import ProjectParts, ProjectService
 from app.services.providers.openai_adapter import OPENAI_BASE_URL, OpenAIConfig, OpenAIProvider
 from app.services.providers.registry import ProfileStore, ProviderRegistry
 from app.services.providers.retry import random_jitter
@@ -277,7 +280,7 @@ def install_files(
     keys: KeyService | None,
 ) -> None:
     """Put the file service on app.state; without storage the routes answer 503."""
-    app.state.files = None
+    app.state.files = app.state.projects = None
     if engine is None or keys is None:
         return
     store: FileStore = SqlFileStore(engine)
@@ -291,6 +294,28 @@ def install_files(
             clock=clock,
             new_id=new_id,
             detector=detect_mime,
+        )
+    )
+    install_projects(app, clock, engine)
+
+
+def install_projects(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -> None:
+    """Projects and documents, on top of the chat and file services."""
+    chat, files, index = app.state.chat, app.state.files, app.state.index
+    keys: KeyService | None = app.state.key_manager.keys
+    if engine is None or keys is None or index is None or files is None or chat is None:
+        return
+    app.state.projects = ProjectService(
+        ProjectParts(
+            store=SqlProjectStore(engine),
+            documents=SqlDocumentStore(engine),
+            files=files,
+            profiles=app.state.profiles,
+            index=index,
+            keys=keys,
+            redactor=chat.redactor,
+            clock=clock,
+            new_id=new_id,
         )
     )
 
@@ -326,6 +351,7 @@ def _install_http(app: FastAPI, clock: Clock) -> None:
     app.include_router(files_router)
     app.include_router(approvals_router)
     app.include_router(memory_router)
+    app.include_router(projects_router)
     app.include_router(usage_router)
     app.include_router(admin_router)
     # Added last runs first: context, cookies, lock gate, rate limit, body limit.

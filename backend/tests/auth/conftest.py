@@ -112,6 +112,13 @@ class Browser:
         present = {key: value for key, value in merged.items() if value is not None}
         return await self.http.request(method, f"/api/v1{path}", json=json, headers=present)
 
+    async def upload(
+        self, path: str, name: str, content: bytes, form: dict[str, str] | None = None
+    ) -> httpx.Response:
+        headers = {"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin", CSRF_HEADER: self.csrf}
+        files = {"upload": (name, content)}
+        return await self.http.post(f"/api/v1{path}", files=files, data=form, headers=headers)
+
     async def post(self, path: str, json: object = None) -> httpx.Response:
         return await self.send("POST", path, json)
 

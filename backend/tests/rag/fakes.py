@@ -176,6 +176,11 @@ class MemoryRagStore:
     async def has_memory(self, user_id: uuid.UUID) -> bool:
         return any(row.user_id == user_id and row.enabled for row in self.items.values())
 
+    async def repository_maps(self, project_id: uuid.UUID) -> list[ChunkRow]:
+        inside = {row.id for row in self.documents.values() if row.project_id == project_id}
+        rows = [row for row in self.chunks.values() if row.document_id in inside]
+        return [row for row in rows if "map" in (row.meta or {})]
+
     async def chunk_rows(self, ids: Collection[uuid.UUID]) -> list[ChunkRow]:
         return [row for row in self.chunks.values() if row.id in ids]
 

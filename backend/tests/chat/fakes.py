@@ -16,6 +16,7 @@ from app.services.chat.store import (
     Exchange,
     IdempotencyRecord,
     MessageRecord,
+    ProjectDefaults,
     Release,
     SealedText,
 )
@@ -30,6 +31,8 @@ class MemoryChatStore:
         self.keys: dict[tuple[uuid.UUID, str], IdempotencyRecord] = {}
         self.texts: list[SealedText] = []
         self.locked: set[uuid.UUID] = set()
+        #: Defaults by (user, project).
+        self.projects: dict[tuple[uuid.UUID, uuid.UUID], ProjectDefaults] = {}
         self.files: dict[uuid.UUID, list[uuid.UUID]] = {}
         self.history: list[tuple[Status, Status]] = []
         #: Raised by insert_chunk or compare_and_set when set.
@@ -59,6 +62,11 @@ class MemoryChatStore:
             return False
         self.rows[conversation_id] = replace(row, sensitivity=new)
         return True
+
+    async def project_defaults(
+        self, user_id: uuid.UUID, project_id: uuid.UUID
+    ) -> ProjectDefaults | None:
+        return self.projects.get((user_id, project_id))
 
     async def conversations(self, user_id: uuid.UUID) -> list[ConversationRecord]:
         rows = [r for r in self.rows.values() if r.user_id == user_id and r.id not in self.deleted]

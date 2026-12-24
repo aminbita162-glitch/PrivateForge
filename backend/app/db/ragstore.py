@@ -38,6 +38,20 @@ _LINKS: Final = metadata.tables["project_files"]
 _READY: Final = "READY"
 _FINISHED: Final = _MESSAGES.c.status.in_([status.value for status in TERMINAL])
 
+_CHUNK_ROWS: Final = (
+    select(
+        _CHUNKS.c.id,
+        _CHUNKS.c.document_id,
+        _CHUNKS.c.idx,
+        _CHUNKS.c.text_enc,
+        _CHUNKS.c.meta,
+        _DOCUMENTS.c.title_enc,
+        _FILES.c.conversation_id,
+    )
+    .join(_DOCUMENTS, _DOCUMENTS.c.id == _CHUNKS.c.document_id)
+    .join(_FILES, _FILES.c.id == _DOCUMENTS.c.file_id)
+)
+
 
 class SqlRagStore(SqlVectorStore):
     # -- lexical index ---------------------------------------------------------
@@ -135,19 +149,20 @@ class SqlRagStore(SqlVectorStore):
             return (await conn.execute(query.limit(1))).first() is not None
 
     async def chunk_rows(self, ids: Collection[uuid.UUID]) -> list[ChunkRow]:
+        async with self._engine.connect() as conn:
+            query = _CHUNK_ROWS.where(_CHUNKS.c.id.in_(ids))
+            return [ChunkRow(*row) for row in await conn.execute(query)]
+
+    async def repository_maps(self, project_id: uuid.UUID) -> list[ChunkRow]:
         query = (
-            select(
-                _CHUNKS.c.id,
-                _CHUNKS.c.document_id,
-                _CHUNKS.c.idx,
-                _CHUNKS.c.text_enc,
-                _CHUNKS.c.meta,
-                _DOCUMENTS.c.title_enc,
-                _FILES.c.conversation_id,
+            _CHUNK_ROWS.join(_LINKS, _LINKS.c.document_id == _DOCUMENTS.c.id)
+            .where(
+                _LINKS.c.project_id == project_id,
+                _DOCUMENTS.c.status == _READY,
+                _CHUNKS.c.idx == 0,
+                _CHUNKS.c.meta.has_key("map"),
             )
-            .join(_DOCUMENTS, _DOCUMENTS.c.id == _CHUNKS.c.document_id)
-            .join(_FILES, _FILES.c.id == _DOCUMENTS.c.file_id)
-            .where(_CHUNKS.c.id.in_(ids))
+            .order_by(_DOCUMENTS.c.id)
         )
         async with self._engine.connect() as conn:
             return [ChunkRow(*row) for row in await conn.execute(query)]

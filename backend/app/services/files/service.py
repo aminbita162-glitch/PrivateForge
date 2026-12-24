@@ -10,8 +10,8 @@ job, which re-enqueues stuck PENDING files.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Final
 
@@ -55,6 +55,14 @@ class FileView:
     parse_status: str
     original_name: str | None
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class Checked:
+    """Bytes and what the validation found out about them."""
+
+    content: bytes = field(repr=False)
+    check: validate.UploadCheck
 
 
 @dataclass(frozen=True)
@@ -111,8 +119,22 @@ class FileService:
         content: bytes,
     ) -> FileView:
         """Validate, quarantine and enqueue; the answer is the PENDING file."""
-        parts = self._parts
-        check = validate.check_upload(content, detect=parts.detector)
+        check = self.check(content)
+        return await self.store(user_id, conversation_id, original_name, Checked(content, check))
+
+    def check(self, content: bytes) -> validate.UploadCheck:
+        return validate.check_upload(content, detect=self._parts.detector)
+
+    async def store(
+        self,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID | None,
+        original_name: str,
+        upload: Checked,
+        stored: Callable[[FileRecord], Awaitable[None]] | None = None,
+    ) -> FileView:
+        """Quarantine and enqueue; `stored` adds rows for the file before the job starts."""
+        parts, check = self._parts, upload.check
         if conversation_id is not None:
             if not await parts.store.owns_conversation(user_id, conversation_id):
                 raise ApiError(404, "NOT_FOUND")
@@ -122,7 +144,7 @@ class FileService:
             scope = SCOPE_USER_GLOBAL
             dek_id = parts.keys.active_global(KIND_DEK_GLOBAL)
         file_id = parts.new_id()
-        object_key, sha256, size = parts.vault.write(file_id, dek_id, [content])
+        object_key, sha256, size = parts.vault.write(file_id, dek_id, [upload.content])
         sealed_name = await EncryptedText.seal(
             parts.keys,
             ColumnRef("files", "original_name_enc", file_id, dek_id),
@@ -146,6 +168,8 @@ class FileService:
             created_at=parts.clock.now(),
         )
         await parts.store.insert_file(record)
+        if stored is not None:
+            await stored(record)
         await self._jobs.send(JOB_PROCESS, {"file_id": str(file_id)})
         return self.view(record)
 

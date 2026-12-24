@@ -10,7 +10,7 @@ from typing import Final
 
 from app.core.clock import Clock
 from app.core.errors import ApiError
-from app.services.chat.store import ChatStore, ConversationRecord, MessageRecord
+from app.services.chat.store import ChatStore, ConversationRecord, MessageRecord, ProjectDefaults
 from app.services.chat.vault import Vault
 from app.services.privacy.redaction import Redactor
 from app.services.providers.registry import ProfileStore
@@ -20,6 +20,7 @@ from app.services.rag.lexical import Kind, Query
 from app.services.router.policy import level
 
 SEARCH_LIMIT: Final = 50
+DEFAULT_SENSITIVITY: Final = "SENSITIVE"
 #: Characters of context on each side of a hit.
 SNIPPET_CHARS: Final = 60
 _WORD: Final = re.compile(r"\S+")
@@ -96,10 +97,18 @@ class ConversationService:
         user_id: uuid.UUID,
         *,
         title: str | None,
-        sensitivity: str,
+        sensitivity: str | None,
         profile_id: uuid.UUID | None,
+        project_id: uuid.UUID | None = None,
     ) -> ConversationView:
         await self._check_profile(profile_id)
+        project = await self._project(user_id, project_id)
+        if sensitivity is None:
+            sensitivity = DEFAULT_SENSITIVITY if project is None else project.sensitivity
+        if project is not None:
+            if level(sensitivity) < level(project.sensitivity):
+                raise ApiError(409, "SENSITIVITY_BELOW_PROJECT")
+            profile_id = profile_id or project.profile_id
         if title is not None:
             title = (await self._redactor.mask_secrets(title)).text
         now = self._clock.now()
@@ -110,9 +119,12 @@ class ConversationService:
             created_at=now,
             updated_at=now,
             model_profile_id=profile_id,
+            project_id=project_id,
         )
         # The row comes first: its key refers to it, and the title needs the key.
         await self._store.insert_conversation(row)
+        # The project may have been raised since it was read.
+        row = await self._lifted(row)
         dek_id = await self._vault.dek(row.id)
         if title is not None:
             sealed = await self._vault.seal_title(dek_id, row.id, title)
@@ -129,7 +141,8 @@ class ConversationService:
     async def update(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, changes: Mapping[str, object]
     ) -> ConversationView:
-        """`changes`: title, pinned, archived, model_profile_id, active_leaf_id, sensitivity."""
+        """`changes`: title, pinned, archived, model_profile_id, active_leaf_id, sensitivity,
+        project_id."""
         row = await self.record(user_id, conversation_id)
         values = dict(changes)
         sensitivity = values.pop("sensitivity", None)
@@ -153,9 +166,31 @@ class ConversationService:
             message.id != leaf for message in await self._store.messages(row.id)
         ):
             raise ApiError(404, "NOT_FOUND")
+        project_id = values.get("project_id")
+        if isinstance(project_id, uuid.UUID):
+            await self._project(user_id, project_id)
         if values:
             await self._store.update_conversation(row.id, values)
+        await self._lifted(await self.record(user_id, conversation_id))
         return await self.get(user_id, conversation_id)
+
+    async def _project(
+        self, user_id: uuid.UUID, project_id: uuid.UUID | None
+    ) -> ProjectDefaults | None:
+        if project_id is None:
+            return None
+        project = await self._store.project_defaults(user_id, project_id)
+        if project is None:
+            raise ApiError(404, "NOT_FOUND")
+        return project
+
+    async def _lifted(self, row: ConversationRecord) -> ConversationRecord:
+        """A conversation is never less sensitive than its project (Phase 13 D5)."""
+        project = await self._project(row.user_id, row.project_id)
+        if project is None or level(row.sensitivity) >= level(project.sensitivity):
+            return row
+        await self._raise(row, project.sensitivity)
+        return replace(row, sensitivity=project.sensitivity)
 
     async def _raise(self, row: ConversationRecord, sensitivity: str) -> None:
         """A sensitivity can only be raised (C7)."""
