@@ -28,6 +28,7 @@ from app.api.v1.health import router as health_router
 from app.api.v1.memory import router as memory_router
 from app.api.v1.projects import router as projects_router
 from app.api.v1.usage import router as usage_router
+from app.api.v1.voice import router as voice_router
 from app.core.bodylimit import BodyLimitMiddleware
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings
@@ -51,6 +52,7 @@ from app.db.profilestore import SqlProfileStore
 from app.db.projectstore import SqlProjectStore
 from app.db.pseudonymstore import SqlPseudonymStore
 from app.db.ragstore import SqlRagStore
+from app.db.settingsstore import SqlSettingsStore
 from app.db.uuid7 import new_id
 from app.services.audit import Action, AuditEvent
 from app.services.auth.passwords import Hasher
@@ -88,6 +90,9 @@ from app.services.selftest import SelfTest, database_uses_tls, proxy_reachable
 from app.services.temporary.service import TemporaryChats, TemporaryParts
 from app.services.temporary.worker import SocketFileWorker
 from app.services.usage.budget import BudgetService, BudgetStore
+from app.services.voice.client import VoiceClient, build_voice_client
+from app.services.voice.glossary import Glossary
+from app.services.voice.service import VoiceService
 
 log = structlog.get_logger("app.db")
 
@@ -302,7 +307,8 @@ def install_files(
     engine: AsyncEngine | None,
     keys: KeyService | None,
 ) -> None:
-    """Put the file service on app.state; without storage the routes answer 503."""
+    """Put the file and voice services on app.state; without storage the file routes answer 503."""
+    app.state.voice = build_voice(settings, engine, keys)
     app.state.files = app.state.projects = None
     if engine is None or keys is None:
         return
@@ -343,6 +349,17 @@ def install_projects(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -> 
     )
 
 
+def build_voice(
+    settings: Settings, engine: AsyncEngine | None, keys: KeyService | None
+) -> VoiceService:
+    """Dictation and read-aloud; without the services every call says so."""
+    glossary: Glossary | None = None
+    if engine is not None and keys is not None:
+        glossary = Glossary(SqlSettingsStore(engine), keys)
+    client = VoiceClient(build_voice_client(settings.stt_url), build_voice_client(settings.tts_url))
+    return VoiceService(client, settings.persian_voice, glossary)
+
+
 def build_openai(settings: Settings) -> OpenAIProvider:
     """Called by the registry on the first permitted external send, never at startup."""
     return OpenAIProvider(
@@ -376,6 +393,7 @@ def _install_http(app: FastAPI, clock: Clock) -> None:
     app.include_router(memory_router)
     app.include_router(projects_router)
     app.include_router(usage_router)
+    app.include_router(voice_router)
     app.include_router(admin_router)
     # Added last runs first: context, cookies, lock gate, rate limit, body limit.
     app.add_middleware(BodyLimitMiddleware)
@@ -434,6 +452,7 @@ def create_app(
                 await app.state.temporary.close()
             if app.state.chat is not None:
                 await app.state.chat.shutdown()
+            await app.state.voice.client.aclose()
             await asyncio.to_thread(app.state.redactor_pool.close)
             await app.state.key_manager.stop()
             if stores is not None and stores.lock_engine is not None:

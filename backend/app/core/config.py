@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     openai_api_key_file: Path = Path("/run/secrets/openai_api_key")
     # Local model server on net_llm (Phase 11); unset means that no local model is available.
     ollama_url: str | None = None
+    # Voice services on net_voice (Phase 14); unset or not running means that voice is unavailable.
+    stt_url: str | None = None
+    tts_url: str | None = None
+    # Who reads Persian text aloud (OD-5): the service, a local voice of the device, or nobody.
+    persian_voice: Literal["server", "device", "off"] = "server"
     # Titles and summaries of older turns, local model first (Phase 11 D4).
     background_jobs: bool = False
     # Language model of the redactor (backend/Dockerfile); it is never downloaded.

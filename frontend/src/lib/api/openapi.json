@@ -138,6 +138,30 @@
         "title": "Body_import_repository_api_v1_projects__project_id__import_post",
         "type": "object"
       },
+      "Body_transcribe_api_v1_voice_transcribe_post": {
+        "properties": {
+          "language": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "fa"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "upload": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "Upload",
+            "type": "string"
+          }
+        },
+        "required": [
+          "upload"
+        ],
+        "title": "Body_transcribe_api_v1_voice_transcribe_post",
+        "type": "object"
+      },
       "Body_upload_file_api_v1_files_post": {
         "properties": {
           "conversation_id": {
@@ -1868,6 +1892,21 @@
         "title": "SessionsReply",
         "type": "object"
       },
+      "SpeakBody": {
+        "additionalProperties": false,
+        "properties": {
+          "message_id": {
+            "format": "uuid",
+            "title": "Message Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id"
+        ],
+        "title": "SpeakBody",
+        "type": "object"
+      },
       "TotalItem": {
         "properties": {
           "cost_usd": {
@@ -1922,6 +1961,19 @@
           "second_code"
         ],
         "title": "TotpVerifyBody",
+        "type": "object"
+      },
+      "TranscriptReply": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TranscriptReply",
         "type": "object"
       },
       "TreeReply": {
@@ -3717,6 +3769,84 @@
           }
         },
         "summary": "Reset Budget"
+      }
+    },
+    "/api/v1/voice/speak": {
+      "post": {
+        "description": "The message as speech, sent while it is made.",
+        "operationId": "speak_api_v1_voice_speak_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeakBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Speak"
+      }
+    },
+    "/api/v1/voice/transcribe": {
+      "post": {
+        "description": "The text of a recording. The spooled upload (tmpfs) is gone before the recognizer starts.",
+        "operationId": "transcribe_api_v1_voice_transcribe_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_transcribe_api_v1_voice_transcribe_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transcribe"
       }
     }
   }

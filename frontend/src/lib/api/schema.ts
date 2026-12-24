@@ -26,6 +26,11 @@ export interface Body_import_repository_api_v1_projects__project_id__import_post
   upload: string;
 }
 
+export interface Body_transcribe_api_v1_voice_transcribe_post {
+  language?: "auto" | "fa";
+  upload: string;
+}
+
 export interface Body_upload_file_api_v1_files_post {
   conversation_id?: string | null;
   upload: string;
@@ -338,6 +343,10 @@ export interface SessionsReply {
   sessions: SessionItem[];
 }
 
+export interface SpeakBody {
+  message_id: string;
+}
+
 export interface TotalItem {
   cost_usd: string;
   model_profile_id: string;
@@ -349,6 +358,10 @@ export interface TotalItem {
 export interface TotpVerifyBody {
   first_code: string;
   second_code: string;
+}
+
+export interface TranscriptReply {
+  text: string;
 }
 
 export interface TreeReply {
@@ -417,6 +430,8 @@ export const ROUTE_PATHS = [
   "/api/v1/search",
   "/api/v1/usage",
   "/api/v1/usage/budget/reset",
+  "/api/v1/voice/speak",
+  "/api/v1/voice/transcribe",
 ] as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[number];

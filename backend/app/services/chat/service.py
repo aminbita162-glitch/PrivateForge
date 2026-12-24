@@ -714,6 +714,16 @@ class ChatService:
             completed_at=self._clock.now() if status in TERMINAL else None,
         )
 
+    async def readable_text(self, user_id: uuid.UUID, message_id: uuid.UUID) -> str:
+        """A finished message the way its reader sees it, without the list of sources."""
+        row = await self._store.message(user_id, message_id)
+        if row is None:
+            raise ApiError(404, "NOT_FOUND")
+        if row.state not in TERMINAL:
+            raise ApiError(409, "MESSAGE_NOT_FINISHED")
+        await self.vault.dek(row.conversation_id)
+        return self._turn(row).content
+
     # -- cancel and resume ---------------------------------------------------
 
     async def _message(self, user_id: uuid.UUID, message_id: uuid.UUID) -> MessageRecord:

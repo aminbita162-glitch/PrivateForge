@@ -15,7 +15,6 @@ from starlette.requests import Request
 
 from app.api.deps import (
     PUBLIC_ROUTES,
-    CurrentPrincipal,
     require_csrf,
     require_same_origin,
     require_session,
@@ -125,13 +124,10 @@ async def test_login_rate_limit_per_address(ready: World) -> None:
 
 
 async def test_user_rules_apply_with_a_session(ready: World, login: Login) -> None:
-    @ready.app.post("/api/v1/voice/transcribe")
-    async def transcribe(principal: CurrentPrincipal) -> str:
-        return principal.user.role
-
+    """The rule counts every request, here to a service without storage."""
     browser = await login()
     for _ in range(10):
-        assert (await browser.post("/voice/transcribe")).status_code == 200
+        assert (await browser.post("/voice/transcribe")).status_code == 503
     limited = await browser.post("/voice/transcribe")
     assert (limited.status_code, limited.headers["retry-after"]) == (429, "6")
 
