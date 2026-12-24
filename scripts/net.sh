@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # CI job "net" steps (Phase 3 D6), identical locally (scripts/ci_local.sh) and in CI.
-# Usage: scripts/net.sh tools|lint|up|nft|egress|smoke|db|logs|down|local-only
+# Usage: scripts/net.sh tools|lint|up|voice|nft|egress|smoke|db|logs|down|local-only
 #   tools   host tools present (CI runner: missing htpasswd/nft are installed with apt)
 #   lint    docker compose config (hermetic env), negative control, policy tests
 #   up      secrets/certs (via sudo on Linux when needed) then scripts/up.sh
+#   voice   builds the voice images, checks them without models and without a network, then
+#           starts stt and tts with scripted engines beside the stack (Phase 14 D6)
 #   nft     Linux: render infra/nft/pf.nft and load it (sudo nft); other hosts: SKIP-DEV
 #   egress  tests/net/egress_test.sh (with --require-linux on Linux)
 #   smoke   tests/net/smoke_test.sh
@@ -28,6 +30,7 @@ export PF_VPN_BIND_IP="${PF_VPN_BIND_IP:-127.0.0.1}"
 marker="$pf_marker"
 config="$root/.cache/ci/compose-config.json"
 full_config="$root/.cache/ci/compose-config-full.json"
+voice_config="$root/.cache/ci/compose-config-voice.json"
 logs="$root/.cache/ci/net-logs"
 linux=0
 [[ "$(uname -s)" == Linux ]] && linux=1
@@ -84,8 +87,10 @@ case "$cmd" in
     echo "PASS: compose refuses to render without PF_VPN_BIND_IP"
     compose_hermetic --profile core config --format json >"$config"
     compose_hermetic --profile full config --format json >"$full_config"
+    compose_hermetic --profile core --profile voice config --format json >"$voice_config"
     pf_container python none . env PF_COMPOSE_CONFIG=/work/.cache/ci/compose-config.json \
       PF_COMPOSE_FULL_CONFIG=/work/.cache/ci/compose-config-full.json \
+      PF_COMPOSE_VOICE_CONFIG=/work/.cache/ci/compose-config-voice.json \
       "PF_COMPOSE_HOST_ROOT=$root" PYTHONPATH=/work/backend /work/.cache/ci/venv/bin/python -m pytest \
       -c tests/pytest.ini --rootdir tests tests/infra tests/net tests/contract
     ;;
@@ -93,6 +98,22 @@ case "$cmd" in
     claim_stack
     render_run_files
     scripts/up.sh
+    ;;
+  voice)
+    if [[ ! -f "$marker" ]]; then
+      echo "FAIL: net voice: the stack is not up (scripts/net.sh up)" >&2
+      exit 1
+    fi
+    build_images docker compose --profile voice build stt tts
+    for svc in stt tts; do
+      # The image carries the compose project label; without it this is no part of the stack.
+      docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+        --label com.docker.compose.project= -e PYTHONPATH=/voice \
+        -v "$root/tests/net/voice_image_check.py:/check.py:ro" \
+        --entrypoint python "pf-$svc:local" /check.py "$svc"
+    done
+    docker compose -f docker-compose.yml -f docker-compose.voice-fake.yml --profile voice \
+      up --detach --wait --wait-timeout 120 --no-deps stt tts
     ;;
   nft)
     if [[ $linux -eq 0 ]]; then
@@ -119,9 +140,9 @@ case "$cmd" in
     ;;
   egress)
     if [[ $linux -eq 1 ]]; then
-      tests/net/egress_test.sh --require-linux
+      tests/net/egress_test.sh --require-linux --require-voice
     else
-      tests/net/egress_test.sh
+      tests/net/egress_test.sh --require-voice
     fi
     ;;
   local-only)
@@ -231,7 +252,7 @@ case "$cmd" in
       exit 1
     fi
     if [[ -f "$marker" ]]; then
-      docker compose --profile core down --volumes --remove-orphans --timeout 20
+      docker compose --profile core --profile voice down --volumes --remove-orphans --timeout 20
       rm -f "$marker"
     else
       echo "down: no stack started by this checkout"
@@ -244,7 +265,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 tools|lint|up|nft|egress|smoke|db|logs|down|local-only" >&2
+    echo "usage: $0 tools|lint|up|voice|nft|egress|smoke|db|logs|down|local-only" >&2
     exit 2
     ;;
 esac

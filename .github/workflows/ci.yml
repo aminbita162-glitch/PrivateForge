@@ -158,6 +158,8 @@ jobs:
         run: scripts/net.sh lint # parity:net-compose-lint
       - name: Preflight, secrets, certs, build, up --wait (G36)
         run: scripts/net.sh up # parity:net-up
+      - name: Voice images without models, then stt and tts with scripted engines
+        run: scripts/net.sh voice # parity:net-voice
       - name: Load the nftables ruleset (sudo nft, Linux)
         run: scripts/net.sh nft # parity:net-nft
       - name: Egress tests E1-E17 --require-linux (G07, G31)

@@ -68,6 +68,9 @@ services:
       PF_KEK_KEYFILE: /run/secrets/kek_keyfile
       PF_MONTHLY_BUDGET_USD: ${PF_MONTHLY_BUDGET_USD:-0}
       PF_OLLAMA_URL: http://ollama:11434
+      PF_STT_URL: http://stt:9000
+      PF_TTS_URL: http://tts:9001
+      PF_PERSIAN_VOICE: ${PF_PERSIAN_VOICE:-server}
       PF_BACKGROUND_JOBS: ${PF_BACKGROUND_JOBS:-true}
       PF_EMBEDDING_MODEL: ${PF_EMBEDDING_MODEL:-bge-m3-int8}
       NO_PROXY: postgres,ollama,stt,tts,localhost,127.0.0.1
@@ -88,6 +91,7 @@ services:
       - net_web
       - net_data
       - net_llm
+      - net_voice
       - net_egress_in
     depends_on:
       postgres:
@@ -212,6 +216,64 @@ services:
       retries: 6
       start_period: 20s
 
+  # Voice (Phase 14 D1, ADR-015, ADR-031): profile "voice", added to CORE or FULL. No egress, no
+  # secret, no volume that can be written: recordings and speech exist in memory only. The models
+  # arrive only through scripts/fetch_models.sh --voice.
+  stt:
+    <<: *hardening
+    build:
+      context: ./infra/voice
+      target: stt
+    image: pf-stt:local
+    profiles: ["voice"]
+    user: "10004:10004"
+    read_only: true
+    mem_limit: 4g
+    cpus: 4.0
+    environment:
+      HOME: /tmp
+      PF_STT_MODEL: ${PF_STT_MODEL:-small}
+    volumes:
+      - ./.cache/models/voice/stt:/models:ro
+    tmpfs:
+      - /tmp:size=64m
+    networks:
+      - net_voice
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  tts:
+    <<: *hardening
+    build:
+      context: ./infra/voice
+      target: tts
+    image: pf-tts:local
+    profiles: ["voice"]
+    user: "10005:10005"
+    read_only: true
+    mem_limit: 1g
+    cpus: 2.0
+    environment:
+      HOME: /tmp
+      PF_TTS_VOICE_EN: en_US-ljspeech-medium
+      PF_TTS_VOICE_FA: fa_IR-amir-medium
+    volumes:
+      - ./.cache/models/voice/tts:/models:ro
+    tmpfs:
+      - /tmp:size=64m
+    networks:
+      - net_voice
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
   egress-gateway:
     <<: *hardening
     build:
@@ -297,6 +359,12 @@ networks:
     enable_ipv6: false
     driver_opts:
       com.docker.network.bridge.name: br-pf-llm
+  net_voice:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-voice
   net_egress_in:
     driver: bridge
     internal: true

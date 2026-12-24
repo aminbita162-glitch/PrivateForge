@@ -26,3 +26,20 @@ vazirmatn_regular  https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.0
 # (backend/Dockerfile), never downloaded at run time.
 tessdata_eng  https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata  7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2  -  -
 tessdata_fas  https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/fas.traineddata  db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505  -  -
+# Models of the voice services (Phase 14 D1, ADR-031). scripts/fetch_models.sh --voice writes them to
+# .cache/models/voice/, which the services mount read-only. Speech to text: CTranslate2 conversions
+# of the Whisper models (MIT), one of the two is used (PF_STT_MODEL). Text to speech: Piper voices whose
+# recordings are in the public domain (ljspeech) or CC0 (amir).
+voice/stt/small/config.json  https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json  b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828  -  -
+voice/stt/small/model.bin  https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin  3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671  -  -
+voice/stt/small/tokenizer.json  https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json  fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab  -  -
+voice/stt/small/vocabulary.txt  https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt  34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913  -  -
+voice/stt/large-v3-turbo/config.json  https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json  b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e  -  -
+voice/stt/large-v3-turbo/model.bin  https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin  e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da  -  -
+voice/stt/large-v3-turbo/preprocessor_config.json  https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json  7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711  -  -
+voice/stt/large-v3-turbo/tokenizer.json  https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json  297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd  -  -
+voice/stt/large-v3-turbo/vocabulary.json  https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json  c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1  -  -
+voice/tts/en_US-ljspeech-medium.onnx  https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx  6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22  -  -
+voice/tts/en_US-ljspeech-medium.onnx.json  https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json  141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860  -  -
+voice/tts/fa_IR-amir-medium.onnx  https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx  e8c2f4c8381bec787bec81cedf6d0b32ddeb5eaeb136cc1c554014614eefe443  -  -
+voice/tts/fa_IR-amir-medium.onnx.json  https://huggingface.co/rhasspy/piper-voices/resolve/6f75de497640247e030d7607ac2a5fe335b6f8e9/fa/fa_IR/amir/medium/fa_IR-amir-medium.onnx.json  fd8f253ea8b1233416d13fecc224ac72aede19e6eaf10a8ec9002dae46969130  -  -

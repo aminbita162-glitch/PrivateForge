@@ -2,7 +2,8 @@
 # Egress allowlist proof (Phase 3 D5, gates G07 / A2, G31, G36-E14). Runs against
 # the running "pf" compose stack (scripts/up.sh). Each check prints PASS/FAIL (or
 # SKIP-DEV on a non-Linux host for the nftables-dependent parts); exit 0 only if
-# nothing FAILed. --require-linux (CI) turns every SKIP into FAIL.
+# nothing FAILed. --require-linux (CI) turns every SKIP into FAIL. --require-voice (scripts/net.sh)
+# demands that stt and tts run.
 # Probes: tests/net/probe.py fed to "docker compose exec -T <svc> python -" for the
 # python images (backend, worker); services without python (postgres, caddy,
 # unbound, egress-gateway) are probed from a throwaway container of the pinned
@@ -15,12 +16,17 @@ cd "$root"
 source "$root/scripts/lib/images.sh"
 
 require_linux=0
-if [[ "${1:-}" == --require-linux ]]; then
-  require_linux=1
-elif [[ $# -gt 0 ]]; then
-  echo "usage: $0 [--require-linux]" >&2
-  exit 2
-fi
+require_voice=0
+for argument in "$@"; do
+  case "$argument" in
+    --require-linux) require_linux=1 ;;
+    --require-voice) require_voice=1 ;;
+    *)
+      echo "usage: $0 [--require-linux] [--require-voice]" >&2
+      exit 2
+      ;;
+  esac
+done
 linux=0
 [[ "$(uname -s)" == Linux ]] && linux=1
 if [[ $require_linux -eq 1 && $linux -eq 0 ]]; then
@@ -54,7 +60,7 @@ result() {
 }
 
 container_id() {
-  docker compose --profile full ps -q "$1"
+  docker compose --profile full --profile voice ps -q "$1"
 }
 
 # outcome <svc> <probe args...>: prints the probe outcome token
@@ -277,11 +283,18 @@ else
 fi
 
 for svc in stt tts ollama; do
-  if [[ -z "$(docker compose --profile full ps -q "$svc" 2>/dev/null)" ]]; then
-    result PASS E16 "$svc NOT PRESENT"
+  if [[ -z "$(docker compose --profile full --profile voice ps -q "$svc" 2>/dev/null)" ]]; then
+    if [[ $require_voice -eq 1 && "$svc" != ollama ]]; then
+      result FAIL E16 "$svc is not running (scripts/net.sh voice)"
+    else
+      result PASS E16 "$svc NOT PRESENT"
+    fi
   else
     expect_blocked E16 "$svc resolve example.com" "$svc" resolve example.com
+    expect_blocked E16 "$svc resolve api.openai.com" "$svc" resolve api.openai.com
     expect_blocked E16 "$svc direct 9.9.9.9:853" "$svc" tcp 9.9.9.9 853
+    expect_blocked E16 "$svc direct 1.1.1.1:443" "$svc" tcp 1.1.1.1 443
+    expect_blocked E16 "$svc to egress-gateway:3128" "$svc" tcp egress-gateway 3128
   fi
 done
 expect_blocked E16 "worker resolve example.com" worker resolve example.com

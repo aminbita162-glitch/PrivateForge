@@ -42,7 +42,7 @@ SECRETS: Final = {
 }
 NETWORKS: Final = {
     "caddy": {"net_public", "net_web"},
-    "backend": {"net_web", "net_data", "net_llm", "net_egress_in"},
+    "backend": {"net_web", "net_data", "net_llm", "net_voice", "net_egress_in"},
     "worker": {"net_data", "net_llm"},
     "postgres": {"net_data"},
     "egress-gateway": {"net_egress_in", "net_egress_out"},
@@ -53,10 +53,11 @@ BRIDGES: Final = {
     "net_web": "br-pf-web",
     "net_data": "br-pf-data",
     "net_llm": "br-pf-llm",
+    "net_voice": "br-pf-voice",
     "net_egress_in": "br-pf-egin",
     "net_egress_out": "br-pf-out",
 }
-INTERNAL: Final = {"net_web", "net_data", "net_llm", "net_egress_in"}
+INTERNAL: Final = {"net_web", "net_data", "net_llm", "net_voice", "net_egress_in"}
 SUBNETS: Final = {"net_egress_in": "172.30.0.0/24", "net_egress_out": "172.31.0.0/24"}
 FIXED_IPS: Final = {
     ("egress-gateway", "net_egress_in"): "172.30.0.2",

@@ -20,6 +20,10 @@ expected=(
 if [[ -n "$(docker compose --profile full ps -q ollama)" ]]; then
   expected+=("ollama:10003:10003:true")
 fi
+# The voice profile (Phase 14).
+if [[ -n "$(docker compose --profile voice ps -q stt)" ]]; then
+  expected+=("stt:10004:10004:true" "tts:10005:10005:true")
+fi
 pass=0
 fail=0
 check() {
@@ -36,7 +40,7 @@ yes_if() { if "$@"; then echo yes; else echo no; fi; }
 
 for entry in "${expected[@]}"; do
   IFS=: read -r svc uid gid want_ro <<<"$entry"
-  cid="$(docker compose --profile full ps -q "$svc")"
+  cid="$(docker compose --profile full --profile voice ps -q "$svc")"
   if [[ -z "$cid" ]]; then
     check no "$svc: container running"
     continue

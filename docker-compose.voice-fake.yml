@@ -1,0 +1,35 @@
+# Voice services without models (Phase 14 D6), for the CI jobs "net" and "e2e": the real HTTP layer
+# of infra/voice with scripted engines in the plain python image. User, limits, network and the
+# read-only root are those of docker-compose.yml. Used by scripts/net.sh and scripts/e2e.sh.
+name: pf
+
+services:
+  stt:
+    build: !reset null
+    image: python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    entrypoint: ["python", "/stub/fake_stt.py"]
+    environment:
+      PYTHONPATH: /voice
+      PYTHONDONTWRITEBYTECODE: "1"
+      PF_VOICE_HOST: 0.0.0.0
+    volumes: !override
+      - ./infra/voice:/voice:ro
+      - ./tests/net/stub_voice:/stub:ro
+    healthcheck:
+      interval: 2s
+      start_period: 5s
+
+  tts:
+    build: !reset null
+    image: python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+    entrypoint: ["python", "/stub/fake_tts.py"]
+    environment:
+      PYTHONPATH: /voice
+      PYTHONDONTWRITEBYTECODE: "1"
+      PF_VOICE_HOST: 0.0.0.0
+    volumes: !override
+      - ./infra/voice:/voice:ro
+      - ./tests/net/stub_voice:/stub:ro
+    healthcheck:
+      interval: 2s
+      start_period: 5s

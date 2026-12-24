@@ -6,6 +6,9 @@
 #            writes to .cache/models/embedding/NAME, which the worker mounts read-only; an
 #            interrupted download goes on where it stopped. The worker image (scripts/up.sh
 #            builds it) then moves the weights into a file of their own, without a network.
+#        scripts/fetch_models.sh --voice [NAME]   (default: PF_STT_MODEL, else small)
+#            the voices and one speech recognition model (small: 610 MB together,
+#            large-v3-turbo: 1.7 GB) for .cache/models/voice, which the voice services mount
 #        scripts/fetch_models.sh --local-model NAME [NAME ...]
 # The last form is the only way local chat models get into the FULL profile (Phase 11 D1,
 # RB-07 section 4): the backend is stopped, the egress gateway and its resolver run with a
@@ -146,6 +149,44 @@ fetch_embedding() {
 
 if [[ "${1:-}" == --embedding ]]; then
   fetch_embedding "${2:-bge-m3-int8}"
+  exit 0
+fi
+
+# Every file of infra/models.lock whose name starts with the given prefix, as it is.
+fetch_plain() {
+  local prefix="$1" file url want target found=no
+  while read -r file url want _; do
+    found=yes
+    target=".cache/models/$file"
+    if [[ -f "$target" && -f "$target.sha256" && "$(cat "$target.sha256")" == "$want" ]]; then
+      echo "PASS: $file is cached"
+      continue
+    fi
+    mkdir -p "$(dirname "$target")"
+    if [[ ! -f "$target.part" ]] \
+      || [[ "$(openssl dgst -sha256 -r "$target.part" | cut -d' ' -f1)" != "$want" ]]; then
+      curl -sS --fail --location --proto '=https' --retry 5 --retry-all-errors --continue-at - \
+        -o "$target.part" "$url"
+    fi
+    if [[ "$(openssl dgst -sha256 -r "$target.part" | cut -d' ' -f1)" != "$want" ]]; then
+      rm -f "$target.part"
+      echo "FAIL: $file: SHA-256 differs from infra/models.lock" >&2
+      exit 1
+    fi
+    chmod 0644 "$target.part"
+    mv "$target.part" "$target"
+    printf '%s\n' "$want" >"$target.sha256"
+    echo "PASS: $file written to $target"
+  done < <(awk -v p="$prefix/" 'index($1, p) == 1 && $4 == "-"' infra/models.lock)
+  if [[ "$found" == no ]]; then
+    echo "FAIL: $prefix is not in infra/models.lock" >&2
+    exit 1
+  fi
+}
+
+if [[ "${1:-}" == --voice ]]; then
+  fetch_plain "voice/stt/${2:-${PF_STT_MODEL:-small}}"
+  fetch_plain voice/tts
   exit 0
 fi
 

@@ -86,6 +86,7 @@ run_step net-frontend-build scripts/frontend.sh build
 run_step net-backend-install scripts/backend.sh install
 run_step net-compose-lint scripts/net.sh lint
 run_step net-up scripts/net.sh up
+run_step net-voice scripts/net.sh voice
 run_step net-nft scripts/net.sh nft
 run_step net-egress scripts/net.sh egress
 run_step net-smoke scripts/net.sh smoke
