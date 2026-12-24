@@ -38,6 +38,7 @@ files = [
   "../tests/privacy/nightly_canary.py",
   "../tests/contract", "../tests/corpora/generate.py", "../tests/corpora/gen_ocr.py",
   "../tests/corpora/gen_injection.py", "../tests/corpora/golden.py", "../tests/corpora/ocr_eval.py", "../tests/corpora/ocr_owner.py", "../tests/corpora/ocr_limits.py",
+  "../tests/corpora/rag_limits.py",
 ]
 plugins = ["pydantic.mypy"]
 

@@ -24,7 +24,7 @@ from typing import Final
 import structlog
 
 from app.services.rag.embedding import FAKE, MODELS, VECTOR_BYTES
-from app.workers.encoder import MODEL_FILE, TOKENIZER_FILE, Encoder, load
+from app.workers.encoder import MODEL_FILE, TOKENIZER_FILE, WEIGHTS_FILE, Encoder, load
 from app.workers.sandbox import SandboxSpec, limit_argv, sandbox_env
 
 _READY: Final = b"R"
@@ -60,7 +60,7 @@ class EncoderHost:
 
     @property
     def available(self) -> bool:
-        files = (self._directory / name for name in (MODEL_FILE, TOKENIZER_FILE))
+        files = (self._directory / name for name in (MODEL_FILE, WEIGHTS_FILE, TOKENIZER_FILE))
         return self.model is FAKE or all(file.is_file() for file in files)
 
     async def encode(self, texts: Sequence[str], *, question: bool = False) -> list[bytes]:

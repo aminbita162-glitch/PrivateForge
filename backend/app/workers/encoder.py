@@ -20,6 +20,8 @@ from app.services.rag.analyzer import tokens
 from app.services.rag.embedding import DIMENSION, FAKE, MODELS, EmbeddingModel, pack
 
 MODEL_FILE: Final = "model.onnx"
+#: Mapped, not copied into memory (app.workers.splitmodel).
+WEIGHTS_FILE: Final = "model.data"
 TOKENIZER_FILE: Final = "sentencepiece.bpe.model"
 #: Texts of one run. Padding makes mixed lengths expensive, and memory grows with the batch.
 BATCH: Final = 4
@@ -73,6 +75,8 @@ class OnnxEncoder:
         options.inter_op_num_threads = 1
         # The arena keeps the largest batch for ever; the worker has 1 GB (C8).
         options.enable_cpu_mem_arena = False
+        # Repacked weights would be a second copy in memory; the mapped file is used as it is.
+        options.add_session_config_entry("session.disable_prepacking", "1")
         self._session: Any = runtime.InferenceSession(
             str(directory / MODEL_FILE), options, providers=["CPUExecutionProvider"]
         )

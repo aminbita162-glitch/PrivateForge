@@ -4,7 +4,8 @@
 # Usage: scripts/fetch_models.sh [name ...]   (default: en_core_web_md)
 #        scripts/fetch_models.sh --embedding [NAME]   (default: bge-m3-int8, about 570 MB)
 #            writes to .cache/models/embedding/NAME, which the worker mounts read-only; an
-#            interrupted download goes on where it stopped.
+#            interrupted download goes on where it stopped. The worker image (scripts/up.sh
+#            builds it) then moves the weights into a file of their own, without a network.
 #        scripts/fetch_models.sh --local-model NAME [NAME ...]
 # The last form is the only way local chat models get into the FULL profile (Phase 11 D1,
 # RB-07 section 4): the backend is stopped, the egress gateway and its resolver run with a
@@ -85,18 +86,43 @@ fetch_local_models() {
   maintenance run --rm --no-deps model-fetch "$@"
 }
 
+# The runtime maps weights of a separate file instead of copying them (ADR-030): the model would
+# not fit into the memory of the worker otherwise. Only a verified file gets here.
+split_weights() {
+  local source="$1" dir="$2"
+  if ! docker image inspect pf-worker:local >/dev/null 2>&1; then
+    echo "FAIL: image pf-worker:local not found (scripts/up.sh builds it); run this again then" >&2
+    exit 1
+  fi
+  rm -rf "$dir/split"
+  mkdir -p "$dir/split"
+  # The image carries the compose project label; without it this is no part of the stack.
+  docker run --rm --network none --label com.docker.compose.project= --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$root/$dir:/model" --entrypoint python \
+    pf-worker:local -m app.workers.splitmodel "/model/$(basename "$source")" /model/split
+  chmod 0644 "$dir/split/model.onnx" "$dir/split/model.data"
+  mv "$dir/split/model.data" "$dir/split/model.onnx" "$dir/"
+  rmdir "$dir/split"
+  rm -f "$source"
+}
+
 fetch_embedding() {
-  local name="$1" file url want target found=no
+  local name="$1" file url want target dir found=no
   while read -r file url want _; do
     found=yes
     target=".cache/models/embedding/$file"
-    if [[ -f "$target" ]]; then
+    dir="$(dirname "$target")"
+    if [[ -f "$target" && -f "$target.sha256" && "$(cat "$target.sha256")" == "$want" ]]; then
       echo "PASS: $file is cached"
       continue
     fi
-    mkdir -p "$(dirname "$target")"
-    curl -sS --fail --location --proto '=https' --retry 5 --retry-all-errors --continue-at - \
-      -o "$target.part" "$url"
+    mkdir -p "$dir"
+    # A complete part is left when the split could not run; asking for more of it is an error.
+    if [[ ! -f "$target.part" ]] \
+      || [[ "$(openssl dgst -sha256 -r "$target.part" | cut -d' ' -f1)" != "$want" ]]; then
+      curl -sS --fail --location --proto '=https' --retry 5 --retry-all-errors --continue-at - \
+        -o "$target.part" "$url"
+    fi
     if [[ "$(openssl dgst -sha256 -r "$target.part" | cut -d' ' -f1)" != "$want" ]]; then
       rm -f "$target.part"
       echo "FAIL: $file: SHA-256 differs from infra/models.lock" >&2
@@ -104,7 +130,12 @@ fetch_embedding() {
     fi
     chmod 0644 "$target.part"
     # Only a verified file gets the name that the worker looks for.
-    mv "$target.part" "$target"
+    if [[ "$file" == */model.onnx ]]; then
+      split_weights "$target.part" "$dir"
+    else
+      mv "$target.part" "$target"
+    fi
+    printf '%s\n' "$want" >"$target.sha256"
     echo "PASS: $file written to $target"
   done < <(awk -v p="$name/" 'index($1, p) == 1 && $4 == "-"' infra/models.lock)
   if [[ "$found" == no ]]; then
