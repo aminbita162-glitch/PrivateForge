@@ -1,0 +1,8 @@
+*
+!requirements-stt.txt
+!requirements-tts.txt
+!voice_http.py
+!stt_server.py
+!stt_engine.py
+!tts_server.py
+!tts_engine.py
