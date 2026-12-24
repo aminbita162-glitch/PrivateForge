@@ -23,4 +23,11 @@ run() {
     -e PYTHONPATH=/work/backend -v "$root:/work" -w /work --entrypoint python pf-worker:local "$@"
 }
 run tests/corpora/gen_ocr.py .cache/ci/ocr --seed "${PF_OCR_SEED:-12}"
+# The same user, memory, CPU and process limits as the service in docker-compose.yml.
+docker run --rm --network none --label com.docker.compose.project= --user 10002:10002 \
+  --memory 1g --cpus 1 --pids-limit 128 --read-only --tmpfs /tmp:size=1g \
+  -e HOME=/tmp -e LC_ALL=C.UTF-8 -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/code \
+  -v "$root/backend/app:/code/app:ro" -v "$root/tests/corpora:/corpora:ro" \
+  -v "$root/.cache/ci/ocr:/ocr:ro" --entrypoint python pf-worker:local \
+  /corpora/ocr_limits.py /ocr
 run tests/corpora/ocr_eval.py .cache/ci/ocr --report .cache/ci/ocr/report.json "$@"

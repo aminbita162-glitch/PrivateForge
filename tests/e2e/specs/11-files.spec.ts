@@ -12,11 +12,11 @@ interface Upload {
   buffer: Buffer;
 }
 
-/** A screenshot with a secret in a real format; the value exists only at run time. */
+/** A full-HD screenshot with a secret in a real format; the value exists only at run time. */
 async function screenshot(context: BrowserContext): Promise<Upload> {
   const token = `ghp_${"a1B2".repeat(9)}`;
   const page = await context.newPage();
-  await page.setViewportSize({ width: 800, height: 200 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.setContent("<main></main>");
   await page.locator("main").evaluate((main, text) => {
     main.style.font = "20px monospace";
@@ -54,12 +54,12 @@ test("a sanitized image leaves only after the approval (G20)", async ({ context,
   await expect(picture).toHaveAttribute("src", /^blob:/);
   await expect
     .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
-    .toBe(800);
+    .toBe(1920);
   // The line of the token is black in the picture that would be sent.
   const dark = await picture.evaluate((image) => {
     const canvas = document.createElement("canvas");
-    canvas.width = 800;
-    canvas.height = 200;
+    canvas.width = 1920;
+    canvas.height = 1080;
     const pen = canvas.getContext("2d");
     if (pen === null) {
       return 0;

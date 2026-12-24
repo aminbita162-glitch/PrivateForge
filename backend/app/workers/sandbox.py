@@ -33,7 +33,10 @@ class SandboxSpec:
     """Limits of one job (C8: image 60 s, document 180 s, pids 128)."""
 
     timeout_s: float
-    memory_bytes: int = 768 * 1024 * 1024
+    #: Address space, not memory: both OCR engines reserve far more than they touch (a full-HD
+    #: screenshot reserves about 820 MB and uses about 620 MB). The 1 GB of the container bounds the
+    #: memory itself (C8); tests/corpora/ocr_limits.py proves that a picture fits into both.
+    memory_bytes: int = 1536 * 1024 * 1024
     cpu_seconds: int = 55
     max_processes: int = 128
     max_open_files: int = 256
@@ -59,7 +62,13 @@ def sandbox_env() -> dict[str, str]:
     """Only what the body needs; no setting and no secret path of the worker."""
     keep = ("PATH", "HOME", "LC_ALL", "PYTHONPATH", "TESSDATA_PREFIX")
     # One thread per library: thread pools multiply the address space the limit counts.
-    single = dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "OMP_THREAD_LIMIT"), "1")
+    threads = (
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "OMP_THREAD_LIMIT",
+        "OPENCV_FOR_THREADS_NUM",
+    )
+    single = dict.fromkeys(threads, "1")
     # onnxruntime carries a telemetry client; R-014 allows none.
     quiet = {"ORT_DISABLE_TELEMETRY": "1"}
     return {**{name: os.environ[name] for name in keep if name in os.environ}, **single, **quiet}
