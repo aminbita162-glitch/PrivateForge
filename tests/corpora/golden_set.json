@@ -1,0 +1,206 @@
+{
+ "pairs": [
+  {
+   "note": "The backup of the archive server runs every Sunday at 03:40. It copies the whole disk to the tape library and keeps eight generations. A failed run is repeated on Monday night.",
+   "question": "On which day is the archive server saved to tape?"
+  },
+  {
+   "note": "Boiler maintenance: the pressure valve of the heating system in the basement has to be replaced every four years. The last replacement was done by the company Nordholm Thermal.",
+   "question": "Which company changed the heating valve in the cellar?"
+  },
+  {
+   "note": "Travel policy. Train tickets in second class are refunded in full. Flights need the approval of the team lead when they cost more than 400 euros.",
+   "question": "When do I need permission from my manager to book a plane?"
+  },
+  {
+   "note": "The greenhouse sensors send humidity and temperature every ninety seconds. When the humidity falls below 45 percent, the misting pump starts for two minutes.",
+   "question": "What happens when the air in the greenhouse gets too dry?"
+  },
+  {
+   "note": "Recipe for rye bread: feed the sourdough in the evening, mix it with 600 g rye flour and 14 g salt in the morning, and bake for 55 minutes with falling heat.",
+   "question": "How long does the rye loaf stay in the oven?"
+  },
+  {
+   "note": "The connection pool of the billing service was exhausted because a transaction stayed open while the service waited for the mail gateway. The fix moves the mail after the commit.",
+   "question": "What was the root cause of the billing outage with the database connections?"
+  },
+  {
+   "note": "Library rules: books can be borrowed for 28 days and extended twice. Late returns cost 20 cents per day and item, but never more than 10 euros.",
+   "question": "What is the maximum fee for bringing a book back late?"
+  },
+  {
+   "note": "The sailing boat Merlin has a draft of 1.85 m. The harbour of Lunden is 1.60 m deep at low tide, so the boat may enter only three hours around high water.",
+   "question": "Why can the Merlin not enter the harbour at low tide?"
+  },
+  {
+   "note": "def retry(call, attempts=3): the helper repeats a network call with exponential backoff. It never repeats a call that already changed data on the server.",
+   "question": "Does the retry helper repeat requests that modify data?"
+  },
+  {
+   "note": "Minutes of the garden club: Ottilie takes care of the roses, Bertram of the compost. The plant exchange takes place on the second Saturday in May.",
+   "question": "Who is responsible for the compost?"
+  },
+  {
+   "note": "The camera trap near the creek took 214 pictures in October. Most show deer; two show a lynx that crossed the stream shortly before dawn.",
+   "question": "At what time of day was the lynx photographed?"
+  },
+  {
+   "note": "Insurance letter: water damage from burst pipes is covered up to 80,000 euros. Damage from groundwater is excluded unless the supplementary contract was signed.",
+   "question": "Is flooding by groundwater part of the insurance?"
+  },
+  {
+   "note": "The TLS certificate of the internal wiki is renewed by a cron job on the host quince. The job writes its log to the journal and restarts the web server.",
+   "question": "Which machine renews the certificate for our wiki?"
+  },
+  {
+   "note": "Physiotherapy plan for the left knee: ten minutes on the bicycle, then three sets of wall squats, daily for six weeks. No jumping before the control appointment.",
+   "question": "What exercises should I do for my knee?"
+  },
+  {
+   "note": "The choir rehearses in the old fire station because the school hall is being renovated until spring. The key hangs behind the bar of the inn next door.",
+   "question": "Where do I get the key for the choir rehearsal room?"
+  },
+  {
+   "note": "Solar report: the panels on the garage produced 412 kWh in June and 38 kWh in December. The inverter was replaced under warranty after a lightning strike.",
+   "question": "How much electricity did the roof generate in winter?"
+  },
+  {
+   "note": "The parser reads the file line by line, because the export of the old accounting system is larger than the memory of the machine. Amounts are stored as integers in cents.",
+   "question": "Why are rounding errors impossible in the accounting import?"
+  },
+  {
+   "note": "Instructions for the house sitter: the cat Mochi gets her tablet at seven in the morning, hidden in a piece of cheese. The fish are fed every second day.",
+   "question": "How do I give the cat her medicine?"
+  },
+  {
+   "note": "The museum bought the etching at an auction in Basel. The paper shows foxing at the lower edge, so the sheet must hang in a room with less than 50 lux.",
+   "question": "How bright may the room with the etching be?"
+  },
+  {
+   "note": "Interview notes: the candidate built a warehouse robot at university and prefers to work four days a week. She can start in September at the earliest.",
+   "question": "What is the earliest starting date of the applicant?"
+  },
+  {
+   "note": "The bridge over the Arlau is closed for lorries above 12 tonnes since the inspection found cracks in the second pillar. The detour leads through Bredstedt.",
+   "question": "Which vehicles are not allowed to cross the river?"
+  },
+  {
+   "note": "Beekeeping diary: colony three swarmed on 21 May. The swarm hung in the plum tree and was moved to the empty hive behind the shed.",
+   "question": "Where did the bees settle after they left their hive?"
+  },
+  {
+   "note": "Deployment rule: the database migration runs before the new version starts, and every migration must also work with the previous version for one release.",
+   "question": "Must a schema change be compatible with the old release?"
+  },
+  {
+   "note": "قرارداد اجارهٔ دفتر تا پایان شهریور اعتبار دارد. برای تمدید باید دو ماه زودتر به مالک نامهٔ کتبی داده شود. مبلغ ودیعه پس از تحویل کلید برمی‌گردد.",
+   "question": "برای تمدید اجاره چه زمانی باید به مالک خبر بدهم؟"
+  },
+  {
+   "note": "دستور پخت قورمه‌سبزی: سبزی را یک ساعت سرخ کنید، لوبیا را از شب قبل خیس کنید و خورش را سه ساعت با حرارت ملایم بپزید. لیموی عمانی در نیم ساعت آخر اضافه می‌شود.",
+   "question": "لیمو عمانی را کی به خورش اضافه کنم؟"
+  },
+  {
+   "note": "سرور گزارش‌گیری هر شب ساعت دو نسخهٔ پشتیبان می‌گیرد. فایل‌ها رمزگذاری می‌شوند و سی روز نگهداری می‌شوند.",
+   "question": "نسخه های پشتیبان چند روز نگه داشته می شوند؟"
+  },
+  {
+   "note": "کلاس خوشنویسی دوشنبه‌ها در کتابخانهٔ محله برگزار می‌شود. هنرجویان باید قلم و دوات خود را بیاورند؛ کاغذ در کلاس هست.",
+   "question": "برای کلاس خطاطی چه وسایلی همراه بیاورم؟"
+  },
+  {
+   "note": "راهنمای آبیاری: درخت‌های پستهٔ باغ بالا هر بیست روز یک بار آب می‌خورند. در تیرماه به خاطر گرما فاصله به دوازده روز کم می‌شود.",
+   "question": "در تابستان درختان پسته را هر چند روز آبیاری کنیم؟"
+  },
+  {
+   "note": "صورت‌جلسهٔ ساختمان: هزینهٔ تعمیر آسانسور میان همهٔ واحدها به نسبت متراژ تقسیم می‌شود. واحدهای همکف فقط نصف سهم خود را می‌پردازند.",
+   "question": "سهم طبقهٔ همکف از خرج آسانسور چقدر است؟"
+  },
+  {
+   "note": "برنامهٔ سفر به کویر: حرکت ساعت پنج صبح از ترمینال جنوب، صبحانه در کاشان و اقامت در کاروانسرای مرنجاب. پتو و چراغ‌قوه لازم است.",
+   "question": "شب را در سفر کویر کجا می‌مانیم؟"
+  },
+  {
+   "note": "خطای پرداخت فروشگاه از ساعت سیستم بود: ساعت سرور هفت دقیقه عقب مانده بود و درگاه بانک امضای درخواست‌ها را رد می‌کرد. همگام‌سازی ساعت مشکل را حل کرد.",
+   "question": "چرا بانک درخواست های پرداخت فروشگاه را قبول نمی کرد؟"
+  },
+  {
+   "note": "نسخهٔ دکتر برای مادربزرگ: قرص فشار خون صبح‌ها پیش از صبحانه و قطرهٔ چشم شب‌ها. نمک غذا باید کم باشد و هر دو هفته فشار اندازه‌گیری شود.",
+   "question": "قطره چشم مادربزرگ را چه موقع بریزیم؟"
+  },
+  {
+   "note": "قالی دستباف تبریز با شمارهٔ ۴۸ در نمایشگاه به فروش نرفت. قیمت آن برای مشتری ثابت ده درصد پایین‌تر حساب می‌شود.",
+   "question": "به مشتری همیشگی برای فرش تبریز چقدر تخفیف می دهیم؟"
+  },
+  {
+   "note": "تیم والیبال روزهای چهارشنبه در سالن شهید کاظمی تمرین می‌کند. مربی جدید از مهرماه آقای توکلی است و تمرین نود دقیقه طول می‌کشد.",
+   "question": "مربی تازهٔ تیم والیبال کیست؟"
+  },
+  {
+   "note": "تلسکوپ رصدخانهٔ مدرسه آینهٔ بیست سانتی‌متری دارد. در شب‌های بی‌ماه حلقه‌های زحل به خوبی دیده می‌شود، اما برای سحابی‌ها نور شهر زیاد است.",
+   "question": "چرا سحابی ها از رصدخانه مدرسه خوب دیده نمی شوند؟"
+  },
+  {
+   "note": "بیمهٔ بدنهٔ خودرو تا پانزدهم آذر معتبر است. شکستن شیشه جدا حساب می‌شود و تا دو بار در سال بدون فرانشیز پرداخت می‌شود.",
+   "question": "بیمهٔ ماشین تا چه تاریخی اعتبار دارد؟"
+  },
+  {
+   "note": "کتابدار فهرست نسخه‌های خطی را در اتاق شمارهٔ هفت نگه می‌دارد. عکس‌برداری فقط بدون فلاش و با اجازهٔ کتبی مجاز است.",
+   "question": "آیا می توانم از نسخه های خطی عکس بگیرم؟"
+  },
+  {
+   "note": "The night train to the coast leaves from platform nine at 22:15. The dining car closes an hour before midnight, and bicycles need a reservation.",
+   "question": "برای بردن دوچرخه در قطار شب باید جا رزرو کنم؟"
+  },
+  {
+   "note": "The violin was repaired by the workshop in Cremona: a new bridge, new strings and a small crack in the soundboard that was closed with hide glue.",
+   "question": "کجا ویولن را تعمیر کردند؟"
+  },
+  {
+   "note": "کلید گاوصندوق مدرسه نزد معاون است. گاوصندوق فقط در حضور دو نفر باز می‌شود و هر بار باز شدن در دفتر ثبت می‌شود.",
+   "question": "How many people must be present when the school safe is opened?"
+  }
+ ],
+ "noise": [
+  {
+   "places": [
+    "Harlow",
+    "Ostrava",
+    "Lingen",
+    "Falun",
+    "Tarbes",
+    "Kotka",
+    "Aveiro",
+    "Zadar"
+   ],
+   "forms": [
+    "The {place} office saves its file server on day {n} of the month and keeps {m} generations.",
+    "In {place} the heating is serviced every {n} years; the invoice of the last visit was {m} euros.",
+    "Books of the {place} library can be borrowed for {n} days, films for {m} days.",
+    "The solar panels in {place} produced {m} kWh in month {n} of the year.",
+    "The harbour of {place} is {n} m deep; {m} boats have a berth there.",
+    "Note about {place}: the choir has {m} members and rehearses in room {n}.",
+    "The import from {place} failed in line {m}; the parser was restarted {n} times.",
+    "The bridge near {place} was inspected {n} times and may carry {m} tonnes."
+   ]
+  },
+  {
+   "places": [
+    "شیراز",
+    "رشت",
+    "یزد",
+    "همدان",
+    "کرمان",
+    "اراک"
+   ],
+   "forms": [
+    "دفتر {place} هر {n} روز نسخهٔ پشتیبان می‌گیرد و {m} نسخه نگه می‌دارد.",
+    "اجارهٔ انبار {place} ماهانه {m} است و قرارداد آن {n} ساله است.",
+    "در {place} باغ هر {n} روز آبیاری می‌شود و {m} درخت دارد.",
+    "کلاس نقاشی {place} روز {n} ماه است و {m} هنرجو دارد.",
+    "تیم فوتبال {place} در {n} بازی {m} گل زد.",
+    "آسانسور ساختمان {place} سالی {n} بار سرویس می‌شود و هزینهٔ آن {m} است."
+   ]
+  }
+ ]
+}

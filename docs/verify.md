@@ -18,7 +18,7 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | V10 | Manual owner verification [M] (Phase 14 text) | 14 | PENDING | |
 | V11 | Secrets in real screenshots of the owner are hidden or the picture is blocked [M] | 12 | PENDING | Put 20 or more own screenshots into a directory outside of the repository, build the images (`scripts/up.sh`), run `scripts/ocr_owner_check.sh IN_DIR OUT_DIR` and look at every picture in OUT_DIR: no secret may be readable. Delete OUT_DIR; record date, number of pictures and verdict here. The script has no network and prints no text of the pictures. |
 | V12 | Not defined in the directive sections read so far (KG-002) | - | PENDING | |
-| V13 | Defined in Phase 13 text (not yet in Phase 5) | 13 | PENDING | |
+| V13 | RAM of the lexical index with 500,000 synthetic items (Phase 13 D2; C9 target < 2 GB) | 13 | PASS [D] | 184 MB resident growth, 208 MB process peak, built in 55 s, question p50 219 ms (Linux arm64 container, 2026-12-24). Repeat: `PYTHONPATH=backend:tests/corpora python scripts/bench_lexical.py --engine fts5 --items 500000`. Comparison with Tantivy: ADR-029. |
 | V14 | Defined in Phase 16 text | 16 | PENDING | |
 
 ## Phase 3 verification notes (red-risk items of the phase text)

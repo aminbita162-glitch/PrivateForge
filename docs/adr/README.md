@@ -31,3 +31,4 @@
 | [ADR-026](adr-026-single-backend-process.md) | Single backend process (DEV-5) | Accepted |
 | [ADR-027](adr-027-host-class-gates.md) | Host-class gates and macOS-dev/Linux-prod split (DEV-1) | Accepted |
 | [ADR-028](adr-028-ner-model.md) | spaCy model for English names | Accepted |
+| [ADR-029](adr-029-lexical-index.md) | SQLite FTS5 in memory as the lexical index | Accepted |
