@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
 
+from app.services.rag.index import LOOK_S, REBUILD_S
 from app.services.rag.lexical import Kind, Query
 from app.services.rag.retrieval import TOP, Source, fuse, ground, strip_sources
 from tests.rag.conftest import CHAT, ME, Library
@@ -90,6 +92,31 @@ async def test_when_the_memory_is_short_the_index_keeps_titles_only(library: Lib
     small.store.drop_document(next(iter(small.store.documents)))
     await small.index.rebuild()
     assert not small.index.titles_only
+
+
+async def test_the_index_waits_for_the_keys_and_is_built_anew_every_day(
+    library: Library, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await library.document("manual.pdf", BOILER)
+    looks: list[float] = []
+    rebuilt: list[int] = []
+
+    async def rebuild() -> None:
+        rebuilt.append(len(looks))
+
+    async def sleep(seconds: float) -> None:
+        if len(looks) == 1:
+            assert not library.index.built
+        looks.append(seconds)
+        if sum(looks) > 2 * REBUILD_S:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(library.index, "rebuild", rebuild)
+    with pytest.raises(asyncio.CancelledError):
+        await library.index.run(lambda: len(looks) > 1, sleep)
+    assert (library.index.built, len(library.index)) == (True, 1)
+    day = int(REBUILD_S / LOOK_S)
+    assert rebuilt == [day, 2 * day]
 
 
 # -- the text around it ----------------------------------------------------------
