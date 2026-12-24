@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable
 from dataclasses import replace
 from pathlib import Path
 
@@ -38,9 +39,9 @@ def desk(chat: Chat, tmp_path: Path) -> ProjectDesk:
     )
 
 
-async def refused(call: object, status: int, code: str) -> None:
+async def refused(call: Awaitable[object], status: int, code: str) -> None:
     with pytest.raises(ApiError) as caught:
-        await call  # type: ignore[misc]
+        await call
     assert (caught.value.status_code, caught.value.code) == (status, code)
 
 

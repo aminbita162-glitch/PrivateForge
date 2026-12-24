@@ -11,20 +11,30 @@ import pytest
 from app.core.crypto.aead import CryptoError
 from app.core.errors import ApiError
 from app.services.chat.service import SendRequest
-from app.services.files.attachments import UNTRUSTED_NOTICE
+from app.services.files.attachments import UNTRUSTED_NOTICE, ImageMode
 from app.services.privacy.approvals import ApprovalState
 from app.services.temporary.files import MAX_BYTES
 from app.services.temporary.service import IDLE_S, MAX_CHATS, TemporaryChat
 from app.services.temporary.worker import Processed
 from tests.chat.conftest import USER, ListProvider, deltas
 from tests.temporary.conftest import Desk
+from tests.timing import until
 
 SECRET = "ghp_" + "a1B2c3D4e5F6" * 3
 
 
-async def ask(world: TemporaryChat, content: str, **values: object) -> str:
-    request = SendRequest(key=f"key-{uuid.uuid4()}", content=content)
-    request = replace(request, **values)  # type: ignore[arg-type]
+async def ask(
+    world: TemporaryChat,
+    content: str,
+    attachments: tuple[uuid.UUID, ...] = (),
+    image_mode: ImageMode = "ocr_text",
+) -> str:
+    request = SendRequest(
+        key=f"key-{uuid.uuid4()}",
+        content=content,
+        attachments=attachments,
+        image_mode=image_mode,
+    )
     source = await world.chat.send(USER, world.conversation_id, request)
     async for _ in source.frames():
         pass
@@ -102,12 +112,9 @@ async def test_a_picture_needs_the_same_approval(desk: Desk) -> None:
     )
     await desk.settled(world)
     desk.chat.use(ListProvider(deltas("ok")))
-    values = {"attachments": (file_id,), "image_mode": "sanitized"}
-    asking = asyncio.create_task(ask(world, "look", **values))
-    for _ in range(200):
-        if world.approvals.rows:
-            break
-        await asyncio.sleep(0)
+    asking = asyncio.create_task(ask(world, "look", (file_id,), "sanitized"))
+    # The picture is read in a thread, so the limit is time and not a number of loop turns.
+    await until(lambda: bool(world.approvals.rows))
     [approval] = world.approvals.rows.values()
     assert desk.chats.find(USER, [approval.id]) is world
     assert world.chat.decisions is not None
@@ -175,8 +182,7 @@ async def test_a_running_answer_keeps_the_chat(desk: Desk) -> None:
     world = await desk.open()
     desk.chat.use(ListProvider(deltas("slow"), hold=True))
     asking = asyncio.create_task(ask(world, "hello"))
-    while not world.chat.busy:
-        await asyncio.sleep(0)
+    await until(lambda: world.chat.busy)
     desk.chat.time.advance(IDLE_S * 2)
     await desk.chats.sweep()
     assert len(desk.chats) == 1
@@ -192,8 +198,7 @@ async def test_ending_a_chat_stops_its_file_and_its_answer(desk: Desk) -> None:
     await desk.upload(world)
     desk.chat.use(ListProvider(deltas("slow"), hold=True))
     asking = asyncio.create_task(ask(world, "hello"))
-    while not world.chat.busy:
-        await asyncio.sleep(0)
+    await until(lambda: world.chat.busy)
     await desk.chats.drop(world.conversation_id)
     await asyncio.gather(asking, return_exceptions=True)
     assert (desk.left(), desk.chat.service.active_streams, len(desk.chats)) == ([], 0, 0)

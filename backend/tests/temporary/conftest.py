@@ -44,7 +44,6 @@ class Desk:
     chats: TemporaryChats
     worker: StubWorker
     directory: Path
-    mime: str = "text/plain"
 
     async def open(self, sensitivity: str = "PUBLIC") -> TemporaryChat:
         view = await self.chats.create(USER, title=None, sensitivity=sensitivity, profile_id=None)
@@ -71,14 +70,13 @@ class Desk:
 @pytest.fixture
 async def desk(chat: Chat, tmp_path: Path) -> AsyncIterator[Desk]:
     worker, directory = StubWorker(), tmp_path / "temporary"
-    found = Desk(chat, None, worker, directory)  # type: ignore[arg-type]
-    found.chats = TemporaryChats(
+    chats = TemporaryChats(
         TemporaryParts(
             chat=chat.service._parts,
             directory=directory,
             worker=worker,
-            detector=lambda _: found.mime,
+            detector=lambda _: "text/plain",
         )
     )
-    yield found
-    await found.chats.close()
+    yield Desk(chat, chats, worker, directory)
+    await chats.close()
