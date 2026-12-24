@@ -31,6 +31,33 @@ test("chat page with messages", async ({ page, context }) => {
   await expectAccessible(page);
 });
 
+test("projects, documents and memory", async ({ page, context }) => {
+  await useOwnerSession(context);
+  await page.goto("/projects");
+  await page.locator("input[name=project]").fill("Accessible");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByTestId("project")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Import a repository" }).click();
+  await expect(page.locator("dialog")).toBeVisible();
+  await expectAccessible(page);
+  for (const path of ["/documents", "/memory"]) {
+    await page.goto(path);
+    await expect(page.locator("main h1")).toBeVisible();
+    await expectAccessible(page);
+  }
+});
+
+test("temporary chat with a diff", async ({ page, context }) => {
+  await useOwnerSession(context);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Temporary chat" }).click();
+  await expect(page.getByTestId("temporary-note")).toBeVisible();
+  await send(page, "```diff\n-old\n+new\n```");
+  await settled(page, 1);
+  await expectAccessible(page);
+});
+
 test("settings page in both themes", async ({ page, context }) => {
   await useOwnerSession(context);
   await page.goto("/settings");
