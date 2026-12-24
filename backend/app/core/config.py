@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     # Phase 12 (D2): the worker consumes the job queue (compose sets this);
     # without it the Phase 3 heartbeat loop runs.
     worker_queue: bool = False
+    # Phase 13 (D1): embedding model of app.services.rag.embedding; None means that retrieval
+    # uses words only. The files come from scripts/fetch_models.sh, never at run time (R-073).
+    embedding_model: Literal["bge-m3-int8", "multilingual-e5-large-int8", "fake-1024"] | None = None
+    embedding_dir: Path = Path("/opt/embedding")
+    # Questions of the backend to the worker, on a tmpfs volume that only both of them mount.
+    embedding_socket: Path = Path("/run/pf-embed/embed.sock")
+    # Phase 13 (D2): hard limit of the lexical index in the backend, see ADR-029.
+    lexical_max_mb: int = Field(default=512, ge=1, le=2048)
 
     @model_validator(mode="after")
     def _refuse_unsafe_combinations(self) -> Self:
@@ -93,6 +101,8 @@ def unsafe_reasons(settings: Settings) -> list[str]:
         reasons.append("PRODUCTION_WITH_MOCK_PROVIDER")
     if production and settings.debug:
         reasons.append("PRODUCTION_WITH_DEBUG")
+    if production and settings.embedding_model == "fake-1024":
+        reasons.append("PRODUCTION_WITH_FAKE_EMBEDDINGS")
     if settings.cors_enabled:
         reasons.append("CORS_ENABLED")
     if not settings.cookie_secure and settings.env != "test":

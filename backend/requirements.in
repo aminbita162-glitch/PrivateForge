@@ -25,6 +25,8 @@ pyyaml==6.0.4
 regex==2026.12.2
 # Phase 12 (D4): OCR engine #2 with its models inside the wheel (ADR-014 addendum).
 rapidocr-onnxruntime==1.4.4
+# Phase 13 (D1): tokenizer of the embedding model; onnxruntime itself comes with OCR engine #2.
+sentencepiece==0.2.3
 spacy==3.8.18
 sqlalchemy==2.1.10
 # Phase 12 (D2): code chunking boundaries (C8). Each grammar is a wheel of its own: the

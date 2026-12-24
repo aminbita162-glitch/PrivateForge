@@ -8,6 +8,11 @@ common_passwords  https://raw.githubusercontent.com/danielmiessler/SecLists/0aa4
 # chosen one, by backend/Dockerfile into the images; "-" means nothing is vendored in the repository.
 en_core_web_md  https://github.com/explosion/spacy-models/releases/download/en_core_web_md-3.8.0/en_core_web_md-3.8.0-py3-none-any.whl  5e6329fe3fecedb1d1a02c3ea2172ee0fede6cea6e4aefb6a02d832dba78a310  -  -
 en_core_web_lg  https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl  293e9547a655b25499198ab15a525b05b9407a75f10255e405e8c3854329ab63  -  -
+# Embedding model (Phase 13 D1, ADR-030; MIT): int8 ONNX export of BAAI/bge-m3 and its tokenizer.
+# scripts/fetch_models.sh --embedding writes the files to .cache/models/embedding/, which the
+# worker mounts read-only. Too large for the images and for the push pipeline.
+bge-m3-int8/model.onnx  https://huggingface.co/Xenova/bge-m3/resolve/4de13258303883538bd53b696b452bf8099f0858/onnx/model_int8.onnx  a206e10e995aa2a833924bcd725ba5dd6c3425cd34bac3cf2b5677cd2a1c51d6  -  -
+bge-m3-int8/sentencepiece.bpe.model  https://huggingface.co/Xenova/bge-m3/resolve/4de13258303883538bd53b696b452bf8099f0858/sentencepiece.bpe.model  cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865  -  -
 # Fonts of the synthetic OCR corpora (Phase 12 D5), fetched by scripts/fetch_fonts.sh
 # into .cache/fonts/. DejaVu (Bitstream-style BSD-family license) renders Latin
 # text; Vazirmatn (SIL OFL 1.1, see docs/KNOWN_GAPS.md) renders Persian text.

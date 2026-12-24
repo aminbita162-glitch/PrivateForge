@@ -318,3 +318,27 @@ def test_backend_proxy_environment() -> None:
         for key, value in service_env.items():
             assert "@" not in str(value), (name, key)
             assert key.upper() not in {"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"}, (name, key)
+
+
+def test_question_socket_is_shared_by_backend_and_worker_in_ram_only() -> None:
+    users = {
+        name
+        for name in CORE
+        for volume in _list(_service(name).get("volumes"))
+        if _dict(volume).get("target") == "/run/pf-embed"
+    }
+    assert users == {"backend", "worker"}
+    options = _dict(_dict(_dict(CONFIG["volumes"])["embed_socket"])["driver_opts"])
+    assert (options["type"], options["device"]) == ("tmpfs", "tmpfs")
+    assert "mode=2750" in str(options["o"])
+
+
+def test_the_embedding_model_is_mounted_into_the_worker_only() -> None:
+    mounts = {
+        name: _dict(volume)
+        for name in CORE
+        for volume in _list(_service(name).get("volumes"))
+        if _dict(volume).get("target") == "/opt/embedding"
+    }
+    assert set(mounts) == {"worker"}
+    assert mounts["worker"]["read_only"] is True

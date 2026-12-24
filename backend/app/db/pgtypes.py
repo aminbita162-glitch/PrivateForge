@@ -32,6 +32,8 @@ class CITEXT(UserDefinedType[str]):
 class VECTOR(UserDefinedType[bytes]):
     """The pgvector embedding type with a fixed dimension (1024, C2)."""
 
+    cache_ok = True
+
     def __init__(self, dimension: int) -> None:
         if dimension <= 0:
             msg = "vector dimension must be positive"

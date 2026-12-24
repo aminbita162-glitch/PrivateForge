@@ -2,8 +2,11 @@
 # Fetches pinned spaCy models of infra/models.lock into .cache/models/<name> (Phase 9 D1, R-073).
 # The wheel must match its SHA-256; a model that was unpacked from the same hash is reused.
 # Usage: scripts/fetch_models.sh [name ...]   (default: en_core_web_md)
+#        scripts/fetch_models.sh --embedding [NAME]   (default: bge-m3-int8, about 570 MB)
+#            writes to .cache/models/embedding/NAME, which the worker mounts read-only; an
+#            interrupted download goes on where it stopped.
 #        scripts/fetch_models.sh --local-model NAME [NAME ...]
-# The second form is the only way local chat models get into the FULL profile (Phase 11 D1,
+# The last form is the only way local chat models get into the FULL profile (Phase 11 D1,
 # RB-07 section 4): the backend is stopped, the egress gateway and its resolver run with a
 # temporary allowlist that holds only the model registry, the models are pulled into the volume
 # of the model server, and the normal allowlist is restored whatever happens. The owner names
@@ -81,6 +84,39 @@ fetch_local_models() {
   echo "temporary allowlist: ${registry_hosts[*]}"
   maintenance run --rm --no-deps model-fetch "$@"
 }
+
+fetch_embedding() {
+  local name="$1" file url want target found=no
+  while read -r file url want _; do
+    found=yes
+    target=".cache/models/embedding/$file"
+    if [[ -f "$target" ]]; then
+      echo "PASS: $file is cached"
+      continue
+    fi
+    mkdir -p "$(dirname "$target")"
+    curl -sS --fail --location --proto '=https' --retry 5 --retry-all-errors --continue-at - \
+      -o "$target.part" "$url"
+    if [[ "$(openssl dgst -sha256 -r "$target.part" | cut -d' ' -f1)" != "$want" ]]; then
+      rm -f "$target.part"
+      echo "FAIL: $file: SHA-256 differs from infra/models.lock" >&2
+      exit 1
+    fi
+    chmod 0644 "$target.part"
+    # Only a verified file gets the name that the worker looks for.
+    mv "$target.part" "$target"
+    echo "PASS: $file written to $target"
+  done < <(awk -v p="$name/" 'index($1, p) == 1 && $4 == "-"' infra/models.lock)
+  if [[ "$found" == no ]]; then
+    echo "FAIL: $name is not an embedding model of infra/models.lock" >&2
+    exit 1
+  fi
+}
+
+if [[ "${1:-}" == --embedding ]]; then
+  fetch_embedding "${2:-bge-m3-int8}"
+  exit 0
+fi
 
 if [[ "${1:-}" == --local-model ]]; then
   shift

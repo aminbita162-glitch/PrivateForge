@@ -69,6 +69,7 @@ services:
       PF_MONTHLY_BUDGET_USD: ${PF_MONTHLY_BUDGET_USD:-0}
       PF_OLLAMA_URL: http://ollama:11434
       PF_BACKGROUND_JOBS: ${PF_BACKGROUND_JOBS:-true}
+      PF_EMBEDDING_MODEL: ${PF_EMBEDDING_MODEL:-bge-m3-int8}
       NO_PROXY: postgres,ollama,stt,tts,localhost,127.0.0.1
     secrets:
       - openai_api_key
@@ -79,6 +80,7 @@ services:
     volumes:
       - ./run/certs/postgres:/certs/postgres:ro
       - files_data:/var/lib/pf/files
+      - embed_socket:/run/pf-embed
     tmpfs:
       - /tmp
       - /run/pf:uid=10001,gid=10001,mode=0700
@@ -121,6 +123,7 @@ services:
       PF_ENV: development
       PF_KEK_KEYFILE: /run/secrets/kek_keyfile
       PF_WORKER_QUEUE: "true"
+      PF_EMBEDDING_MODEL: ${PF_EMBEDDING_MODEL:-bge-m3-int8}
     secrets:
       - kek_keyfile
       - db_password
@@ -130,6 +133,9 @@ services:
       - /run/pf-worker:uid=10002,gid=10002,mode=0700
     volumes:
       - files_data:/var/lib/pf/files
+      - embed_socket:/run/pf-embed
+      # Filled by scripts/fetch_models.sh --embedding; without it retrieval uses words only.
+      - ./.cache/models/embedding:/opt/embedding:ro
       - ./run/certs/postgres:/certs/postgres:ro
     networks:
       - net_data
@@ -314,6 +320,14 @@ volumes:
   ollama_models:
   squid_logs:
   files_data:
+  # Socket for the vectors of questions (Phase 13 D1): RAM only, owned by the worker, and the
+  # shared group 10100 lets the backend in.
+  embed_socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1m,uid=10002,gid=10100,mode=2750
 
 secrets:
   openai_api_key:

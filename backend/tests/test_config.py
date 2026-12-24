@@ -39,6 +39,10 @@ def test_minimal_safe_production() -> None:
         ({**PROD_OPENAI, "cookie_secure": False}, "COOKIE_INSECURE"),
         ({"openai_store": True}, "OPENAI_STORE_NOT_FALSE"),
         ({"env": "production", "provider_mode": "openai"}, "MISSING_KEK"),
+        (
+            {"env": "production", "embedding_model": "fake-1024", "kek_keyfile": Path("/run/k")},
+            "PRODUCTION_WITH_FAKE_EMBEDDINGS",
+        ),
     ],
 )
 def test_unsafe_combinations_are_refused(overrides: dict[str, object], reason: str) -> None:

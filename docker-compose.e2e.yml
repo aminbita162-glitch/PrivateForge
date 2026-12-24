@@ -12,11 +12,13 @@ services:
       # The specs count sends and look conversations up by their own titles.
       PF_BACKGROUND_JOBS: "false"
       PF_MONTHLY_BUDGET_USD: "10"
+      PF_EMBEDDING_MODEL: fake-1024
 
   worker:
     environment:
       PF_ENV: test
       PF_PROVIDER_MODE: mock
+      PF_EMBEDDING_MODEL: fake-1024
 
   backend-locked:
     image: pf-backend:local

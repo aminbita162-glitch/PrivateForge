@@ -22,6 +22,7 @@ import signal
 import threading
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from types import FrameType
 from typing import Final
@@ -39,15 +40,18 @@ from app.db.engine import create_db_engine
 from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.uuid7 import new_id
+from app.db.vectorstore import SqlVectorStore
 from app.services.files.detect import detect_mime
 from app.services.files.scan import build_scanner
 from app.services.files.store import JOB_PROCESS
 from app.services.files.vault import Vault
 from app.services.privacy.redaction import Redactor
 from app.services.privacy.startup import build_engine
+from app.workers.embed import Embedder, QuestionServer, alone
+from app.workers.embedhost import EncoderHost
 from app.workers.process import FileProcessor
 from app.workers.purge import build_handlers
-from app.workers.queue import WorkerLoop
+from app.workers.queue import Handler, WorkerLoop
 
 HEARTBEAT_PATH: Final = Path("/run/pf-worker/heartbeat")
 HEARTBEAT_INTERVAL_S: Final = 10.0
@@ -107,7 +111,16 @@ async def wait_for_keys(manager: KeyManager, stop: asyncio.Event, sleep: Sleep) 
     return False
 
 
-def build_parts(settings: Settings, clock: Clock) -> tuple[WorkerLoop, KeyManager, AsyncEngine]:
+@dataclass(frozen=True)
+class WorkerParts:
+    loop: WorkerLoop
+    manager: KeyManager
+    engine: AsyncEngine
+    #: None when no embedding model is configured.
+    encoder: EncoderHost | None
+
+
+def build_parts(settings: Settings, clock: Clock) -> WorkerParts:
     """The production worker: SQL stores, the vault, the redactor and the D2 handlers."""
     engine = create_db_engine(settings)
     keys = KeyService(SqlKeyStore(engine))
@@ -121,22 +134,31 @@ def build_parts(settings: Settings, clock: Clock) -> tuple[WorkerLoop, KeyManage
         detector=detect_mime,
         second_engine=settings.ocr_second_engine,
     )
+    handlers: dict[str, Handler] = {**build_handlers(vault), JOB_PROCESS: process}
+    encoder: EncoderHost | None = None
+    if settings.embedding_model is not None:
+        encoder = EncoderHost(settings.embedding_model, settings.embedding_dir)
+        handlers |= Embedder(encoder, SqlVectorStore(engine)).handlers()
+        handlers[JOB_PROCESS] = alone(encoder, process)
     loop = WorkerLoop(
         queue=SqlJobQueue(engine),
         files=SqlFileStore(engine),
         keys=keys,
         clock=clock,
         sleep=asyncio.sleep,
-        handlers={**build_handlers(vault), JOB_PROCESS: process},
+        handlers=handlers,
         new_id=new_id,
         worker_name=f"{os.uname().nodename}:{uuid.uuid4().hex[:8]}",
     )
-    return loop, manager, engine
+    return WorkerParts(loop, manager, engine, encoder)
 
 
 async def run_queue(settings: Settings, clock: Clock) -> int:
     """Unlock the keys, run the loop until SIGTERM/SIGINT, then dispose."""
-    loop, manager, engine = build_parts(settings, clock)
+    parts = build_parts(settings, clock)
+    questions: QuestionServer | None = None
+    if parts.encoder is not None:
+        questions = QuestionServer(parts.encoder, settings.embedding_socket)
     stop = asyncio.Event()
 
     running = asyncio.get_running_loop()
@@ -144,13 +166,19 @@ async def run_queue(settings: Settings, clock: Clock) -> int:
         running.add_signal_handler(signum, stop.set)
     beating = asyncio.create_task(beat(clock, HEARTBEAT_PATH))
     try:
-        if await wait_for_keys(manager, stop, asyncio.sleep):
-            await loop.run(stop)
+        if questions is not None:
+            await questions.start()
+        if await wait_for_keys(parts.manager, stop, asyncio.sleep):
+            await parts.loop.run(stop)
         return 0
     finally:
         beating.cancel()
-        await manager.stop()
-        await engine.dispose()
+        if questions is not None:
+            await questions.stop()
+        if parts.encoder is not None:
+            await parts.encoder.close()
+        await parts.manager.stop()
+        await parts.engine.dispose()
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:

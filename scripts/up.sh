@@ -12,7 +12,7 @@ if [[ -f .env ]]; then
   # Only the non-secret compose settings of .env.example are read here.
   while IFS='=' read -r key value; do
     case "$key" in
-      PF_VPN_BIND_IP | PF_DOMAIN | PF_VPN_IFACE | PF_MONTHLY_BUDGET_USD)
+      PF_VPN_BIND_IP | PF_DOMAIN | PF_VPN_IFACE | PF_MONTHLY_BUDGET_USD | PF_EMBEDDING_MODEL)
         if [[ -z "${!key:-}" ]]; then export "$key=$value"; fi
         ;;
     esac
@@ -42,6 +42,8 @@ if [[ ! -e run/certs/ca.pem ]]; then
 else
   echo "up: run/certs present (not regenerated)"
 fi
+# The bind mount of the worker; the engine would create a missing directory as root.
+mkdir -p .cache/models/embedding
 docker compose --profile core build
 docker compose --profile core up --detach --wait --wait-timeout 240
 docker compose --profile core ps --format 'table {{.Service}}\t{{.Status}}'

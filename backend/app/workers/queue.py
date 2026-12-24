@@ -29,6 +29,7 @@ from app.services.files.store import (
     JOB_DONE,
     JOB_ERROR,
     JOB_RECONCILE,
+    JOB_REFRESH,
     FileStore,
     JobQueue,
     JobRecord,
@@ -40,8 +41,10 @@ STALE_AFTER_S: Final = 300.0
 HEARTBEAT_S: Final = 60.0
 #: Claim poll interval when the queue is empty.
 POLL_S: Final = 5.0
-#: Interval of the vault reconciliation.
+#: Interval of the vault reconciliation and of the search for missing vectors.
 RECONCILE_S: Final = 600.0
+#: Queued by the loop itself, as far as there is a handler.
+PERIODIC: Final = (JOB_RECONCILE, JOB_REFRESH)
 #: Maximum attempts before a job lands in ERROR.
 MAX_ATTEMPTS: Final = 5
 #: Exponential backoff base in seconds (30, 60, 120, ...).
@@ -113,13 +116,14 @@ class WorkerLoop:
         return self.processed
 
     async def _schedule(self) -> None:
-        """Queue the reconciliation at the start and then once per interval (C8 D3)."""
+        """Queue the periodic jobs at the start and then once per interval (C8 D3)."""
         now = self.clock.monotonic()
-        if JOB_RECONCILE not in self.handlers or now < self._next_reconcile:
+        if now < self._next_reconcile:
             return
         self._next_reconcile = now + self.reconcile_s
-        if await self.queue.queue_depth((JOB_RECONCILE,)) == 0:
-            await JobSender(self.queue, self.keys, self.clock, self.new_id).send(JOB_RECONCILE, {})
+        for kind in PERIODIC:
+            if kind in self.handlers and await self.queue.queue_depth((kind,)) == 0:
+                await JobSender(self.queue, self.keys, self.clock, self.new_id).send(kind, {})
 
     async def _execute(self, job: JobRecord) -> None:
         log = structlog.get_logger("worker.queue")

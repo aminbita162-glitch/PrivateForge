@@ -35,6 +35,7 @@ classifiers, npm `license`).
 | python-magic | 0.4.27 | file type by content, binding of libmagic (C8) | MIT | 12 |
 | python-multipart | 0.0.34 | multipart form parsing for FastAPI (companion, KG-042) | Apache-2.0 | 12 |
 | rapidocr-onnxruntime | 1.4.4 | OCR engine 2 with its models in the wheel (ADR-014; brings onnxruntime MIT, opencv-python Apache-2.0, shapely BSD-3-Clause, pyclipper MIT, protobuf BSD-3-Clause, flatbuffers Apache-2.0, six MIT) | Apache-2.0 | 12 |
+| sentencepiece | 0.2.3 | tokenizer of the embedding model in the worker (ADR-030); no dependencies | Apache-2.0 | 13 |
 | tree-sitter | 0.27.0 | syntax trees for code chunks (C8) | MIT | 12 |
 | tree-sitter-bash / -javascript / -json / -python / -typescript | 0.25.1 / 0.25.0 / 0.24.8 / 0.25.0 / 0.23.2 | grammars as separate wheels; the collected language pack is not used because it downloads native code at run time | MIT | 12 |
 | presidio-analyzer | 2.2.366 | recognizer framework of the redactor (B5, Phase 9 D1) | MIT | 9 |
@@ -175,5 +176,6 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | en_core_web_md | 3.8.0 | English model in the images, `/opt/models` (ADR-028); not vendored in the repository | MIT | 9 |
 | en_core_web_lg | 3.8.0 | benchmark candidate only (ADR-028); in no image | MIT | 9 |
 | tessdata_fast eng, fas | 4.1.0 | language data of OCR engine 1, `/opt/tessdata` in the worker image | Apache-2.0 | 12 |
+| bge-m3 int8 (ONNX) | Xenova/bge-m3 commit `4de13258303883538bd53b696b452bf8099f0858` | embedding model and tokenizer of BAAI/bge-m3 (ADR-030); mounted into the worker, in no image | MIT | 13 |
 | DejaVu Sans Mono | 2.37 | renders the synthetic OCR corpus (`scripts/fetch_fonts.sh`); in no image | Bitstream Vera (permissive) | 12 |
 | Vazirmatn Regular | 33.003 | renders the Persian part of the OCR corpus; in no image | SIL OFL 1.1 (KG-042) | 12 |

@@ -18,8 +18,10 @@ from app.core.crypto.columns import Sealed
 JOB_PROCESS: Final = "file.process"
 JOB_PURGE: Final = "object.purge"
 JOB_RECONCILE: Final = "vault.reconcile"
-#: Queued for Phase 13; no worker of this phase claims it.
+#: Vectors for one document, or for the memory items (Phase 13 D1).
 JOB_EMBED: Final = "document.embed"
+#: Finds rows without a vector of the configured model.
+JOB_REFRESH: Final = "vectors.refresh"
 
 #: jobs.state values (D2): queued, running, done, error.
 JOB_QUEUED: Final = "QUEUED"
@@ -155,7 +157,7 @@ class DocumentRecord:
 
 @dataclass(frozen=True)
 class ChunkRecord:
-    """One row of doc_chunks; the embedding is added in Phase 13."""
+    """One row of doc_chunks; its vector is handled by services/rag."""
 
     id: uuid.UUID
     document_id: uuid.UUID
