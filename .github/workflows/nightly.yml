@@ -1,7 +1,8 @@
 name: Nightly
 
 # Long checks outside the push pipeline: mutation testing of the privacy package
-# (ADD-19, scripts/mutation.sh), required from Phase 17, and the whole OCR corpus (Phase 12).
+# (ADD-19, scripts/mutation.sh), required from Phase 17, the whole OCR corpus (Phase 12) and the
+# real embedding model (Phase 13), which the push pipeline replaces by a small fake.
 
 on:
   schedule:
@@ -45,3 +46,22 @@ jobs:
         run: scripts/ocr_eval.sh
       - name: The same with other synthetic values
         run: PF_OCR_SEED="$GITHUB_RUN_NUMBER" scripts/ocr_eval.sh
+
+  embedding:
+    name: embedding
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Worker image with the model runtime
+        run: docker build --target worker --tag pf-worker:local backend
+      - name: Cache the embedding model by the hash of its lock file
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/models/embedding
+          key: embedding-${{ hashFiles('infra/models.lock', 'backend/app/workers/splitmodel.py') }}
+      - name: Memory of the worker and Recall@6 with the real model (C9)
+        run: scripts/rag_eval.sh
