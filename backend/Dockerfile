@@ -35,7 +35,6 @@ RUN --mount=type=bind,from=wheelhouse,source=/wheels,target=/wheels \
  && rm /tmp/requirements.txt
 COPY --from=models /opt/models /opt/models
 WORKDIR /app
-COPY app ./app
 
 # Language data of OCR engine 1 (infra/models.lock); the Debian package has no Persian data here.
 FROM python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS tessdata
@@ -49,6 +48,7 @@ RUN chmod -R a=rX /opt/tessdata
 
 # Both services use the files volume. A new volume takes owner and mode of this directory: the
 # shared group 10100 may write, and the setgid bit keeps the group on everything inside.
+# The application is copied last, so a change of it does not install the packages again.
 FROM runtime AS files
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libmagic1t64 \
@@ -56,6 +56,7 @@ RUN apt-get update \
  && install -d -o 10001 -g 10100 -m 2770 /var/lib/pf/files /var/lib/pf/files/q /var/lib/pf/files/c
 
 FROM files AS backend
+COPY app ./app
 # pfctl migrate runs from this image.
 COPY alembic.ini ./
 COPY alembic ./alembic
@@ -68,6 +69,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends tesseract-ocr libgl1 libglib2.0-0t64 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=tessdata /opt/tessdata /opt/tessdata
+COPY app ./app
 # onnxruntime carries a telemetry client: switched off here and in the sandbox (R-014).
 ENV TESSDATA_PREFIX=/opt/tessdata ORT_DISABLE_TELEMETRY=1
 USER 10002:10002
