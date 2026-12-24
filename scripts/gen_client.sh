@@ -21,7 +21,8 @@ if [[ $# -gt 1 || ( $# -eq 1 && $check -eq 0 ) ]]; then
   exit 2
 fi
 
-if [[ ! -x "$root/.cache/ci/venv/bin/python" ]]; then
+# On macOS the link of the interpreter points into the container and leads nowhere on the host.
+if [[ ! -x "$root/.cache/ci/venv/bin/python" && ! -L "$root/.cache/ci/venv/bin/python" ]]; then
   scripts/backend.sh install
 fi
 mkdir -p "$api_dir"
