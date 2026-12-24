@@ -20,7 +20,7 @@ cached() {
 
 fetch() {
   local name="$1" url="$2" want="$3" file="$4" have
-  curl -sS --fail --location --proto '=https' --retry 3 --max-time 300 -o "$tmp/$file" "$url"
+  curl -sS --fail --location --proto '=https' --retry 8 --max-time 300 -o "$tmp/$file" "$url"
   have="$(openssl dgst -sha256 -r "$tmp/$file" | cut -d' ' -f1)"
   if [[ "$have" != "$want" ]]; then
     echo "FAIL: $name: SHA-256 differs from infra/models.lock" >&2

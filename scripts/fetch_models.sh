@@ -173,7 +173,7 @@ for name in "$@"; do
     echo "PASS: $name is cached"
     continue
   fi
-  curl -sS --fail --location --proto '=https' --retry 3 --max-time 900 -o "$tmp/$name.whl" "$url"
+  curl -sS --fail --location --proto '=https' --retry 8 --max-time 900 -o "$tmp/$name.whl" "$url"
   have="$(openssl dgst -sha256 -r "$tmp/$name.whl" | cut -d' ' -f1)"
   if [[ "$have" != "$want" ]]; then
     echo "FAIL: $name: SHA-256 differs from infra/models.lock" >&2
