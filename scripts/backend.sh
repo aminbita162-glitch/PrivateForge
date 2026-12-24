@@ -46,8 +46,8 @@ case "$cmd" in
     ;;
   lint)
     pf_container python none backend bash -euo pipefail -c "
-      $venv/bin/ruff check --config pyproject.toml . ../scripts ../tests
-      $venv/bin/ruff format --config pyproject.toml --check . ../scripts ../tests"
+      $venv/bin/ruff check --config pyproject.toml . ../infra ../scripts ../tests
+      $venv/bin/ruff format --config pyproject.toml --check . ../infra ../scripts ../tests"
     ;;
   typecheck)
     pf_container python none backend "$venv/bin/mypy"
@@ -73,15 +73,19 @@ case "$cmd" in
   audit)
     waivers="$(pf_waivers pip-audit)"
     ensure_tools
-    audit=("$tools/bin/pip-audit" --strict --require-hashes --disable-pip --progress-spinner off
-      -r requirements.txt -r requirements-dev.txt -r requirements-tools.txt)
+    audit=("$tools/bin/pip-audit" --strict --require-hashes --disable-pip --progress-spinner off)
     while IFS= read -r advisory; do
       if [[ -n "$advisory" ]]; then
         echo "waived until its expiry date (docs/WAIVERS.md): $advisory"
         audit+=(--ignore-vuln "$advisory")
       fi
     done <<<"$waivers"
-    pf_container python bridge backend "${audit[@]}"
+    pf_container python bridge backend "${audit[@]}" \
+      -r requirements.txt -r requirements-dev.txt -r requirements-tools.txt
+    # The voice services have environments of their own; one call takes a package only once.
+    for lock in requirements-stt.txt requirements-tts.txt; do
+      pf_container python bridge infra/voice "${audit[@]}" -r "$lock"
+    done
     ;;
   *)
     echo "usage: $0 install-tools|install|lint|typecheck|test|coverage|redact-eval|audit" >&2

@@ -1,0 +1,5 @@
+# Speech to text service (Phase 14 D1; direct, exact pins, R-070). Lock: scripts/lock.sh
+# Container formats of the browsers are decoded by the FFmpeg libraries inside of this wheel.
+av==19.0.2
+faster-whisper==1.2.1
+numpy==2.5.5

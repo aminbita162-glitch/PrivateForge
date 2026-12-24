@@ -3,10 +3,12 @@
 #   backend/requirements.txt        <- backend/requirements.in
 #   backend/requirements-dev.txt    <- backend/requirements-dev.in (constrained by requirements.txt)
 #   backend/requirements-tools.txt  <- backend/requirements-tools.in
+#   infra/voice/requirements-stt.txt, requirements-tts.txt  <- the .in files beside them
 # Resolution is universal (all platforms), Python 3.12, and only considers files
 # uploaded before LOCK_CUTOFF, so the same inputs always give the same output.
 # Bump LOCK_CUTOFF deliberately when upgrading dependencies (>= 14 days old rule).
-# Usage: scripts/lock.sh [output-dir relative to repo root, default backend]
+# Usage: scripts/lock.sh [output-dir relative to repo root]
+#        default: backend and infra/voice; a given directory gets all five files
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -23,6 +25,8 @@ case "$out" in
     exit 2
     ;;
 esac
+voice="$out"
+[[ "$out" == backend ]] && voice=infra/voice
 mkdir -p "$out"
 
 if [[ ! -x .cache/ci/tools/bin/uv ]]; then
@@ -38,5 +42,9 @@ pf_container python bridge backend bash -euo pipefail -c "
   }
   compile -o /work/$out/requirements.txt requirements.in
   compile -o /work/$out/requirements-dev.txt requirements-dev.in
-  compile -o /work/$out/requirements-tools.txt requirements-tools.in"
-echo "lock: wrote $out/requirements.txt, requirements-dev.txt, requirements-tools.txt"
+  compile -o /work/$out/requirements-tools.txt requirements-tools.in
+  cd /work/infra/voice
+  compile -o /work/$voice/requirements-stt.txt requirements-stt.in
+  compile -o /work/$voice/requirements-tts.txt requirements-tts.in"
+echo "lock: wrote $out/requirements.txt, requirements-dev.txt, requirements-tools.txt,"
+echo "      $voice/requirements-stt.txt, requirements-tts.txt"

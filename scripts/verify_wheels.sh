@@ -13,4 +13,5 @@ if [[ ! -x .cache/ci/tools/bin/python ]]; then
   scripts/backend.sh install-tools
 fi
 pf_container python bridge backend /work/.cache/ci/tools/bin/python \
-  /work/scripts/lib/verify_wheels.py requirements.txt requirements-dev.txt requirements-tools.txt
+  /work/scripts/lib/verify_wheels.py requirements.txt requirements-dev.txt requirements-tools.txt \
+  ../infra/voice/requirements-stt.txt ../infra/voice/requirements-tts.txt
