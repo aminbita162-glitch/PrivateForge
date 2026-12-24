@@ -38,7 +38,7 @@ case "$cmd" in
     render_run_files
     # The bind mount of the worker; the engine would create a missing directory as root.
     mkdir -p .cache/models/embedding
-    compose build
+    build_images compose build
     compose up --detach --wait --wait-timeout 240
     ;;
   bootstrap)

@@ -7,6 +7,8 @@
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
+# shellcheck source=scripts/lib/stack.sh
+source "$root/scripts/lib/stack.sh"
 
 if [[ -f .env ]]; then
   # Only the non-secret compose settings of .env.example are read here.
@@ -44,6 +46,6 @@ else
 fi
 # The bind mount of the worker; the engine would create a missing directory as root.
 mkdir -p .cache/models/embedding
-docker compose --profile core build
+build_images docker compose --profile core build
 docker compose --profile core up --detach --wait --wait-timeout 240
 docker compose --profile core ps --format 'table {{.Service}}\t{{.Status}}'

@@ -134,7 +134,7 @@ chmod 0444 "$state/ca/ca.pem" "$state/tls/server.crt" "$state/tls/server.key" "$
 
 # The bind mount of the worker; the engine would create a missing directory as root.
 mkdir -p .cache/models/embedding
-compose build backend worker egress-gateway unbound
+build_images compose build backend worker egress-gateway unbound
 compose up --detach --wait --wait-timeout 240 backend worker ollama openai-mock
 pfctl migrate
 pfctl init-keys

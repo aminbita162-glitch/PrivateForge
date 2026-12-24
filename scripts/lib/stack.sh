@@ -38,6 +38,18 @@ claim_stack() {
   : >"$pf_marker"
 }
 
+# Builds images. The builds fetch files whose SHA-256 is pinned; a source that answers with an
+# error page fails that check, so a failed build is tried again. A wrong pin fails every time.
+build_images() {
+  local attempt
+  for attempt in 1 2 3; do
+    if "$@"; then return 0; fi
+    echo "build: attempt $attempt of 3 failed" >&2
+    if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 20)); fi
+  done
+  return 1
+}
+
 # Renders secrets and certificates when they are absent (both scripts refuse to overwrite).
 render_run_files() {
   if [[ ! -e "$root/run/secrets/db_password" ]]; then

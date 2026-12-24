@@ -229,7 +229,7 @@ async def _insert_library(service: KeyService, engine: AsyncEngine, record: dict
                     "files", "original_name_enc", file_id, "file_name"
                 ),
                 "scan_status": "CLEAN",
-                "scan_engine": "canary",
+                "scan_engine": "sandbox-only",
                 "parse_status": "COMPLETED",
                 "ocr_text_enc": await EncryptedJSON.seal(
                     service, report_ref, {"secret_files": [canaries["report"]]}
