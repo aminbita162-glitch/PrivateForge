@@ -10,6 +10,8 @@ cd "$root"
 source "$root/scripts/lib/images.sh"
 # shellcheck source=scripts/lib/containers.sh
 source "$root/scripts/lib/containers.sh"
+# shellcheck source=scripts/lib/waivers.sh
+source "$root/scripts/lib/waivers.sh"
 
 tools=/work/.cache/ci/tools
 venv=/work/.cache/ci/venv
@@ -69,10 +71,17 @@ case "$cmd" in
         --report /work/.cache/ci/redact-eval.json"
     ;;
   audit)
+    waivers="$(pf_waivers pip-audit)"
     ensure_tools
-    pf_container python bridge backend "$tools/bin/pip-audit" --strict --require-hashes \
-      --disable-pip --progress-spinner off \
-      -r requirements.txt -r requirements-dev.txt -r requirements-tools.txt
+    audit=("$tools/bin/pip-audit" --strict --require-hashes --disable-pip --progress-spinner off
+      -r requirements.txt -r requirements-dev.txt -r requirements-tools.txt)
+    while IFS= read -r advisory; do
+      if [[ -n "$advisory" ]]; then
+        echo "waived until its expiry date (docs/WAIVERS.md): $advisory"
+        audit+=(--ignore-vuln "$advisory")
+      fi
+    done <<<"$waivers"
+    pf_container python bridge backend "${audit[@]}"
     ;;
   *)
     echo "usage: $0 install-tools|install|lint|typecheck|test|coverage|redact-eval|audit" >&2

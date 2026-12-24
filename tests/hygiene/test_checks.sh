@@ -27,7 +27,7 @@ new_repo() {
   dir="$(mktemp -d "$tmp/repo.XXXXXX")"
   mkdir -p "$dir/scripts/lib" "$dir/.github/workflows" "$dir/infra"
   cp "$src"/scripts/check_*.sh "$dir/scripts/"
-  cp "$src/scripts/lib/images.sh" "$dir/scripts/lib/"
+  cp "$src/scripts/lib/images.sh" "$src/scripts/lib/waivers.sh" "$dir/scripts/lib/"
   git -C "$dir" init -q -b main
   git -C "$dir" config core.autocrlf false
   printf '%s\n' "$dir"
@@ -200,6 +200,32 @@ expect pass "images: pinned entry resolves" "$d" bash -c 'source scripts/lib/ima
 expect fail "images: unpinned entry rejected" "$d" bash -c 'source scripts/lib/images.sh && pf_image nodig'
 expect fail "images: duplicate entry rejected" "$d" bash -c 'source scripts/lib/images.sh && pf_image dup'
 expect fail "images: unknown entry rejected" "$d" bash -c 'source scripts/lib/images.sh && pf_image missing'
+
+# --- scripts/lib/waivers.sh -------------------------------------------------
+waiver_repo() {
+  local dir
+  dir="$(new_repo)"
+  mkdir -p "$dir/docs"
+  printf '| ID | Advisory | Package@version | Scanner | Reason | Expires | Approved by |\n' >"$dir/docs/WAIVERS.md"
+  printf '| --- | --- | --- | --- | --- | --- | --- |\n' >>"$dir/docs/WAIVERS.md"
+  if [[ $# -gt 0 ]]; then printf '%s\n' "$@" >>"$dir/docs/WAIVERS.md"; fi
+  printf '%s\n' "$dir"
+}
+row_ok="| W-1 | GHSA-aaaa-bbbb-cccc | a@1 | pip-audit | why | 2099-12-31 | owner |"
+row_other="| W-2 | CVE-2000-1 | b@1 | npm audit | why | 2099-12-31 | owner |"
+expect pass "waivers: empty table waives nothing" "$(waiver_repo)" \
+  bash -c 'source scripts/lib/waivers.sh && out="$(pf_waivers pip-audit)" && [[ "$out" == "$1" ]]' _ ""
+expect pass "waivers: only rows of the scanner" "$(waiver_repo "$row_ok" "$row_other")" \
+  bash -c 'source scripts/lib/waivers.sh && out="$(pf_waivers pip-audit)" && [[ "$out" == "$1" ]]' _ "GHSA-aaaa-bbbb-cccc"
+today="$(date -u +%Y-%m-%d)"
+expect pass "waivers: valid on the expiry date" "$(waiver_repo "${row_ok/2099-12-31/$today}")" \
+  bash -c 'source scripts/lib/waivers.sh && out="$(pf_waivers pip-audit)" && [[ "$out" == "$1" ]]' _ "GHSA-aaaa-bbbb-cccc"
+expect fail "waivers: expired row" "$(waiver_repo "${row_ok/2099-12-31/2020-01-01}")" \
+  bash -c 'source scripts/lib/waivers.sh && pf_waivers pip-audit'
+expect fail "waivers: row without expiry date" "$(waiver_repo "${row_ok/2099-12-31/}")" \
+  bash -c 'source scripts/lib/waivers.sh && pf_waivers pip-audit'
+expect fail "waivers: row without approval" "$(waiver_repo "${row_ok/owner/}")" \
+  bash -c 'source scripts/lib/waivers.sh && pf_waivers pip-audit'
 
 echo "selftest: $passed passed, $failed failed"
 if [[ "$failed" -ne 0 ]]; then
