@@ -5,7 +5,6 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from typing import Annotated, Final
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, ConfigDict
@@ -101,15 +100,14 @@ async def download_file(
     token: Annotated[str, Query(min_length=8, max_length=200)],
 ) -> StreamingResponse:
     """Stream the decrypted object; attachment, nosniff, never inline (C8)."""
-    record, filename, stream = await files.open_download(
-        principal.user.id, file_id, exp=exp, token=token
-    )
+    record, stream = await files.open_download(principal.user.id, file_id, exp=exp, token=token)
     return StreamingResponse(
         stream,
         media_type=record.mime,
         headers={
-            # RFC 6266: percent-encoded, so a name can neither break the header nor the path.
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+            # Caddy sets the same header for this path (C1.4). Browsers refuse an answer with
+            # two different values, so there is no name here; the interface knows it.
+            "Content-Disposition": "attachment",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
         },

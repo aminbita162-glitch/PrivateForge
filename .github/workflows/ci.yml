@@ -166,6 +166,8 @@ jobs:
         run: scripts/net.sh smoke # parity:net-smoke
       - name: Database schema and migrations (G32, V4)
         run: scripts/net.sh db # parity:net-db
+      - name: Secrets in screenshots on a part of the OCR corpus (G20)
+        run: scripts/ocr_eval.sh --every 5 # parity:net-ocr
       - name: Canary scan of dump, logs and volume (G03)
         run: scripts/canary_scan.sh # parity:net-canary
       - name: Container hardening (G22)

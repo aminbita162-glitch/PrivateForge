@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+from app.core.errors import ApiError
 from app.services.files.images import (
     Assessment,
     Reading,
@@ -18,6 +19,7 @@ from app.services.files.images import (
     parse_readings,
     sanitized_png,
 )
+from app.services.files.validate import IMAGE_FORMATS, check_image
 from app.services.privacy.engine import PrivacyEngine, Span
 from app.services.privacy.ruleset import default_ruleset
 from app.workers.imagetask import decode
@@ -91,8 +93,16 @@ async def test_a_wide_badly_read_word_is_hidden_with_its_surroundings() -> None:
     """Six characters were read where eleven digits stand, and the box ends too early."""
     found = await assess([reading(word("914024", 100, 240, confidence=37))], find)
     assert pixel(found, 170) == pixel(found, 280) == BLACK
-    narrow = await assess([reading(word("9140", 100, 150, confidence=37))], find)
-    assert pixel(narrow, 120) == WHITE
+
+
+async def test_what_nobody_can_read_is_hidden() -> None:
+    """One engine sees nothing on a line and the other one reads junk: the content is unknown."""
+    junk = reading(word("ey", 100, 130, confidence=44))
+    assert pixel(await assess([junk, reading(engine="rapidocr")], find), 115) == BLACK
+    unsure = reading(word("they are", 90, 200, confidence=60), engine="rapidocr")
+    assert pixel(await assess([junk, unsure], find), 115) == BLACK
+    good = reading(word("they are here", 90, 300), engine="rapidocr")
+    assert pixel(await assess([junk, good], find), 115) == WHITE
 
 
 async def test_a_secret_that_was_read_in_pieces_is_hidden_as_a_whole() -> None:
@@ -100,11 +110,11 @@ async def test_a_secret_that_was_read_in_pieces_is_hidden_as_a_whole() -> None:
         word("\u06f22!", 100, 130, confidence=47),
         word("\u06f51172", 140, 240, confidence=62),
         word("02", 250, 270, confidence=77),
-        word("label", 340, 380, confidence=77),
+        word("label", 350, 390, confidence=77),
     ]
     found = await assess([reading(*pieces)], find)
     assert {pixel(found, x) for x in (80, 115, 135, 190, 245, 260, 290)} == {BLACK}
-    assert pixel(found, 360) == WHITE
+    assert pixel(found, 370) == WHITE
 
 
 async def test_a_line_that_the_other_engine_reads_right_to_left_is_hidden_whole() -> None:
@@ -145,6 +155,17 @@ def test_reliability_needs_every_engine() -> None:
 def test_output_of_the_sandbox_is_checked(rows: object) -> None:
     with pytest.raises((TypeError, ValueError)):
         parse_readings(rows)
+
+
+def test_the_vulnerable_part_of_pillow_is_not_used(pytestconfig: pytest.Config) -> None:
+    """GHSA-rr9w-vmjp-9cg9 has no fixed release; it needs ImageMath and a TIFF file (KG-043)."""
+    for source in (pytestconfig.rootpath / "app").rglob("*.py"):
+        assert "ImageMath" not in source.read_text(encoding="utf-8"), source.name
+    assert set(IMAGE_FORMATS) == {"PNG", "JPEG", "WEBP"}
+    buffer = io.BytesIO()
+    Image.new("I", (1, 1)).save(buffer, format="TIFF")
+    with pytest.raises(ApiError):
+        check_image(buffer.getvalue())
 
 
 def test_metadata_does_not_survive(tmp_path: Path) -> None:

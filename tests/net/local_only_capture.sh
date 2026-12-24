@@ -59,7 +59,7 @@ cleanup() {
     as_root kill -INT "$capture_pid" 2>/dev/null || true
   fi
   if [[ $rc -ne 0 ]]; then
-    compose logs --no-color --tail 60 backend ollama openai-mock egress-gateway || true
+    compose logs --no-color --tail 60 backend worker ollama openai-mock egress-gateway || true
   fi
   if [[ -f "$pf_marker" ]] && ! foreign_stack; then
     compose down --volumes --remove-orphans --timeout 20 || true
@@ -132,20 +132,20 @@ printf 'synthetic-%s\n' "$(openssl rand -hex 12)" >"$state/openai_api_key"
 chmod 0755 "$state" "$state/ca" "$state/tls"
 chmod 0444 "$state/ca/ca.pem" "$state/tls/server.crt" "$state/tls/server.key" "$state/openai_api_key"
 
-compose build backend egress-gateway unbound
-compose up --detach --wait --wait-timeout 240 backend ollama openai-mock
+compose build backend worker egress-gateway unbound
+compose up --detach --wait --wait-timeout 240 backend worker ollama openai-mock
 pfctl migrate
 pfctl init-keys
 pfctl models set --profile Fast --model-id synthetic-model --api-flavor responses \
   --context-window 32000 --max-output-tokens 1024 --price-in 0.000001 --price-out 0.000001
 pfctl models enable --profile Fast
-pfctl models set --profile Local --model-id stub-text:latest \
+pfctl models set --profile Local --model-id stub-vision:latest \
   --context-window 8192 --max-output-tokens 256
 pfctl models enable --profile Local
 pfctl models check
 # The keys exist now: the restarted backend unlocks itself from the keyfile.
 compose restart backend
-compose up --detach --wait --wait-timeout 120 backend ollama openai-mock
+compose up --detach --wait --wait-timeout 120 backend worker ollama openai-mock
 # The start-up self-test probes 1.1.1.1 once; it must be over before the capture starts.
 sleep 10
 

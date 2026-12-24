@@ -9,7 +9,6 @@ job, which re-enqueues stuck PENDING files.
 
 from __future__ import annotations
 
-import posixpath
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -167,7 +166,7 @@ class FileService:
 
     async def open_download(
         self, user_id: uuid.UUID, file_id: uuid.UUID, *, exp: int, token: str
-    ) -> tuple[FileRecord, str, Iterator[bytes]]:
+    ) -> tuple[FileRecord, Iterator[bytes]]:
         """Verify the signed URL and return the plaintext stream (C8)."""
         if not self._signer.verify(file_id, exp, token):
             raise ApiError(403, "URL_SIGNATURE_REJECTED")
@@ -175,10 +174,7 @@ class FileService:
         if record.scan_status != SCAN_CLEAN or not record.object_key.startswith(CLEAN_PREFIX):
             raise ApiError(409, "FILE_NOT_READY")
         await self._load_key(record)
-        name = self._open_name(record)
-        filename = _safe_filename(name, file_id)
-        stream = self._parts.vault.read(file_id, record.object_key)
-        return record, filename, stream
+        return record, self._parts.vault.read(file_id, record.object_key)
 
     # -- delete --------------------------------------------------------
 
@@ -205,15 +201,3 @@ class FileService:
         if record is None:
             raise ApiError(404, "NOT_FOUND")
         return record
-
-
-def _safe_filename(name: str | None, file_id: uuid.UUID) -> str:
-    """A download filename that is always a single plain path segment."""
-    fallback = f"file-{file_id.hex[:12]}"
-    if not name:
-        return fallback
-    base = posixpath.basename(name.replace("\\", "/"))
-    cleaned = base.replace("\x00", "").strip()
-    if cleaned in ("", ".", ".."):
-        return fallback
-    return cleaned[:180]

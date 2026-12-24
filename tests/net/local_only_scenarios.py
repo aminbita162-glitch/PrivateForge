@@ -1,4 +1,4 @@
-"""Scenarios of the LOCAL_ONLY capture (Phase 11 D5, D6), sent to the running backend over HTTP.
+"""Scenarios of the LOCAL_ONLY capture (Phase 11 D5, D6, images Phase 12), sent over HTTP.
 
 Fed to the backend container by tests/net/local_only_capture.sh:
     python - local    20 LOCAL_ONLY scenarios; every answer must come from the local model
@@ -22,6 +22,8 @@ from http import HTTPStatus
 from http.client import HTTPConnection
 from typing import Any, Final
 
+from PIL import Image, ImageDraw, ImageFont
+
 from app.api.cookies import CSRF_COOKIE, SESSION_COOKIE
 from app.api.deps import CSRF_HEADER
 from app.core.config import Settings
@@ -38,6 +40,8 @@ MOCK_ANSWER: Final = "Hello from the mock"
 WANTED: Final = 20
 TITLE_WAIT_S: Final = 30.0
 TIMEOUT_S: Final = 120.0
+#: The worker looks for keys every 5 s and for jobs every 5 s; OCR has a limit of 60 s.
+FILE_WAIT_S: Final = 120.0
 
 
 class ScenarioError(Exception):
@@ -166,6 +170,34 @@ class Api:
         require(reply.text.startswith(LOCAL_ANSWER), "the answer is not from the local model")
         return reply.text
 
+    def upload(self, conversation: str, name: str, content: bytes) -> str:
+        """Upload a file and wait until the worker has finished with it."""
+        boundary = uuid.uuid4().hex
+        head = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="conversation_id"\r\n\r\n'
+            f"{conversation}\r\n--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="upload"; filename="{name}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        )
+        data = head.encode() + content + f"\r\n--{boundary}--\r\n".encode()
+        kind = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+        connection = HTTPConnection(HOST, timeout=TIMEOUT_S)
+        try:
+            connection.request("POST", "/api/v1/files", data, {**self._headers, **kind})
+            response = connection.getresponse()
+            reply = json.loads(response.read())
+        finally:
+            connection.close()
+        require(response.status == HTTPStatus.CREATED, f"upload => {response.status}")
+        file_id = str(reply["file"]["id"])
+        deadline = time.monotonic() + FILE_WAIT_S
+        state = "PENDING"
+        while state == "PENDING" and time.monotonic() < deadline:
+            time.sleep(1)
+            state = str(self.call("GET", f"/files/{file_id}")["file"]["parse_status"])
+        require(state == "COMPLETED", f"file is {state}")
+        return file_id
+
     def leaf(self, conversation: str) -> str:
         return str(self.call("GET", f"/conversations/{conversation}/tree")["active_leaf_id"])
 
@@ -265,19 +297,39 @@ def branch(api: Api) -> None:
     api.ask(where, "Other line", parent_id=parent)
 
 
-def attachment_placeholder(api: Api) -> None:
-    api.ask(api.conversation(), "[attachment: report.pdf]\nSummarize the attached report.")
+def screenshot() -> bytes:
+    """A readable picture made on the spot."""
+    image = Image.new("RGB", (720, 160), (255, 255, 255))
+    pen = ImageDraw.Draw(image)
+    pen.text((24, 24), "The meeting starts at ten", (0, 0, 0), font=ImageFont.load_default(36))
+    pen.text((24, 88), "Bring the printed report", (0, 0, 0), font=ImageFont.load_default(36))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
-def attachment_refused(api: Api) -> None:
-    """Files arrive in Phase 12; until then a reference is refused."""
+def image_text(api: Api) -> None:
+    """OCR in the worker; only the recognized text goes to the local model."""
+    where = api.conversation()
+    file_id = api.upload(where, "screen.png", screenshot())
+    api.ask(where, "What does it say?", attachments=[file_id])
+    leaf = api.leaf(where)
+    preview = api.call("GET", f"/messages/{leaf}/egress-preview")
+    require(preview["external"] is False and preview["turns"] == [], "the preview is external")
+
+
+def image_original(api: Api) -> None:
+    """The local model sees the original; the sanitized way out is refused."""
+    where = api.conversation()
+    file_id = api.upload(where, "screen.png", screenshot())
+    api.ask(where, "Describe it", attachments=[file_id], image_mode="local_vlm")
     status, _ = api.raw(
         "POST",
-        f"/conversations/{api.conversation()}/messages",
-        {"content": "with a file", "attachments": [str(uuid.uuid4())]},
+        f"/conversations/{where}/messages",
+        {"content": "send it", "attachments": [file_id], "image_mode": "sanitized"},
         Idempotency_Key=uuid.uuid4().hex,
     )
-    require(status == HTTPStatus.UNPROCESSABLE_ENTITY, f"attachment => {status}")
+    require(status == HTTPStatus.CONFLICT, f"sanitized image in LOCAL_ONLY => {status}")
 
 
 def persian_text(api: Api) -> None:
@@ -328,8 +380,8 @@ SCENARIOS: Final[tuple[Callable[[Api], None], ...]] = (
     regenerate,
     edit_first_message,
     branch,
-    attachment_placeholder,
-    attachment_refused,
+    image_text,
+    image_original,
     persian_text,
     source_code,
     personal_data,

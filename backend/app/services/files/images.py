@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw
 from app.services.privacy.detectors.base import SpanClass
 from app.services.privacy.engine import Span, resolve
 
+CORNERS: Final = 4
 Point = tuple[float, float]
 Polygon = tuple[Point, ...]
 FindSpans = Callable[[str], Awaitable[list[Span]]]
@@ -112,7 +113,7 @@ def _word(item: object) -> Word:
     if not isinstance(item, dict):
         raise TypeError
     polygon = tuple((float(x), float(y)) for x, y in item["polygon"])
-    if len(polygon) != 4 or not all(math.isfinite(v) for point in polygon for v in point):  # noqa: PLR2004
+    if len(polygon) != CORNERS or not all(math.isfinite(v) for point in polygon for v in point):
         raise ValueError
     return Word(str(item["text"]), polygon, float(item["confidence"]), int(item["line"]))
 
@@ -144,12 +145,22 @@ async def assess(readings: Sequence[Reading], find: FindSpans) -> Assessment:
     areas: list[Polygon] = []
     counts: Counter[str] = Counter()
     # Engine 2 cannot read Persian, so a line counts as right-to-left when any reading says so.
-    rtl = [_middle(word) for item in readings for word in item.words if _RTL.search(word.text)]
+    rtl = [
+        _middle(word.polygon) for item in readings for word in item.words if _RTL.search(word.text)
+    ]
     best: tuple[float, str, list[Span]] = (-1.0, "", [])
     for reading in readings:
         text, places = _layout(reading.words)
+        # What the other readings read well at the same place (C8: union of both engines).
+        known = [
+            word.polygon
+            for other in readings
+            if other is not reading
+            for word in other.words
+            if word.confidence >= MIN_WORD_CONFIDENCE
+        ]
         spans = await find(text)
-        spans = resolve(text, [*spans, *_suspicious(text, places)])
+        spans = resolve(text, [*spans, *_suspicious(text, places, known)])
         kinds: Counter[str] = Counter()
         for span in spans:
             kinds[span.kind] += 1
@@ -188,11 +199,15 @@ def _is_wide(word: Word, characters: int) -> bool:
     return width >= _WIDE * math.dist(top_left, bottom_left)
 
 
-def _suspicious(text: str, places: Sequence[tuple[int, int, Word]]) -> list[Span]:
+def _suspicious(
+    text: str, places: Sequence[tuple[int, int, Word]], known: Sequence[Polygon]
+) -> list[Span]:
+    """Pieces that look like a secret, and pieces that no reading could read."""
     found = [
         Span(match.start(), match.end(), URL_LOGIN, SpanClass.S, match.group())
         for match in _URL_LOGIN.finditer(text)
     ]
+    begins = {id(word): start for start, _, word in places}
     tokens = [
         (start + match.start(), start + match.end(), word)
         for start, _, word in places
@@ -200,8 +215,12 @@ def _suspicious(text: str, places: Sequence[tuple[int, int, Word]]) -> list[Span
     ]
     for index, (start, end, word) in enumerate(tokens):
         badly_read = word.confidence < MIN_WORD_CONFIDENCE
-        wide = badly_read and _is_wide(word, end - start)
-        if not wide and not is_candidate(text[start:end], word.confidence):
+        begin = begins[id(word)]
+        unread = badly_read and (
+            _is_wide(word, end - start)
+            or not _is_known(_piece(word, start - begin, end - begin), known)
+        )
+        if not unread and not is_candidate(text[start:end], word.confidence):
             continue
         left = right = index
         if badly_read:
@@ -223,8 +242,13 @@ def _is_fragment(text: str, token: tuple[int, int, Word], line: int) -> bool:
     return word.line == line and (mixed or any(char.isdigit() for char in piece))
 
 
-def _middle(word: Word) -> Point:
-    return sum(x for x, _ in word.polygon) / 4, sum(y for _, y in word.polygon) / 4
+def _middle(polygon: Polygon) -> Point:
+    return sum(x for x, _ in polygon) / CORNERS, sum(y for _, y in polygon) / CORNERS
+
+
+def _is_known(piece: Polygon, known: Sequence[Polygon]) -> bool:
+    middle = _middle(piece)
+    return any(_holds(polygon, middle) for polygon in known)
 
 
 def _holds(polygon: Polygon, point: Point) -> bool:
@@ -237,17 +261,21 @@ def _holds(polygon: Polygon, point: Point) -> bool:
 
 
 def _part(word: Word, start: int, end: int, rtl: Sequence[Point]) -> Polygon:
-    """The piece of a word box that holds the characters [start, end).
+    """The piece of a word box that has to be hidden for the characters [start, end).
 
     Engine 2 returns whole lines. The position is an estimate from the character count, so a
     margin of two characters is added; in a line with right-to-left text the order on the
     screen differs from the order in the string, and the whole line is hidden.
     """
+    if _RTL.search(word.text) or any(_holds(word.polygon, point) for point in rtl):
+        return word.polygon
+    return _piece(word, start - 2, end + 2)
+
+
+def _piece(word: Word, start: int, end: int) -> Polygon:
+    """Where the characters [start, end) are, if all of them have the same width."""
     size = len(word.text)
-    left, right = 0.0, 1.0
-    if not _RTL.search(word.text) and not any(_holds(word.polygon, point) for point in rtl):
-        left = min(max(0.0, (start - 2) / size), 1.0)
-        right = min(1.0, (end + 2) / size)
+    left, right = min(max(0.0, start / size), 1.0), min(max(0.0, end / size), 1.0)
     top_left, top_right, bottom_right, bottom_left = word.polygon
 
     def between(a: Point, b: Point, share: float) -> Point:

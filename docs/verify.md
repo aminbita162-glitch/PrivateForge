@@ -16,7 +16,7 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | V8 | Not defined in the directive sections read so far (KG-002) | - | PENDING | |
 | V9 | SDK stream event mapping verified by fixtures against the installed SDK (C12) | 7 | PASS [D] fixtures; PENDING [M] real API (row M-01) | openai 3.63.0: synthetic fixtures for both API flavors are parsed by the SDK itself over loopback HTTP and mapped by the adapter (`backend/tests/providers/test_openai_adapter.py`). |
 | V10 | Manual owner verification [M] (Phase 14 text) | 14 | PENDING | |
-| V11 | Owner screenshots [M] (Phase 12 text) | 12 | PENDING | |
+| V11 | Secrets in real screenshots of the owner are hidden or the picture is blocked [M] | 12 | PENDING | Put 20 or more own screenshots into a directory outside of the repository, build the images (`scripts/up.sh`), run `scripts/ocr_owner_check.sh IN_DIR OUT_DIR` and look at every picture in OUT_DIR: no secret may be readable. Delete OUT_DIR; record date, number of pictures and verdict here. The script has no network and prints no text of the pictures. |
 | V12 | Not defined in the directive sections read so far (KG-002) | - | PENDING | |
 | V13 | Defined in Phase 13 text (not yet in Phase 5) | 13 | PENDING | |
 | V14 | Defined in Phase 16 text | 16 | PENDING | |

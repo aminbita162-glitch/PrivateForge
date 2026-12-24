@@ -17,7 +17,8 @@ scripts/fetch_fonts.sh
 rm -rf .cache/ci/ocr
 mkdir -p .cache/ci/ocr
 run() {
-  docker run --rm --network none --user "$(id -u):$(id -g)" \
+  # The image carries the compose project label; without it this is no part of the stack.
+  docker run --rm --network none --label com.docker.compose.project= --user "$(id -u):$(id -g)" \
     -e HOME=/tmp -e LC_ALL=C.UTF-8 -e TZ=UTC -e OMP_THREAD_LIMIT=1 -e PYTHONDONTWRITEBYTECODE=1 \
     -e PYTHONPATH=/work/backend -v "$root:/work" -w /work --entrypoint python pf-worker:local "$@"
 }

@@ -2,8 +2,9 @@
 
 Every picture goes through the steps of the worker: decode, OCR with the engines, decision and
 black boxes. A secret counts as hidden when at least 95 % of its outline is black in the
-result. GOOD pictures must reach 99 %; in DEGRADED ones every secret must be hidden or the
-picture must be blocked as unreliable, so a visible secret is a failure in both groups.
+result; `black` is the mean share of the picture that was hidden. GOOD pictures must reach
+99 %; in DEGRADED ones every secret must be hidden or the picture must be blocked as
+unreliable, so a visible secret is a failure in both groups.
 
 Usage: python tests/corpora/ocr_eval.py CORPUS_DIR [--engines NAMES] [--every N] [--report FILE]
 Runs in the worker image (scripts/ocr_eval.sh); a report holds numbers and picture names only.
@@ -91,6 +92,7 @@ async def evaluate(entry: Result, root: Path, engines: tuple[str, ...], model: P
         "reliable": found.reliable,
         "means": {f"{r.engine}/{r.view}": round(r.mean(), 1) for r in readings},
         "shares": shares,
+        "black": round(float((np.asarray(clean.convert("L")) == 0).mean()), 3),
         "seconds": round(time.monotonic() - started, 1),
     }
 
@@ -110,9 +112,11 @@ def summary(results: list[Result]) -> dict[str, dict[str, float]]:
         row["blocked"] += not item["reliable"]
         row["secrets"] += len(shares)
         row["hidden"] += hidden
+        row["black"] += float(str(item["black"]))
         row["leaked"] += (len(shares) - hidden) if item["reliable"] else 0
     for row in totals.values():
         row["recall"] = round(row["hidden"] / row["secrets"], 4)
+        row["black"] = round(row["black"] / row["pictures"], 3)
     return {name: dict(row) for name, row in totals.items()}
 
 
@@ -135,7 +139,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.report is not None:
         report = {"engines": args.engines, "totals": totals, "pictures": results}
         args.report.write_text(json.dumps(report, indent=1), encoding="utf-8")
-    failed = False
+    # A sample without one of the groups would prove nothing about it.
+    failed = set(totals) != {"GOOD", "DEGRADED"}
     for name, row in sorted(totals.items()):
         failed |= row["leaked"] > 0 or (name == "GOOD" and row["recall"] < GOOD_RECALL)
         sys.stdout.write(f"{name}: {json.dumps(row)}\n")

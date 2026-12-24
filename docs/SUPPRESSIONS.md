@@ -15,10 +15,11 @@ forbidden.
 | frontend/eslint.config.js `ignores` `vendor/`, `src/lib/qr/qrcodegen.js` | - | vendored upstream code (frontend/vendor/qrcodegen.ts and its tsc emission) ships with its own toolchain and license header; hand-written declarations live in src/lib/qr/qrcodegen.d.ts (KG-030) | 8 |
 | frontend/eslint.config.js `files: ["public/sw.js"]` extends disableTypeChecked + globals | no-undef | the service worker is plain JavaScript in the ServiceWorkerScope global scope, shipped verbatim (D6) | 8 |
 | frontend/eslint.config.js `files: ["src/lib/storage.ts"]` repeats `no-restricted-syntax` without the storage ban | no-restricted-syntax | the preference store is the single sanctioned localStorage user; every other file is banned (D1, R-064) | 8 |
-| backend/app/workers/sandbox.py:76 | S603 | the sandbox spawns a fixed argv built from constants; the stdin payload is worker-controlled, never owner input | 12 |
-| backend/app/workers/ocr.py:83 | S603 | tesseract runs with a constant argument list and its own deadline (R-065) | 12 |
-| backend/app/workers/ocr.py:141 | PLC0415 | the third-party engine import must stay lazy: a missing engine on an architecture means OCR-TEXT-ONLY, not a crash | 12 |
-| backend/app/workers/queue.py:138 | BLE001 | fail-closed crash handler: every handler failure of any type sends the job to ERROR and keeps the queue alive | 12 |
+| backend/app/workers/sandbox.py:89 | S603 | the sandbox spawns a fixed argv built from constants; the stdin payload is worker-controlled, never owner input | 12 |
+| backend/app/workers/ocr.py:78 | S603 | tesseract runs with a constant argument list and its own deadline (R-065) | 12 |
+| backend/app/workers/ocr.py:128 | BLE001 | every failure inside the third-party engine is an OCR failure, which blocks the picture | 12 |
+| backend/tests/chat/test_attachments.py:60 | PLR0913 | the test helper describes one files row in one call | 12 |
+| backend/app/workers/queue.py:157 | BLE001 | fail-closed crash handler: every handler failure of any type sends the job to ERROR and keeps the queue alive | 12 |
 | backend/app/workers/rlimit.py:55 | S606 | the bootstrap execs the worker-built argv (constant task module or test code), never owner input | 12 |
 
 No blanket suppressions exist.

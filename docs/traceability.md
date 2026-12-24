@@ -123,3 +123,13 @@ Maps each requirement / gate to its implementation and its test or check.
 | D4 local-first titles and summaries | 11 | backend/app/services/chat/jobs.py, service.py | backend/tests/chat/test_jobs.py | KG-040 |
 | A3, G05 LOCAL_ONLY emits nothing | 11 | tests/net/local_only_capture.sh, local_only_scenarios.py, docker-compose.local-only.yml | CI job local-only | real host: L-06 |
 | CH-5 local model absent; E6/E16 for ollama | 11 | backend/app/services/providers/local.py | tests/net/local_only_capture.sh, test_jobs.py | |
+| D1 upload, signed URL, delete; G15 (upload limits, bombs) | 12 | backend/app/api/v1/files.py, app/services/files/{service,signing,validate,detect}.py | backend/tests/files/{test_service,test_signing,test_validate,test_documents}.py, e2e 11-files | |
+| D2 worker queue and sandbox | 12 | backend/app/workers/{queue,sandbox,rlimit,task}.py | backend/tests/files/{test_queue,test_sandbox}.py | |
+| G40 quarantine vault (D3) | 12 | backend/app/services/files/vault.py, app/workers/{process,purge}.py | backend/tests/files/{test_vault,test_process}.py; tests/chat/test_files_sql.py | |
+| CH-6 worker killed during OCR | 12 | backend/app/workers/queue.py | tests/chat/test_files_sql.py (SIGKILL of a real process) | |
+| G20 sanitized images (D3, D4, D5) | 12 | backend/app/services/files/images.py, app/workers/{imagetask,ocr}.py | backend/tests/files/test_images.py; scripts/ocr_eval.sh (part in CI, all in nightly.yml) | V11 PENDING; KG-044 |
+| G20 approval bound to the hash (D7) | 12 | backend/app/services/chat/decisions.py, app/api/v1/approvals.py, app/services/privacy/gateway.py, app/services/providers/base.py | backend/tests/chat/test_attachments.py, tests/privacy/test_approvals.py, tests/providers/test_openai_adapter.py; e2e 11-files | |
+| D6 documents, D10 prompt injection | 12 | backend/app/services/files/{documents,chunking,attachments}.py | backend/tests/files/test_documents.py, tests/chat/test_injection.py (tests/corpora/gen_injection.py) | embedding: Phase 13 |
+| D8 files in the UI | 12 | frontend/src/features/chat/{Attachments,ApprovalCard}.tsx, hooks/useAttachments.ts, lib/files.ts | frontend/tests/files.test.tsx, e2e 11-files | |
+| G33 purge (D9) | 12 | backend/app/services/files/purge.py, POST /admin/purge, pfctl purge-conversation | tests/chat/test_files_sql.py; e2e 11-files | lexical index: Phase 13 |
+| A3 with images | 12 | tests/net/local_only_scenarios.py (image_text, image_original) | CI job local-only | real host: L-06 |

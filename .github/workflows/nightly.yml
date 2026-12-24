@@ -1,7 +1,7 @@
 name: Nightly
 
 # Long checks outside the push pipeline: mutation testing of the privacy package
-# (ADD-19, scripts/mutation.sh). Required from Phase 17.
+# (ADD-19, scripts/mutation.sh), required from Phase 17, and the whole OCR corpus (Phase 12).
 
 on:
   schedule:
@@ -29,3 +29,19 @@ jobs:
         run: scripts/backend.sh install
       - name: Mutation score of the privacy package
         run: scripts/mutation.sh
+
+  ocr:
+    name: ocr
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Worker image with both OCR engines
+        run: docker build --target worker --tag pf-worker:local backend
+      - name: Secrets in screenshots on the whole OCR corpus (G20)
+        run: scripts/ocr_eval.sh
+      - name: The same with other synthetic values
+        run: PF_OCR_SEED="$GITHUB_RUN_NUMBER" scripts/ocr_eval.sh

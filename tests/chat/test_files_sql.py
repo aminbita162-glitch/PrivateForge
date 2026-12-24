@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from PIL import Image
+from sqlalchemy import func, select
 from worker_child import MARKER, processor
 
 from app.cli.main import build_parser, cmd_purge
@@ -29,6 +30,7 @@ from app.core.crypto.registry import KeyService
 from app.core.errors import ApiError
 from app.db.auditlog import SqlAuditLog
 from app.db.filestore import SqlFileStore, SqlJobQueue
+from app.db.models import metadata
 from app.db.uuid7 import new_id
 from app.services.chat.service import SendRequest
 from app.services.files.service import FileParts, FileService
@@ -141,7 +143,10 @@ async def conversation(env: Env, user: uuid.UUID) -> uuid.UUID:
 
 
 async def count(env: Env, table: str, column: str, value: uuid.UUID) -> object:
-    return await env.scalar(f"SELECT count(*) FROM {table} WHERE {column} = :id", id=value)  # noqa: S608
+    rows = metadata.tables[table]
+    async with env.owner.connect() as conn:
+        query = select(func.count()).select_from(rows).where(rows.c[column] == value)
+        return (await conn.execute(query)).scalar_one()
 
 
 async def filled(files: Files) -> tuple[uuid.UUID, uuid.UUID, dict[uuid.UUID, tuple[str, bytes]]]:
@@ -188,7 +193,9 @@ async def assert_purged(
     for table, column in TABLES.items():
         assert await count(env, table, column, where) == 0, table
     for table in ("message_chunks", "attachments", "image_approvals", "documents", "doc_chunks"):
-        assert await env.scalar(f"SELECT count(*) FROM {table}") == 0, table  # noqa: S608
+        async with env.owner.connect() as conn:
+            query = select(func.count()).select_from(metadata.tables[table])
+            assert (await conn.execute(query)).scalar_one() == 0, table
     # The bytes wait for the job; the job removes them.
     assert await env.scalar("SELECT count(*) FROM object_purge_queue") == len(copies)
     await files.work()

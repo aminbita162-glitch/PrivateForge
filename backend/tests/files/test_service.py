@@ -162,10 +162,9 @@ async def test_download_url_and_stream(parts: FileParts, clock: FrozenClock) -> 
     parsed = urlparse(url)
     assert parsed.path == f"/api/v1/files/{view.id}/download"
     query = parse_qs(parsed.query)
-    record, filename, stream = await service.open_download(
+    record, stream = await service.open_download(
         USER, view.id, exp=int(query["exp"][0]), token=query["token"][0]
     )
-    assert filename == "a.png"
     assert b"".join(stream) == content
     assert record.id == view.id
     # single use
