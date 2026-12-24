@@ -9,7 +9,8 @@
     "copy": "Copy",
     "copied": "Copied",
     "confirm": "Confirm",
-    "close": "Close"
+    "close": "Close",
+    "delete": "Delete"
   },
   "login": {
     "title": "Sign in",
@@ -78,7 +79,9 @@
     "empty": "No conversation selected",
     "emptyHint": "Start a new chat on the left.",
     "streamError": "The stream failed: {{code}}",
-    "confirmLink": "Open {{url}} outside PrivateForge?"
+    "confirmLink": "Open {{url}} outside PrivateForge?",
+    "sources": "Sources",
+    "gone": "This conversation does not exist any more."
   },
   "privacy": {
     "secretRemoved": "A secret was detected and removed.",
@@ -138,7 +141,7 @@
     "status": "Status",
     "mark": "Attestation",
     "verified": "Verified",
-    "purged": "Conversation purged",
+    "purged": "Conversation purged or temporary",
     "broken": "Not verified"
   },
   "settings": {
@@ -167,5 +170,76 @@
     "title": "Locked",
     "message": "The vault is locked. Run `pfctl unlock` on the server and try again.",
     "retry": "Retry"
+  },
+  "temporary": {
+    "start": "Temporary chat",
+    "title": "Temporary chat",
+    "end": "End now",
+    "explain": "This chat is kept in memory only and never stored. It ends when you close or reload this tab, after 30 minutes without a request, or when the server restarts."
+  },
+  "projects": {
+    "title": "Projects",
+    "one": "Project",
+    "none": "None",
+    "name": "Name of the project",
+    "create": "Create project",
+    "saved": "Saved",
+    "instructions": "Instructions for every chat of this project",
+    "sensitivity": "Lowest sensitivity",
+    "sensitivityHint": "No chat of this project can have a lower sensitivity. Raising it raises every chat of the project.",
+    "newChat": "New chat in this project",
+    "import": "Import a repository",
+    "importTitle": "Import a repository",
+    "importHint": "Choose a zip archive. It is read once on this server and then destroyed; only its text files are kept, encrypted. Files with credentials are left out and listed by name.",
+    "importLimits": "At most 25 MB as a zip, 50 MB unpacked, 5000 files and 12 levels of directories.",
+    "importChoose": "Choose a zip archive",
+    "delete": "Delete project",
+    "deleteExplain": "The chats of this project stay, without a project. What should happen to its documents?",
+    "deleteKeep": "Keep the documents",
+    "deleteAll": "Delete the documents as well"
+  },
+  "documents": {
+    "title": "Documents",
+    "hint": "Questions are answered with fitting parts of these documents. Documents of a project are used only inside of it.",
+    "add": "Add a document",
+    "empty": "No documents yet.",
+    "delete": "Delete {{name}}",
+    "confirmDelete": "Delete for good?",
+    "parts": "{{embedded}} of {{chunks}} parts indexed by meaning",
+    "imported": "{{files}} files read, {{skipped}} skipped",
+    "secretFiles": "Left out, because they usually hold credentials:",
+    "links": "Links removed: {{links}}",
+    "state": {
+      "processing": "Being read",
+      "ready": "Ready",
+      "failed": "Failed"
+    }
+  },
+  "memory": {
+    "title": "Memory",
+    "hint": "Notes that you write here are sent along when they fit a question. The assistant never adds one. A note with a password or key is refused.",
+    "note": "Something to remember",
+    "add": "Remember",
+    "empty": "Nothing is remembered.",
+    "enabled": "In use"
+  },
+  "errors": {
+    "other": "Not possible ({{code}})",
+    "NETWORK": "The server cannot be reached.",
+    "RATE_LIMITED": "Too many requests; wait a moment.",
+    "FILE_TOO_LARGE": "The file is too large.",
+    "FILE_TYPE_REJECTED": "This type of file is not accepted here.",
+    "EMPTY_FILE": "The file is empty.",
+    "MEMORY_HAS_SECRET": "The note holds a password or key, so it was not stored.",
+    "MEMORY_FULL": "There are too many notes; delete some first.",
+    "TOO_MANY_TEMPORARY_CHATS": "Too many temporary chats are open; end one first.",
+    "TEMPORARY_FILES_FULL": "A temporary chat can hold 10 MB of files.",
+    "REPO_UNSAFE_PATH": "Refused: the archive tries to write outside of its directory.",
+    "REPO_TOO_MANY_FILES": "Refused: more than 5000 files.",
+    "REPO_TOO_LARGE": "Refused: more than 50 MB unpacked.",
+    "REPO_TOO_DEEP": "Refused: more than 12 levels of directories.",
+    "REPO_DECOMPRESSION_BOMB": "Refused: the archive unpacks to far more than it should.",
+    "REPO_UNREADABLE": "The archive cannot be read.",
+    "REPO_EMPTY": "The archive holds no text files."
   }
 }

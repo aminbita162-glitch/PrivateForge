@@ -8,6 +8,8 @@ import { CSRF_HEADER, readCsrfToken } from "./csrf.js";
 /** The server decides by content; this list only filters the file dialog. */
 export const ACCEPTED =
   ".png,.jpg,.jpeg,.webp,.pdf,.txt,.md,.csv,.json,.log,.docx,.xlsx";
+/** Documents of the library: no pictures. */
+export const ACCEPTED_DOCUMENTS = ".pdf,.txt,.md,.csv,.json,.log,.docx,.xlsx";
 export const MAX_ATTACHMENTS = 10;
 
 export type FileState = "uploading" | "scanning" | "reading" | "ready" | "unreliable" | "blocked";
@@ -36,18 +38,21 @@ export function isImage(mime: string): boolean {
   return mime.startsWith("image/");
 }
 
-/** POST /files. XMLHttpRequest, because fetch reports no upload progress. */
-export function uploadFile(
+/** Sends a form with a file. XMLHttpRequest, because fetch reports no upload progress. */
+export function uploadForm<T>(
+  path: string,
   file: File,
-  conversationId: string,
+  fields: Record<string, string>,
   onProgress: (percent: number) => void,
-): Promise<FileItem> {
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append("upload", file, file.name);
-    form.append("conversation_id", conversationId);
+    for (const [name, value] of Object.entries(fields)) {
+      form.append(name, value);
+    }
     const request = new XMLHttpRequest();
-    request.open("POST", "/api/v1/files");
+    request.open("POST", `/api/v1${path}`);
     request.responseType = "json";
     const csrf = readCsrfToken(document.cookie);
     if (csrf !== null) {
@@ -60,7 +65,7 @@ export function uploadFile(
     });
     request.addEventListener("load", () => {
       if (request.status === 201) {
-        resolve((request.response as FileUploadReply).file);
+        resolve(request.response as T);
         return;
       }
       const reply = request.response as { error?: { code?: string } } | null;
@@ -72,6 +77,16 @@ export function uploadFile(
     });
     request.send(form);
   });
+}
+
+/** POST /files: a file for a question. */
+export async function uploadFile(
+  file: File,
+  conversationId: string,
+  onProgress: (percent: number) => void,
+): Promise<FileItem> {
+  const fields = { conversation_id: conversationId };
+  return (await uploadForm<FileUploadReply>("/files", file, fields, onProgress)).file;
 }
 
 /** The content through a single-use address of this origin; never a link to open inline. */
@@ -87,13 +102,16 @@ export async function fileContent(fileId: string): Promise<Blob> {
   return response.blob();
 }
 
-/** Saves a file; the bytes get a neutral type, so no browser shows them inline. */
-export async function saveFile(fileId: string, name: string): Promise<void> {
-  const content = await fileContent(fileId);
+/** Saves bytes; they get a neutral type, so no browser shows them inline. */
+export function saveBlob(content: Blob, name: string): void {
   const address = URL.createObjectURL(new Blob([content], { type: "application/octet-stream" }));
   const link = document.createElement("a");
   link.href = address;
   link.download = name;
   link.click();
   URL.revokeObjectURL(address);
+}
+
+export async function saveFile(fileId: string, name: string): Promise<void> {
+  saveBlob(await fileContent(fileId), name);
 }

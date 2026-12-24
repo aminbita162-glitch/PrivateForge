@@ -23,6 +23,8 @@ export interface ApiRequestOptions {
   body?: Record<string, unknown> | FormData;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Finish the request even when the page goes away. */
+  keepalive?: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -84,6 +86,9 @@ export async function apiFetch<T>(
   };
   if (options.body !== undefined) {
     init.body = options.body instanceof FormData ? options.body : JSON.stringify(options.body);
+  }
+  if (options.keepalive === true) {
+    init.keepalive = true;
   }
   if (options.signal !== undefined) {
     init.signal = options.signal;

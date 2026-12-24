@@ -499,12 +499,6 @@ select.badge {
   display: block;
 }
 
-.code-copy {
-  position: absolute;
-  inset-block-start: 0.4rem;
-  inset-inline-end: 0.4rem;
-}
-
 .markdown table {
   border-collapse: collapse;
 }
@@ -560,4 +554,229 @@ select.badge {
   max-width: 100%;
   max-height: 60vh;
   border: 1px solid var(--border);
+}
+
+.topbar {
+  flex-wrap: wrap;
+}
+
+.topbar [aria-current="page"] {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.temporary-note {
+  margin: 0.4rem 1rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px dashed var(--warn);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.project-picker {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.project-picker select {
+  max-width: 12rem;
+}
+
+.sources {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.sources h3 {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.sources ol {
+  margin: 0.25rem 0 0;
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+
+.sources li {
+  overflow-wrap: anywhere;
+}
+
+.citation {
+  color: var(--accent);
+  cursor: help;
+}
+
+.code-block {
+  margin: 0.75rem 0;
+}
+
+.code-block figcaption {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.code-block figcaption span {
+  margin-inline-end: auto;
+}
+
+.code-block pre {
+  margin: 0;
+}
+
+.diff-view span {
+  display: block;
+  white-space: pre;
+}
+
+.diff-add {
+  color: var(--ok);
+}
+
+.diff-remove {
+  color: var(--danger);
+}
+
+.diff-hunk,
+.diff-file {
+  color: var(--muted);
+}
+
+.diff-file {
+  font-weight: 700;
+}
+
+.library-page {
+  width: min(56rem, 100%);
+  margin: 1rem auto;
+  padding: 0 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.library-page h1 {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.library-page h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.library-page input:not([type="checkbox"]),
+.library-page textarea,
+.library-page select {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+}
+
+.library-page textarea {
+  width: 100%;
+  min-height: 5rem;
+}
+
+.library-page .row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.library-page .row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.library,
+.tabs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tabs [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.library-row {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.library-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.library-row .name,
+.library-row p {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.project,
+.project-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.project-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.project-form button {
+  align-self: flex-start;
+}
+
+.file-picker.button {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  padding: 0.4rem 0.9rem;
+}
+
+.import-dialog {
+  margin: auto;
+  max-width: 32rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--fg);
+}
+
+.import-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.import-dialog > * + * {
+  margin-top: 0.75rem;
 }

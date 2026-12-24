@@ -5,7 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import * as api from "../../lib/api/endpoints.js";
 import type { ConversationItem } from "../../lib/api/schema.js";
+import { useAction } from "../../hooks/useAction.js";
 import { navigate } from "../../lib/router.js";
+import { startTemporary, useTemporary } from "./temporary.js";
 
 export interface SidebarProps {
   activeId: string | null;
@@ -46,6 +48,14 @@ export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Ele
     const created = await api.createConversation({ sensitivity: defaultSensitivity });
     invalidate();
     navigate({ name: "chat", conversationId: created.id });
+  };
+
+  const temporaryId = useTemporary((state) => state.id);
+  const temporary = useAction();
+  const newTemporary = (): void => {
+    temporary.run(async () => {
+      navigate({ name: "chat", conversationId: await startTemporary(defaultSensitivity) });
+    });
   };
 
   const conversations = list.data?.conversations ?? [];
@@ -105,6 +115,25 @@ export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Ele
       <button type="button" className="primary" onClick={() => void newChat()}>
         {t("chat.newChat")}
       </button>
+      <button type="button" disabled={temporary.busy} onClick={newTemporary}>
+        {t("temporary.start")}
+      </button>
+      {temporary.error !== null && (
+        <p className="error" role="alert">
+          {temporary.error}
+        </p>
+      )}
+      {temporaryId !== null && (
+        <button
+          type="button"
+          className={temporaryId === activeId ? "conversation active" : "conversation"}
+          onClick={() => {
+            navigate({ name: "chat", conversationId: temporaryId });
+          }}
+        >
+          {t("temporary.title")}
+        </button>
+      )}
       <form onSubmit={onSearch}>
         <input
           type="search"

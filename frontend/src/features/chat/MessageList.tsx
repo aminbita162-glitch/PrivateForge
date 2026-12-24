@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { MessageItem } from "../../lib/api/schema.js";
 import { siblingsOf } from "../../lib/branches.js";
 import { Markdown } from "../../components/Markdown.js";
+import { AnswerText } from "./AnswerText.js";
 
 export interface MessageListProps {
   /** The active path. */
@@ -117,6 +118,8 @@ export function MessageList({
                   {t("common.cancel")}
                 </button>
               </div>
+            ) : message.role === "assistant" ? (
+              <AnswerText content={message.content} />
             ) : (
               <Markdown source={message.content} />
             )}
@@ -151,7 +154,7 @@ export function MessageList({
           <header>
             <span className="role">{t("chat.assistant")}</span>
           </header>
-          <Markdown source={streamingContent} />
+          <AnswerText content={streamingContent} />
         </article>
       )}
     </div>

@@ -6,11 +6,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import * as api from "../../lib/api/endpoints.js";
 import { activePath, nextBranchLeaf } from "../../lib/branches.js";
+import { ApiError } from "../../lib/api/client.js";
 import { usePrefs } from "../../app/stores.js";
 import { useMessageStream } from "../../hooks/useMessageStream.js";
 import { focusSidebarSearch, useShortcuts } from "../../hooks/useShortcuts.js";
 import { Sidebar } from "./Sidebar.js";
 import { useAttachments } from "../../hooks/useAttachments.js";
+import { useProjects } from "../../hooks/useLibrary.js";
 import { ReauthForm } from "../../components/ReauthForm.js";
 import { ACCEPTED } from "../../lib/files.js";
 import { navigate } from "../../lib/router.js";
@@ -20,6 +22,7 @@ import { MessageList } from "./MessageList.js";
 import { PreviewDrawer } from "./PreviewDrawer.js";
 import { PrivacyBanner } from "./PrivacyBanner.js";
 import { SensitivitySwitch, type Level } from "./SensitivitySwitch.js";
+import { endTemporary, useTemporary } from "./temporary.js";
 
 export function sensitivityClass(sensitivity: string): string {
   if (sensitivity === "PUBLIC") {
@@ -94,9 +97,20 @@ export function ChatPage(): JSX.Element {
     });
   }, [allMessages, tree.data, liveId]);
 
-  const conversation = (conversations.data?.conversations ?? []).find((c) => {
+  const temporaryId = useTemporary((state) => state.id);
+  const isTemporary = conversationId !== null && conversationId === temporaryId;
+  // It is in no list, so it is asked for by its id.
+  const temporary = useQuery({
+    queryKey: ["conversations", temporaryId],
+    queryFn: () => api.getConversation(temporaryId ?? ""),
+    enabled: isTemporary,
+  });
+  const listed = (conversations.data?.conversations ?? []).find((c) => {
     return c.id === conversationId;
   });
+  const conversation = isTemporary ? temporary.data : listed;
+  const gone = tree.error instanceof ApiError && tree.error.status === 404;
+  const projects = useProjects();
 
   const [draft, setDraft] = useState("");
   const [previewing, setPreviewing] = useState(false);
@@ -165,6 +179,21 @@ export function ChatPage(): JSX.Element {
     });
   };
 
+  const onProject = (projectId: string): void => {
+    if (conversationId === null) {
+      return;
+    }
+    const project_id = projectId === "" ? null : projectId;
+    void api.patchConversation(conversationId, { project_id }).then(() => {
+      return queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    });
+  };
+
+  const onEnd = async (): Promise<void> => {
+    await endTemporary();
+    navigate({ name: "chat", conversationId: null });
+  };
+
   const onPurge = async (): Promise<void> => {
     if (conversationId === null) {
       return;
@@ -219,7 +248,32 @@ export function ChatPage(): JSX.Element {
               </select>
             </label>
           )}
-          {conversation !== undefined && !busy && (
+          {listed !== undefined && !isTemporary && projects.length > 0 && (
+            <label className="project-picker">
+              {t("projects.one")}
+              <select
+                data-testid="project-picker"
+                value={listed.project_id ?? ""}
+                disabled={busy}
+                onChange={(event) => {
+                  onProject(event.target.value);
+                }}
+              >
+                <option value="">{t("projects.none")}</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {isTemporary && (
+            <button type="button" className="secondary" onClick={() => void onEnd()}>
+              {t("temporary.end")}
+            </button>
+          )}
+          {conversation !== undefined && !isTemporary && !busy && (
             <button
               type="button"
               className="secondary"
@@ -232,7 +286,12 @@ export function ChatPage(): JSX.Element {
             </button>
           )}
         </header>
-        {purging && conversation !== undefined && (
+        {isTemporary && (
+          <p className="temporary-note" role="note" data-testid="temporary-note">
+            {t("temporary.explain")}
+          </p>
+        )}
+        {purging && conversation !== undefined && !isTemporary && (
           <section className="purge" aria-label={t("purge.open")}>
             <p>{t("purge.explain")}</p>
             <ReauthForm
@@ -247,6 +306,10 @@ export function ChatPage(): JSX.Element {
         {conversationId === null ? (
           <p className="empty">
             {t("chat.empty")} <span className="hint">{t("chat.emptyHint")}</span>
+          </p>
+        ) : gone ? (
+          <p className="empty" role="status">
+            {t("chat.gone")}
           </p>
         ) : (
           <MessageList
@@ -276,7 +339,7 @@ export function ChatPage(): JSX.Element {
             onRemove={attachments.remove}
           />
         )}
-        {conversationId !== null && (
+        {conversationId !== null && !gone && (
           <form
             className="composer"
             onSubmit={onSubmit}

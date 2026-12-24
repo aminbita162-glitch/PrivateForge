@@ -6,13 +6,19 @@ import type {
   ApprovalReply,
   CancelReply,
   ConversationItem,
+  DocumentsReply,
   EgressAuditReply,
   EgressPreviewReply,
   EnrollReply,
   FileReply,
   LoginReply,
   MeReply,
+  MemoryItem,
+  MemoryReply,
   ModelsReply,
+  ProjectItem,
+  ProjectPatch,
+  ProjectsReply,
   ReauthReply,
   ReauthScope,
   RecoveryCodesReply,
@@ -44,6 +50,7 @@ export type ConversationPatch = {
   sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
   model_profile_id?: string | null;
   active_leaf_id?: string | null;
+  project_id?: string | null;
 };
 
 export function login(body: LoginRequest): Promise<LoginReply> {
@@ -112,8 +119,14 @@ export function createConversation(body: {
   title?: string | null;
   sensitivity?: string;
   model_profile_id?: string | null;
+  project_id?: string | null;
+  temporary?: boolean;
 }): Promise<ConversationItem> {
   return apiFetch<ConversationItem>(`${BASE}/conversations`, { method: "POST", body });
+}
+
+export function getConversation(conversationId: string): Promise<ConversationItem> {
+  return apiFetch<ConversationItem>(`${BASE}/conversations/${conversationId}`);
 }
 
 export function conversationTree(conversationId: string): Promise<TreeReply> {
@@ -130,8 +143,12 @@ export function patchConversation(
   });
 }
 
-export function deleteConversation(conversationId: string): Promise<Void> {
-  return apiFetch<Void>(`${BASE}/conversations/${conversationId}`, { method: "DELETE" });
+/** `leaving`: the page is about to go away; the browser finishes the request on its own. */
+export function deleteConversation(conversationId: string, leaving = false): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/conversations/${conversationId}`, {
+    method: "DELETE",
+    keepalive: leaving,
+  });
 }
 
 export function search(query: string): Promise<SearchReply> {
@@ -182,5 +199,51 @@ export function purgeConversation(conversationId: string): Promise<Void> {
   return apiFetch<Void>(`${BASE}/admin/purge`, {
     method: "POST",
     body: { conversation_id: conversationId },
+  });
+}
+
+export function memory(): Promise<MemoryReply> {
+  return apiFetch<MemoryReply>(`${BASE}/memory`);
+}
+
+export function createMemory(content: string): Promise<MemoryItem> {
+  return apiFetch<MemoryItem>(`${BASE}/memory`, { method: "POST", body: { content } });
+}
+
+export function switchMemory(itemId: string, enabled: boolean): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/memory/${itemId}`, { method: "PATCH", body: { enabled } });
+}
+
+export function deleteMemory(itemId: string): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/memory/${itemId}`, { method: "DELETE" });
+}
+
+export function documents(): Promise<DocumentsReply> {
+  return apiFetch<DocumentsReply>(`${BASE}/documents`);
+}
+
+export function deleteDocument(documentId: string): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/documents/${documentId}`, { method: "DELETE" });
+}
+
+export function projects(): Promise<ProjectsReply> {
+  return apiFetch<ProjectsReply>(`${BASE}/projects`);
+}
+
+export function createProject(name: string): Promise<ProjectItem> {
+  return apiFetch<ProjectItem>(`${BASE}/projects`, { method: "POST", body: { name } });
+}
+
+export function patchProject(projectId: string, body: ProjectPatch): Promise<ProjectItem> {
+  return apiFetch<ProjectItem>(`${BASE}/projects/${projectId}`, {
+    method: "PATCH",
+    body: { ...body },
+  });
+}
+
+/** `documents` has no default: the user decides what happens to them (D5). */
+export function deleteProject(projectId: string, documents: "keep" | "delete"): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/projects/${projectId}?documents=${documents}`, {
+    method: "DELETE",
   });
 }

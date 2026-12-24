@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import { me } from "../lib/api/endpoints.js";
 import { ApiError } from "../lib/api/client.js";
-import { navigate, routeFromPath } from "../lib/router.js";
+import { navigate, routeFromPath, type Route } from "../lib/router.js";
 import { useAuth, usePrefs } from "./stores.js";
 import i18n, { setLanguage } from "../i18n/index.js";
 import { LockedGate } from "../components/LockedGate.js";
@@ -15,7 +15,41 @@ import { PasswordPage } from "../features/auth/PasswordPage.js";
 import { EnrollPage } from "../features/auth/EnrollPage.js";
 import { ChatPage } from "../features/chat/ChatPage.js";
 import { SettingsPage } from "../features/settings/SettingsPage.js";
+import { endWithPage } from "../features/chat/temporary.js";
+import { DocumentsPage } from "../features/library/DocumentsPage.js";
+import { MemoryPage } from "../features/library/MemoryPage.js";
+import { ProjectsPage } from "../features/library/ProjectsPage.js";
 import { EgressAuditPage } from "../features/egress/EgressAuditPage.js";
+
+const PAGES: readonly { route: Route; label: string }[] = [
+  { route: { name: "chat", conversationId: null }, label: "chat.othersSection" },
+  { route: { name: "projects" }, label: "projects.title" },
+  { route: { name: "documents" }, label: "documents.title" },
+  { route: { name: "memory" }, label: "memory.title" },
+  { route: { name: "egress-audit" }, label: "egress.title" },
+  { route: { name: "settings" }, label: "settings.title" },
+];
+
+function pageOf(route: Route): JSX.Element {
+  switch (route.name) {
+    case "projects":
+      return <ProjectsPage />;
+    case "documents":
+      return <DocumentsPage />;
+    case "memory":
+      return <MemoryPage />;
+    case "settings":
+      return <SettingsPage />;
+    case "egress-audit":
+      return <EgressAuditPage />;
+    case "password":
+      return <PasswordPage />;
+    case "enroll":
+      return <EnrollPage />;
+    default:
+      return <ChatPage />;
+  }
+}
 
 function Shell(): JSX.Element {
   const { t } = useTranslation();
@@ -36,6 +70,8 @@ function Shell(): JSX.Element {
       window.removeEventListener("popstate", onPop);
     };
   }, []);
+
+  useEffect(endWithPage, []);
 
   useEffect(() => {
     setLanguage(prefs.language);
@@ -82,20 +118,11 @@ function Shell(): JSX.Element {
     return <p className="loading">{t("common.loading")}</p>;
   }
 
-  let page: JSX.Element;
-  if (route.name === "settings") {
-    page = authed === null ? <LoginPage /> : <SettingsPage />;
-  } else if (route.name === "egress-audit") {
-    page = authed === null ? <LoginPage /> : <EgressAuditPage />;
-  } else if (route.name === "login") {
-    page = <LoginPage />;
-  } else if (route.name === "password") {
-    page = authed === null ? <LoginPage /> : <PasswordPage />;
-  } else if (route.name === "enroll") {
-    page = authed === null ? <LoginPage /> : <EnrollPage />;
-  } else {
-    page = authed === null ? <LoginPage /> : <ChatPage />;
-  }
+  const page = authed === null || route.name === "login" ? <LoginPage /> : pageOf(route);
+  const go = (next: Route): void => {
+    navigate(next);
+    setRoute(next);
+  };
 
   return (
     <div className="app">
@@ -105,46 +132,25 @@ function Shell(): JSX.Element {
           type="button"
           className="brand"
           onClick={() => {
-            navigate({ name: "chat", conversationId: null });
-            setRoute({ name: "chat", conversationId: null });
+            go({ name: "chat", conversationId: null });
           }}
         >
           {t("common.appName")}
         </button>
-        {authed !== null && (
-          <>
+        {authed !== null &&
+          PAGES.map(({ route: target, label }) => (
             <button
+              key={target.name}
               type="button"
               className="icon"
+              aria-current={target.name === route.name ? "page" : undefined}
               onClick={() => {
-                navigate({ name: "chat", conversationId: null });
-                setRoute({ name: "chat", conversationId: null });
+                go(target);
               }}
             >
-              {t("chat.othersSection")}
+              {t(label)}
             </button>
-            <button
-              type="button"
-              className="icon"
-              onClick={() => {
-                navigate({ name: "egress-audit" });
-                setRoute({ name: "egress-audit" });
-              }}
-            >
-              {t("egress.title")}
-            </button>
-            <button
-              type="button"
-              className="icon"
-              onClick={() => {
-                navigate({ name: "settings" });
-                setRoute({ name: "settings" });
-              }}
-            >
-              {t("settings.title")}
-            </button>
-          </>
-        )}
+          ))}
       </nav>
       {page}
     </div>

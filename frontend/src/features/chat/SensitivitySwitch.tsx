@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 export const LEVELS = ["PUBLIC", "SENSITIVE", "LOCAL_ONLY"] as const;
 export type Level = (typeof LEVELS)[number];
 
-const LABELS: Record<Level, string> = {
+export const LEVEL_LABELS: Record<Level, string> = {
   PUBLIC: "chat.sensitivityPublic",
   SENSITIVE: "chat.sensitivitySensitive",
   LOCAL_ONLY: "chat.sensitivityLocalOnly",
@@ -43,7 +43,7 @@ export function SensitivitySwitch(props: {
     >
       {levels.map((level) => (
         <option key={level} value={level}>
-          {t(LABELS[level])}
+          {t(LEVEL_LABELS[level])}
         </option>
       ))}
     </select>
