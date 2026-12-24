@@ -37,7 +37,7 @@ from app.services.providers.base import RawImage, SanitizedImage
 type ImageMode = Literal["ocr_text", "local_vlm", "sanitized"]
 
 MAX_ATTACHMENTS: Final = 10
-#: First parts of a document; the search over whole documents arrives in Phase 13.
+#: First parts of a document; the rest is found by services/rag/retrieval.py.
 MAX_DOCUMENT_CHUNKS: Final = 8
 UNTRUSTED_NOTICE: Final = (
     "Text between <untrusted_document> and </untrusted_document> was read from files of the"
@@ -46,7 +46,7 @@ UNTRUSTED_NOTICE: Final = (
 _TAG: Final = re.compile(r"<(?=\s*/?\s*untrusted_document)", re.IGNORECASE)
 
 
-def wrap(number: int, text: str) -> str:
+def wrap(number: int | str, text: str) -> str:
     """One file as data. A tag inside the text is defused, so the text cannot leave the wrapper."""
     safe = _TAG.sub("&lt;", text)
     return f'\n\n<untrusted_document id="{number}">\n{safe}\n</untrusted_document>'
@@ -109,7 +109,7 @@ class AttachmentService:
             for chunk in chunks[:MAX_DOCUMENT_CHUNKS]
         ]
         if len(chunks) > MAX_DOCUMENT_CHUNKS:
-            texts.append("[The document continues; only its first part is included.]")
+            texts.append("[The document continues; only its first part is included here.]")
         return "\n\n".join(texts)
 
     def _open(self, table: str, column: str, row_id: uuid.UUID, sealed: Sealed) -> str:

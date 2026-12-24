@@ -25,10 +25,13 @@ from app.services.files.attachments import ImageMode
 from app.services.providers.base import DomainEvent, Done, Payload, TextDelta
 from app.services.providers.mock import MockProvider
 from app.services.providers.registry import ProviderRegistry
+from app.services.rag.index import IndexKeeper
+from app.services.rag.retrieval import Retriever
 from app.services.usage.budget import BudgetService
 from tests.chat.fakes import MemoryChatStore
 from tests.core.crypto.fakes import MemoryKeyStore
 from tests.privacy.fakes import PrivacyWorld
+from tests.rag.fakes import FakeQuestions, MemoryRagStore
 from tests.timing import ManualTime
 from tests.usage.fakes import MemoryBudgetStore, MemoryProfileStore
 
@@ -130,6 +133,7 @@ class Chat:
     keys: KeyService
     logs: io.StringIO
     privacy: PrivacyWorld
+    rag: MemoryRagStore
     sent: list[uuid.UUID] = field(default_factory=list)
 
     @property
@@ -193,6 +197,8 @@ async def chat() -> AsyncIterator[Chat]:
     store, budget_store, profiles = MemoryChatStore(), MemoryBudgetStore(), MemoryProfileStore()
     registry = ProviderRegistry(Settings(env="test"))
     privacy = PrivacyWorld(store, clock=time)
+    rag = MemoryRagStore(store)
+    retriever = Retriever(rag, IndexKeeper(rag, keys, 32 << 20), keys, FakeQuestions())
     service = ChatService(
         ChatParts(
             store=store,
@@ -205,8 +211,9 @@ async def chat() -> AsyncIterator[Chat]:
             sleep=time.sleep,
             jitter=lambda: 0.0,
             new_id=new_id,
+            retriever=retriever,
         )
     )
-    yield Chat(service, store, budget_store, profiles, registry, time, keys, logs, privacy)
+    yield Chat(service, store, budget_store, profiles, registry, time, keys, logs, privacy, rag)
     await service.shutdown()
     keys.lock()

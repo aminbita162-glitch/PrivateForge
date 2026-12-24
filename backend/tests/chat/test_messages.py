@@ -339,7 +339,7 @@ async def test_search_and_tree(chat: Chat) -> None:
     view = await service.create(USER, title="Trip", sensitivity="SENSITIVE", profile_id=None)
     await chat.ask(view.row.id, "x" * 100 + " Zanzibar " + "y" * 100)
     [hit] = await service.search(USER, "ZANZI")
-    assert (hit.title, "Zanzibar" in hit.snippet, len(hit.snippet)) == ("Trip", True, 125)
+    assert (hit.title, "Zanzibar" in hit.snippet, len(hit.snippet)) == ("Trip", True, 128)
     assert [item.message_id for item in await service.search(USER, "trip")] == [None]
     assert await service.search(uuid.uuid4(), "trip") == []
     tree = await service.tree(USER, view.row.id)

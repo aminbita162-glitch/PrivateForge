@@ -11,7 +11,7 @@ import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
@@ -106,6 +106,8 @@ class StreamJob:
     release: Release
     #: Sanitized images of the payload; each one waits for the decision of the user.
     images: tuple[Binding, ...] = ()
+    #: The sources of a complete answer (Phase 13 D3); stored as the end of its text.
+    footer: str = field(default="", repr=False)
 
 
 class LiveStream:
@@ -305,6 +307,8 @@ class LiveStream:
                 elif isinstance(event, StreamError):
                     return self._broken(event.code)
                 elif isinstance(event, Done):
+                    if self._texts and self.job.footer:
+                        self._add_text(self.job.footer)
                     return Outcome(Status.COMPLETED)
         return self._broken(ErrorCode.PROVIDER_5XX)
 

@@ -19,6 +19,7 @@ from app.core.config import Settings
 from app.db.uuid7 import new_id
 from app.main import ChatStores, install_chat
 from app.services.chat.service import ChatService
+from app.services.files.jobs import JobSender
 from app.services.providers.mock import MockProvider
 from app.services.providers.registry import ProviderRegistry
 from app.services.usage.budget import BudgetService
@@ -26,7 +27,9 @@ from tests.auth import conftest as auth
 from tests.auth.conftest import ORIGIN, Browser, Login, World
 from tests.chat.conftest import ListProvider
 from tests.chat.fakes import MemoryChatStore
+from tests.files.fakes import MemoryJobQueue
 from tests.privacy.fakes import MemoryEgressPages, PrivacyWorld
+from tests.rag.fakes import FakeQuestions, MemoryRagStore
 from tests.usage.fakes import MemoryBudgetStore, MemoryProfileStore
 
 world = auth.world
@@ -89,6 +92,7 @@ class Site:
 async def site(ready: World, login: Login) -> AsyncIterator[Site]:
     store, budget_store = MemoryChatStore(), MemoryBudgetStore()
     privacy = PrivacyWorld(store)
+    rag = MemoryRagStore(store)
     install_chat(
         ready.app,
         Settings(env="test", monthly_budget_usd=Decimal(1000)),
@@ -99,6 +103,10 @@ async def site(ready: World, login: Login) -> AsyncIterator[Site]:
             budget=budget_store,
             gateway=privacy.gateway,
             egress=lambda _: MemoryEgressPages(),
+            search=rag,
+            questions=FakeQuestions(),
+            memory=rag,
+            jobs=lambda keys: JobSender(MemoryJobQueue(), keys, ready.clock, new_id),
         ),
     )
     chat, budget = ready.app.state.chat, ready.app.state.budget

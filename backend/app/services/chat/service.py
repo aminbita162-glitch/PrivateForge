@@ -80,12 +80,23 @@ from app.services.providers.registry import (
     ProfileStore,
     ProviderRegistry,
 )
+from app.services.rag.retrieval import (
+    SOURCES_NOTICE,
+    Asked,
+    Grounding,
+    Retriever,
+    Source,
+    ground,
+    strip_sources,
+)
 from app.services.router.policy import LOCAL_ONLY, RoutingDecision
 from app.services.usage.budget import BudgetRequest, BudgetService, Reservation
 
 MAX_STREAMS: Final = 4
 RETRY_AFTER_S: Final = 5
 IDEMPOTENCY_TTL: Final = timedelta(hours=24)
+#: Tokens of the wrapper around one excerpt.
+SOURCE_OVERHEAD: Final = 40
 SUMMARY_LABEL: Final = "Summary of earlier turns of this conversation:\n"
 
 log = structlog.get_logger("app.chat")
@@ -111,6 +122,8 @@ class ChatParts:
     #: Attached files and the purge (Phase 12); None without the file pipeline.
     attachments: AttachmentService | None = None
     purger: ConversationPurger | None = None
+    #: Documents and memory for a question, and the search (Phase 13).
+    retriever: Retriever | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +175,8 @@ class _Prompt:
     turns: list[Turn] = field(repr=False)
     #: Text of files is part of it, so the model is told that this text is data.
     files: bool = False
+    #: Notes of the user and the excerpts that were found for the question.
+    grounding: Grounding = field(default_factory=Grounding)
     #: The answer that the approvals of its images belong to.
     answer_id: uuid.UUID | None = None
 
@@ -203,6 +218,7 @@ class ChatService:
                 profiles=parts.profiles,
                 clock=parts.clock,
                 new_id=parts.new_id,
+                index=None if parts.retriever is None else parts.retriever.index,
             )
         )
         self._stream_parts = StreamParts(
@@ -391,9 +407,12 @@ class ChatService:
         answer = await self._new_message(conversation, dek_id, "assistant", "", Status.CREATED)
         files = await self._usable(conversation, file_ids, request.image_mode)
         asked = await self._asked(content, files, request.image_mode)
+        asked, grounding = await self._grounded(conversation, profile, content, asked)
         history, with_files = await self._history(before, attached)
         ready = await self._ready(
-            conversation, profile, _Prompt([*history, asked], with_files or bool(files), answer.id)
+            conversation,
+            profile,
+            _Prompt([*history, asked], with_files or bool(files), grounding, answer.id),
         )
         answer = replace(
             answer,
@@ -434,7 +453,31 @@ class ChatService:
             user_id=conversation.user_id,
             release=release,
             images=ready.images,
+            footer=grounding.footer,
         )
+
+    # -- documents and memory --------------------------------------------------
+
+    async def _grounded(
+        self, conversation: ConversationRecord, profile: ModelProfile, question: str, asked: Turn
+    ) -> tuple[Turn, Grounding]:
+        """The question with the excerpts that belong to it, as far as there is room."""
+        retriever = self._parts.retriever
+        if retriever is None:
+            return asked, Grounding()
+        budget = input_budget(profile.context_window or 0, profile.max_output_tokens)
+        # At most a quarter of the context, and never the space that the question needs.
+        room = min(budget // 4, budget // 2 - self._parts.counter.turn(asked))
+        sources: list[Source] = []
+        if room > 0:
+            wanted = Asked(conversation.user_id, conversation.id, conversation.project_id, question)
+            for source in await retriever.find(wanted):
+                room -= self._parts.counter.count(source.text) + SOURCE_OVERHEAD
+                if room < 0:
+                    break
+                sources.append(source)
+        grounding = ground(sources)
+        return replace(asked, content=asked.content + grounding.documents), grounding
 
     # -- attached files --------------------------------------------------------
 
@@ -499,8 +542,12 @@ class ChatService:
         question = prompt.turns[-1]
         self._check_images(question, profile, external=decision.external)
         preamble = [self.vault.text(item) for item in await self._store.instructions(conversation)]
-        if prompt.files:
+        if prompt.grounding.memory:
+            preamble.append(prompt.grounding.memory)
+        if prompt.files or prompt.grounding.documents:
             preamble.append(UNTRUSTED_NOTICE)
+        if prompt.grounding.documents:
+            preamble.append(SOURCES_NOTICE)
         turns = [turn for turn in prompt.turns if turn.content]
         summary, turns = await self._summarized(conversation, profile, preamble, turns)
         context = self._context(profile, [*preamble, *summary], turns)
@@ -597,9 +644,11 @@ class ChatService:
         files: list[FileRecord] = []
         if self._parts.attachments is not None:
             files = await self._parts.attachments.rows(attached.get(question.id, ()))
-        asked = await self._asked(self.vault.content(question), files, mode)
+        content = self.vault.content(question)
+        asked = await self._asked(content, files, mode)
+        asked, grounding = await self._grounded(conversation, profile, content, asked)
         history, with_files = await self._history(path_to(messages, question)[:-1], attached)
-        prompt = _Prompt([*history, asked], with_files or bool(files), row.id)
+        prompt = _Prompt([*history, asked], with_files or bool(files), grounding, row.id)
         ready = await self._ready(conversation, profile, prompt)
         payload = ready.payload if ready.decision.external else None
         return EgressPreview(ready.decision, profile.model_id, payload, ready.report)
@@ -619,7 +668,10 @@ class ChatService:
         )
 
     def _turn(self, row: MessageRecord) -> Turn:
-        return Turn("assistant" if row.role == "assistant" else "user", self.vault.content(row))
+        content = self.vault.content(row)
+        if row.role == "assistant":
+            return Turn("assistant", strip_sources(content))
+        return Turn("user", content)
 
     async def _new_message(
         self, conversation: ConversationRecord, dek_id: int, role: str, text: str, status: Status
@@ -749,6 +801,7 @@ class ChatService:
         if await self._store.conversation(user_id, conversation_id) is not None:
             await self._stop_streams(Outcome(Status.CANCELLED), conversation_id)
         await self._parts.purger.purge(conversation_id, user_id=user_id, actor=actor)
+        await self.conversations.unindex(conversation_id)
         if self._jobs is not None:
             self._jobs.forget(conversation_id)
 

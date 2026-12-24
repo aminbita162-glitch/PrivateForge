@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI
@@ -149,12 +150,17 @@ class RulesInProcess:
 
 @asynccontextmanager
 async def running_env(
-    directory: Path, monthly_usd: int = 1000, *, worker_pool: bool = False
+    directory: Path,
+    monthly_usd: int = 1000,
+    *,
+    worker_pool: bool = False,
+    embedding: Literal["fake-1024"] | None = None,
 ) -> AsyncIterator[Env]:
     """Clean tables, initialized keys and an application inside its lifespan.
 
     `worker_pool` uses the redactor of production: two processes with the language model
-    (PF_REDACTOR_MODEL); it needs several seconds to start.
+    (PF_REDACTOR_MODEL); it needs several seconds to start. With `embedding` the vectors of
+    questions are asked at the socket embed.sock in `directory`.
     """
     configure_logging(stream=io.StringIO())
     for name in ("pepper", "kek"):
@@ -166,6 +172,8 @@ async def running_env(
         pepper_file=directory / "pepper",
         kek_keyfile=directory / "kek",
         monthly_budget_usd=Decimal(monthly_usd),
+        embedding_model=embedding,
+        embedding_socket=directory / "embed.sock",
     )
     owner = create_db_engine(settings, user=MIGRATION_USER)
     app = create_app(settings=settings, log_stream=io.StringIO())

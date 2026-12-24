@@ -3,8 +3,9 @@
 The order is fixed: (1) one transaction deletes the conversation with every row below it, and
 the trigger queues the names of the objects; (2) after the commit a job removes the bytes from
 q/ and c/; (3) the wrapped keys went with the rows, and the open keys are dropped from memory,
-so copies of the bytes cannot be read any more; (4) the audit event is appended. There is no
-search index yet (Phase 13), so no entries have to be removed from one.
+so copies of the bytes cannot be read any more; (4) the audit event is appended. The caller
+removes the words of the conversation from the lexical index (ChatService.purge_conversation);
+after a purge by pfctl the index notices the missing rows before its next search.
 """
 
 from __future__ import annotations

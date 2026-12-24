@@ -60,7 +60,7 @@ class SqlVectorStore:
             .limit(limit)
         )
         async with self._engine.connect() as conn:
-            return [SealedText(*row) for row in (await conn.execute(query)).tuples()]
+            return [SealedText(*row) for row in await conn.execute(query)]
 
     async def stale_memory(self, model: str, limit: int) -> list[SealedText]:
         query = (
@@ -70,7 +70,7 @@ class SqlVectorStore:
             .limit(limit)
         )
         async with self._engine.connect() as conn:
-            return [SealedText(*row) for row in (await conn.execute(query)).tuples()]
+            return [SealedText(*row) for row in await conn.execute(query)]
 
     async def set_chunk_vectors(self, model: str, vectors: Mapping[uuid.UUID, bytes]) -> None:
         await self._set(_CHUNKS, model, vectors)
@@ -112,7 +112,7 @@ class SqlVectorStore:
         )
         async with self._engine.begin() as conn:
             await conn.execute(_ITERATIVE)
-            rows = (await conn.execute(statement)).tuples().all()
+            rows = (await conn.execute(statement)).all()
         return [Neighbour(key, 1 - float(far)) for key, far in rows]
 
     async def near_memory(self, query: DenseQuery) -> list[Neighbour]:
@@ -129,5 +129,5 @@ class SqlVectorStore:
         )
         async with self._engine.begin() as conn:
             await conn.execute(_ITERATIVE)
-            rows = (await conn.execute(statement)).tuples().all()
+            rows = (await conn.execute(statement)).all()
         return [Neighbour(key, 1 - float(far)) for key, far in rows]

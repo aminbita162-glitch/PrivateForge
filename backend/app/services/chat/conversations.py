@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import asyncio
+import re
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -14,11 +14,15 @@ from app.services.chat.store import ChatStore, ConversationRecord, MessageRecord
 from app.services.chat.vault import Vault
 from app.services.privacy.redaction import Redactor
 from app.services.providers.registry import ProfileStore
+from app.services.rag.analyzer import tokens
+from app.services.rag.index import IndexKeeper
+from app.services.rag.lexical import Kind, Query
 from app.services.router.policy import level
 
 SEARCH_LIMIT: Final = 50
 #: Characters of context on each side of a hit.
 SNIPPET_CHARS: Final = 60
+_WORD: Final = re.compile(r"\S+")
 
 
 @dataclass(frozen=True)
@@ -43,12 +47,14 @@ class SearchHit:
     snippet: str
 
 
-def snippet(text: str, query: str) -> str | None:
-    """The text around the first case-insensitive match."""
-    at = text.casefold().find(query)
-    if at < 0:
-        return None
-    return text[max(0, at - SNIPPET_CHARS) : at + len(query) + SNIPPET_CHARS]
+def snippet(text: str, query: str) -> str:
+    """The text around the first word that the query found."""
+    words = tokens(query)
+    for found in _WORD.finditer(text):
+        here = tokens(found.group())
+        if any(word in words or word.startswith(words[-1]) for word in here):
+            return text[max(0, found.start() - SNIPPET_CHARS) : found.end() + SNIPPET_CHARS]
+    return text[: 2 * SNIPPET_CHARS]
 
 
 @dataclass(frozen=True)
@@ -61,6 +67,8 @@ class ConversationParts:
     profiles: ProfileStore
     clock: Clock
     new_id: Callable[[], uuid.UUID]
+    #: Words of titles and messages; None without a search.
+    index: IndexKeeper | None = None
 
 
 class ConversationService:
@@ -71,6 +79,7 @@ class ConversationService:
         self._profiles = parts.profiles
         self._clock = parts.clock
         self._new_id = parts.new_id
+        self._index = parts.index
 
     async def record(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> ConversationRecord:
         row = await self._store.conversation(user_id, conversation_id)
@@ -160,6 +169,12 @@ class ConversationService:
         row = await self.record(user_id, conversation_id)
         await self._store.update_conversation(row.id, {"deleted_at": self._clock.now()})
         self._vault.forget(row.id)
+        await self.unindex(row.id)
+
+    async def unindex(self, conversation_id: uuid.UUID) -> None:
+        """The words of a deleted conversation leave the search at once."""
+        if self._index is not None:
+            await self._index.forget(conversation_id)
 
     async def tree(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> list[MessageView]:
         row = await self.record(user_id, conversation_id)
@@ -168,23 +183,25 @@ class ConversationService:
         return [MessageView(message, self._vault.content(message)) for message in rows]
 
     async def search(self, user_id: uuid.UUID, query: str) -> list[SearchHit]:
-        """Decrypt and scan in memory; the index arrives in Phase 13."""
-        needle = query.casefold()
+        """Titles and messages with every word of the query; the last one may be unfinished."""
+        if self._index is None:
+            raise ApiError(503, "SERVICE_UNAVAILABLE")
+        kinds = (Kind.TITLE, Kind.MESSAGE)
+        wanted = Query(query, user_id, kinds, SEARCH_LIMIT, every_word=True)
         hits: list[SearchHit] = []
-        for conversation in await self.all(user_id):
-            title = conversation.title
-            found = snippet(title or "", needle)
-            if found is not None:
-                hits.append(SearchHit(conversation.row.id, None, title, found))
-            for message in await self._store.messages(conversation.row.id):
-                found = snippet(self._vault.content(message), needle)
-                if found is not None:
-                    hits.append(SearchHit(conversation.row.id, message.id, title, found))
-            if len(hits) >= SEARCH_LIMIT:
-                break
-            # Decryption is CPU work: running streams get their turn in between.
-            await asyncio.sleep(0)
-        return hits[:SEARCH_LIMIT]
+        for hit in await self._index.search(wanted):
+            conversation = await self._store.conversation(user_id, hit.group)
+            if conversation is None:
+                continue
+            title = (await self._view(conversation)).title
+            text, message_id = title or "", None
+            if hit.kind is Kind.MESSAGE:
+                message = await self._store.message(user_id, hit.id)
+                if message is None:
+                    continue
+                text, message_id = self._vault.content(message), message.id
+            hits.append(SearchHit(conversation.id, message_id, title, snippet(text, query)))
+        return hits
 
     async def _check_profile(self, profile_id: uuid.UUID | None) -> None:
         if profile_id is not None and await self._profiles.get(profile_id) is None:

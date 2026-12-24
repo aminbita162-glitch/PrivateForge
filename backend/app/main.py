@@ -25,6 +25,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.files import router as files_router
 from app.api.v1.health import router as health_router
+from app.api.v1.memory import router as memory_router
 from app.api.v1.usage import router as usage_router
 from app.core.bodylimit import BodyLimitMiddleware
 from app.core.clock import Clock, SystemClock
@@ -47,6 +48,7 @@ from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.profilestore import SqlProfileStore
 from app.db.pseudonymstore import SqlPseudonymStore
+from app.db.ragstore import SqlRagStore
 from app.db.uuid7 import new_id
 from app.services.audit import Action, AuditEvent
 from app.services.auth.passwords import Hasher
@@ -73,6 +75,12 @@ from app.services.privacy.startup import build_engine
 from app.services.providers.openai_adapter import OPENAI_BASE_URL, OpenAIConfig, OpenAIProvider
 from app.services.providers.registry import ProfileStore, ProviderRegistry
 from app.services.providers.retry import random_jitter
+from app.services.rag.embedding import MODELS
+from app.services.rag.index import IndexKeeper
+from app.services.rag.memory import MemoryService
+from app.services.rag.questions import Questions, SocketQuestions
+from app.services.rag.retrieval import Retriever
+from app.services.rag.store import MemoryStore, SearchStore
 from app.services.selftest import SelfTest, database_uses_tls, proxy_reachable
 from app.services.usage.budget import BudgetService, BudgetStore
 
@@ -149,6 +157,11 @@ class ChatStores:
     #: Attached files and the purge (Phase 12).
     attachments: Callable[[KeyService], AttachmentService] | None = None
     purger: Callable[[KeyService], ConversationPurger] | None = None
+    #: Search, retrieval and memory (Phase 13).
+    search: SearchStore | None = None
+    questions: Questions | None = None
+    memory: MemoryStore | None = None
+    jobs: Callable[[KeyService], JobSender] | None = None
 
 
 def build_chat_stores(
@@ -156,6 +169,13 @@ def build_chat_stores(
 ) -> ChatStores:
     lock_engine = create_db_engine(settings, poolclass=NullPool)
     chat = SqlChatStore(engine, lock_engine)
+    rag = SqlRagStore(engine)
+    questions: Questions | None = None
+    if settings.embedding_model is not None:
+        questions = SocketQuestions(MODELS[settings.embedding_model], settings.embedding_socket)
+
+    def jobs(keys: KeyService) -> JobSender:
+        return JobSender(SqlJobQueue(engine), keys, clock, new_id)
 
     def gateway(keys: KeyService) -> PrivacyGateway:
         state = app_state()
@@ -187,16 +207,21 @@ def build_chat_stores(
         ),
         purger=lambda keys: ConversationPurger(
             store=chat,
-            jobs=JobSender(SqlJobQueue(engine), keys, clock, new_id),
+            jobs=jobs(keys),
             keys=keys,
             audit=SqlAuditLog(engine, clock),
         ),
+        search=rag,
+        questions=questions,
+        memory=rag,
+        jobs=jobs,
     )
 
 
 def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatStores | None) -> None:
     """Put the chat services on app.state; without storage the routes answer 503."""
     app.state.chat = app.state.budget = app.state.profiles = app.state.egress = None
+    app.state.index = app.state.memory = None
     keys: KeyService | None = app.state.key_manager.keys
     if stores is None or keys is None:
         return
@@ -209,6 +234,21 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
     budget = BudgetService(stores.budget, clock, settings.monthly_budget_usd)
     app.state.profiles = stores.profiles
     app.state.budget = budget
+    retriever: Retriever | None = None
+    if stores.search is not None:
+        index = IndexKeeper(stores.search, keys, settings.lexical_max_mb << 20)
+        retriever = Retriever(stores.search, index, keys, stores.questions)
+        app.state.index = index
+        if stores.memory is not None and stores.jobs is not None:
+            app.state.memory = MemoryService(
+                store=stores.memory,
+                index=index,
+                keys=keys,
+                redactor=gateway.redactor,
+                jobs=stores.jobs(keys),
+                clock=clock,
+                new_id=new_id,
+            )
     app.state.chat = ChatService(
         ChatParts(
             store=stores.chat,
@@ -224,6 +264,7 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
             background_jobs=settings.background_jobs,
             attachments=None if stores.attachments is None else stores.attachments(keys),
             purger=None if stores.purger is None else stores.purger(keys),
+            retriever=retriever,
         )
     )
 
@@ -284,6 +325,7 @@ def _install_http(app: FastAPI, clock: Clock) -> None:
     app.include_router(chat_router)
     app.include_router(files_router)
     app.include_router(approvals_router)
+    app.include_router(memory_router)
     app.include_router(usage_router)
     app.include_router(admin_router)
     # Added last runs first: context, cookies, lock gate, rate limit, body limit.
@@ -334,11 +376,17 @@ def create_app(
         # The workers load their models in the background; until then sends get 503.
         await asyncio.to_thread(app.state.redactor_pool.start)
         # In the background: without a route the probe may need its whole timeout.
-        selftest = asyncio.create_task(app.state.selftest.boot())
+        background = [asyncio.create_task(app.state.selftest.boot())]
+        index: IndexKeeper | None = app.state.index
+        if index is not None:
+            background.append(
+                asyncio.create_task(index.run(key_manager.is_unlocked, asyncio.sleep))
+            )
         try:
             yield
         finally:
-            selftest.cancel()
+            for task in background:
+                task.cancel()
             if app.state.chat is not None:
                 await app.state.chat.shutdown()
             await asyncio.to_thread(app.state.redactor_pool.close)

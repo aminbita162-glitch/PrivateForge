@@ -149,6 +149,26 @@ export interface MeReply {
   totp_enabled: boolean;
 }
 
+export interface MemoryBody {
+  content: string;
+}
+
+export interface MemoryItem {
+  content: string;
+  created_at: string;
+  enabled: boolean;
+  id: string;
+  source: string;
+}
+
+export interface MemoryPatch {
+  enabled: boolean;
+}
+
+export interface MemoryReply {
+  items: MemoryItem[];
+}
+
 export interface MessageBody {
   attachments?: string[];
   content: string;
@@ -317,6 +337,8 @@ export const ROUTE_PATHS = [
   "/api/v1/files/{file_id}",
   "/api/v1/files/{file_id}/download",
   "/api/v1/health",
+  "/api/v1/memory",
+  "/api/v1/memory/{item_id}",
   "/api/v1/messages/{message_id}/cancel",
   "/api/v1/messages/{message_id}/egress-preview",
   "/api/v1/messages/{message_id}/resume",

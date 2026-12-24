@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
@@ -30,7 +29,6 @@ from app.workers.embed import PER_JOB, Embedder, QuestionServer, alone
 from app.workers.embedhost import EncoderBusyError, EncoderError, EncoderHost
 from app.workers.encoder import FakeEncoder, load
 from app.workers.queue import JobContext, RetryableJobError
-from tests.core.crypto.fakes import MemoryKeyStore
 from tests.files.fakes import MemoryFileStore, MemoryJobQueue
 from tests.rag.fakes import MemoryVectorStore
 
@@ -107,16 +105,6 @@ class StubHost(EncoderHost):
         if self.broken:
             raise EncoderError
         return FakeEncoder().encode(texts, question=question)
-
-
-@pytest.fixture
-async def keys() -> AsyncIterator[KeyService]:
-    service = KeyService(MemoryKeyStore())
-    kek = os.urandom(32)
-    await service.initialize(kek)
-    await service.unlock(bytearray(kek))
-    yield service
-    service.lock()
 
 
 async def sealed(keys: KeyService, table: str, column: str, text: str) -> SealedText:
