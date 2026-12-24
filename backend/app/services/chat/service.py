@@ -103,6 +103,13 @@ SUMMARY_LABEL: Final = "Summary of earlier turns of this conversation:\n"
 log = structlog.get_logger("app.chat")
 
 
+@dataclass
+class StreamSlots:
+    """Running answers of the process; temporary chats count as well (C6)."""
+
+    used: int = 0
+
+
 @dataclass(frozen=True)
 class ChatParts:
     """Collaborators of the service."""
@@ -118,6 +125,7 @@ class ChatParts:
     jitter: Callable[[], float]
     new_id: Callable[[], uuid.UUID]
     counter: TokenCounter = field(default_factory=TokenCounter)
+    slots: StreamSlots = field(default_factory=StreamSlots)
     #: Titles and summaries of older turns (Phase 11 D4).
     background_jobs: bool = False
     #: Attached files and the purge (Phase 12); None without the file pipeline.
@@ -253,7 +261,7 @@ class ChatService:
         self._titles: set[asyncio.Task[None]] = set()
         self._live: dict[uuid.UUID, LiveStream] = {}
         self._tasks: set[asyncio.Task[None]] = set()
-        self._slots = 0
+        self._slots = parts.slots
         self._closing = False
         self._keyed = KeyedLocks()
 
@@ -263,7 +271,12 @@ class ChatService:
 
     @property
     def active_streams(self) -> int:
-        return self._slots
+        return self._slots.used
+
+    @property
+    def busy(self) -> bool:
+        """An answer of this service is running."""
+        return bool(self._live)
 
     # -- send ----------------------------------------------------------------
 
@@ -324,9 +337,9 @@ class ChatService:
         return profile
 
     async def _start(self, plan: _Plan) -> EventSource:
-        if self._slots >= MAX_STREAMS:
+        if self._slots.used >= MAX_STREAMS:
             raise ApiError(429, "TOO_MANY_STREAMS", headers={"Retry-After": str(RETRY_AFTER_S)})
-        self._slots += 1
+        self._slots.used += 1
         unlock: Release | None = None
         try:
             unlock = await self._store.lock_conversation(plan.conversation.id)
@@ -334,7 +347,7 @@ class ChatService:
                 raise ApiError(409, "CONVERSATION_BUSY")
             job = await self._prepare(plan, self._releaser(unlock))
         except BaseException:
-            self._slots -= 1
+            self._slots.used -= 1
             if unlock is not None:
                 await unlock()
             raise
@@ -378,7 +391,7 @@ class ChatService:
             try:
                 await unlock()
             finally:
-                self._slots -= 1
+                self._slots.used -= 1
 
         return release
 

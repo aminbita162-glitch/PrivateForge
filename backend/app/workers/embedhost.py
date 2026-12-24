@@ -55,7 +55,8 @@ class EncoderHost:
         self._directory = directory / model
         self._child: asyncio.subprocess.Process | None = None
         self._lock = asyncio.Lock()
-        self._paused = False
+        #: File jobs that wait for the memory or have it.
+        self._paused = 0
 
     @property
     def available(self) -> bool:
@@ -83,13 +84,13 @@ class EncoderHost:
     @asynccontextmanager
     async def paused(self) -> AsyncIterator[None]:
         """No model in memory inside of this block; requests are refused at once."""
-        self._paused = True
+        self._paused += 1
         try:
             async with self._lock:
                 await self._stop()
                 yield
         finally:
-            self._paused = False
+            self._paused -= 1
 
     async def close(self) -> None:
         async with self._lock:

@@ -91,6 +91,16 @@ class GatewayParts:
     shadow: ShadowEvaluator | None = None
 
 
+@dataclass(frozen=True)
+class DetachedEgress:
+    """Rows without the id of the conversation: it has no row that the database could refer to."""
+
+    sink: EgressSink
+
+    async def append(self, record: EgressRecord) -> None:
+        await self.sink.append(replace(record, conversation_id=None))
+
+
 class GatedProvider:
     """The external provider behind release(): every attempt is checked and recorded.
 
@@ -125,6 +135,22 @@ class PrivacyGateway:
         self._parts = parts
         self.redactor = parts.redactor
         self.approvals = parts.approvals
+
+    def for_temporary_chat(
+        self,
+        pseudonyms: PseudonymService,
+        approvals: ApprovalService,
+        sensitivities: SensitivitySource,
+    ) -> PrivacyGateway:
+        """The same rules and the same egress log, with everything else in memory."""
+        parts = replace(
+            self._parts,
+            pseudonyms=pseudonyms,
+            approvals=approvals,
+            sensitivities=sensitivities,
+            egress=DetachedEgress(self._parts.egress),
+        )
+        return PrivacyGateway(parts)
 
     async def prepare(
         self,

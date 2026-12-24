@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.responses import StreamingResponse
 
 from app.api.deps import CurrentPrincipal, require_csrf, require_unlocked
+from app.api.temporary import temporary_chat
 from app.api.v1 import API_PREFIX
 from app.core.errors import ApiError
 from app.services.files.service import FileService, FileView
@@ -25,9 +26,14 @@ MAX_NAME_CHARS: Final = 200
 
 
 def file_service(
-    request: Request, _unlocked: Annotated[None, Depends(require_unlocked)]
+    request: Request,
+    _unlocked: Annotated[None, Depends(require_unlocked)],
+    principal: CurrentPrincipal,
 ) -> FileService:
-    """The process file service; 503 without a database."""
+    """The service of the temporary chat that has the file, else the process service."""
+    temporary = temporary_chat(request, principal.user.id)
+    if temporary is not None:
+        return temporary.files
     service = request.app.state.files
     if not isinstance(service, FileService):
         raise ApiError(503, "SERVICE_UNAVAILABLE")
@@ -64,6 +70,7 @@ class FileReply(_Body):
 
 @router.post("/files", dependencies=_CSRF, status_code=201)
 async def upload_file(
+    request: Request,
     upload: Annotated[UploadFile, File()],
     principal: CurrentPrincipal,
     files: Files,
@@ -72,6 +79,9 @@ async def upload_file(
     """Quarantine an uploaded file (C8: allowlist, caps, encrypted q/ write)."""
     content = await upload.read()
     name = (upload.filename or "")[:MAX_NAME_CHARS]
+    temporary = temporary_chat(request, principal.user.id, conversation_id)
+    if temporary is not None:
+        files = temporary.files
     view = await files.upload(
         user_id=principal.user.id,
         conversation_id=conversation_id,

@@ -5,13 +5,12 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
-from datetime import datetime
+from dataclasses import dataclass, field
 
 from app.core.clock import FrozenClock
 from app.core.crypto.registry import KeyService
 from app.services.audit import AuditEvent
-from app.services.privacy.approvals import Approval, ApprovalService, ApprovalState, Binding
+from app.services.privacy.approvals import ApprovalService
 from app.services.privacy.attestation import EgressPage, EgressRecord, EgressReport
 from app.services.privacy.engine import PrivacyEngine, Span
 from app.services.privacy.gateway import GatewayParts, PrivacyGateway, SensitivitySource
@@ -19,21 +18,22 @@ from app.services.privacy.pseudonyms import PseudonymRow, PseudonymService
 from app.services.privacy.redaction import Analyzer, Redactor
 from app.services.privacy.ruleset import default_ruleset
 from app.services.privacy.shadow import ShadowEvaluator
+from app.services.temporary.stores import RamApprovals, RamPseudonyms
 from tests.timing import ManualTime
 
 
-class MemoryPseudonymStore:
+class MemoryPseudonymStore(RamPseudonyms):
     """The protocol twin of app.db.pseudonymstore.SqlPseudonymStore."""
 
     def __init__(self) -> None:
-        self.rows: dict[tuple[uuid.UUID, str], PseudonymRow] = {}
+        super().__init__()
         #: Rows another process stores just before the next insert.
         self.rivals: list[tuple[uuid.UUID, PseudonymRow]] = []
         self.always_busy = False
 
     async def pseudonyms(self, conversation_id: uuid.UUID) -> list[PseudonymRow]:
         await asyncio.sleep(0)
-        return [row for (owner, _), row in self.rows.items() if owner == conversation_id]
+        return await super().pseudonyms(conversation_id)
 
     async def add_pseudonyms(
         self, conversation_id: uuid.UUID, rows: Sequence[PseudonymRow]
@@ -42,11 +42,7 @@ class MemoryPseudonymStore:
         for owner, row in self.rivals:
             self.rows[owner, row.placeholder] = row
         self.rivals.clear()
-        keys = [(conversation_id, row.placeholder) for row in rows]
-        if self.always_busy or any(key in self.rows for key in keys):
-            return False
-        self.rows.update(zip(keys, rows, strict=True))
-        return True
+        return not self.always_busy and await super().add_pseudonyms(conversation_id, rows)
 
 
 class MemoryEgress:
@@ -91,43 +87,8 @@ def inline_redactor(analyzer: Analyzer) -> Redactor:
     return Redactor(analyzer, b"p" * 32, run=inline)
 
 
-class MemoryApprovals:
+class MemoryApprovals(RamApprovals):
     """The protocol twin of app.db.approvalstore.SqlApprovalStore."""
-
-    def __init__(self) -> None:
-        self.rows: dict[uuid.UUID, Approval] = {}
-
-    async def insert(self, approval: Approval) -> None:
-        self.rows[approval.id] = approval
-
-    async def get(self, approval_id: uuid.UUID) -> Approval | None:
-        return self.rows.get(approval_id)
-
-    async def of_message(self, message_id: uuid.UUID) -> list[Approval]:
-        return [row for row in self.rows.values() if row.binding.message_id == message_id]
-
-    async def decide(self, approval_id: uuid.UUID, state: ApprovalState, now: datetime) -> bool:
-        row = self.rows[approval_id]
-        if row.state is not ApprovalState.PENDING or row.expires_at <= now:
-            return False
-        self.rows[approval_id] = replace(row, state=state, decided_at=now)
-        return True
-
-    async def consume(self, bindings: Sequence[Binding], now: datetime) -> bool:
-        rows = dict(self.rows)
-        for binding in bindings:
-            usable = [
-                row
-                for row in rows.values()
-                if row.binding == binding
-                and row.state is ApprovalState.APPROVED
-                and row.expires_at > now
-            ]
-            if not usable:
-                return False
-            rows[usable[0].id] = replace(usable[0], state=ApprovalState.CONSUMED)
-        self.rows = rows
-        return True
 
 
 @dataclass

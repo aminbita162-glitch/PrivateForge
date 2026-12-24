@@ -36,7 +36,7 @@ from app.services.files.store import (
     SCOPE_USER_GLOBAL,
     FileRecord,
     FileStore,
-    JobQueue,
+    JobSink,
 )
 from app.services.files.vault import Vault
 
@@ -70,7 +70,7 @@ class FileParts:
     """Collaborators of the service (all injectable for tests)."""
 
     store: FileStore
-    queue: JobQueue
+    queue: JobSink
     keys: KeyService
     vault: Vault
     clock: Clock

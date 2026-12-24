@@ -185,14 +185,26 @@ class DocumentStore(Protocol):
         ...
 
 
-class JobQueue(Protocol):
-    """The jobs table (C2): enqueue for the worker, claim with SKIP LOCKED."""
+class JobSink(Protocol):
+    """Where a service leaves its jobs."""
 
     async def enqueue(
         self, job_id: uuid.UUID, *, kind: str, payload_enc: Sealed, run_at: datetime
     ) -> None:
         """Insert a job. The payload is sealed to `job_id`, so the row must carry that id."""
         ...
+
+
+class JobBoard(JobSink, Protocol):
+    """What a handler may do with the queue."""
+
+    async def queue_depth(self, kinds: tuple[str, ...]) -> int:
+        """Runnable jobs of `kinds` (used by the health endpoint and tests)."""
+        ...
+
+
+class JobQueue(JobBoard, Protocol):
+    """The jobs table (C2): enqueue for the worker, claim with SKIP LOCKED."""
 
     async def claim(
         self,
@@ -214,7 +226,3 @@ class JobQueue(Protocol):
     async def fail(
         self, job_id: uuid.UUID, *, attempts: int, retry_at: datetime, error: str
     ) -> bool: ...
-
-    async def queue_depth(self, kinds: tuple[str, ...]) -> int:
-        """Runnable jobs of `kinds` (used by the health endpoint and tests)."""
-        ...

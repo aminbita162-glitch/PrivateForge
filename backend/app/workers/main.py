@@ -22,7 +22,7 @@ import signal
 import threading
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import FrameType
 from typing import Final
@@ -47,11 +47,12 @@ from app.services.files.store import JOB_PROCESS
 from app.services.files.vault import Vault
 from app.services.privacy.redaction import Redactor
 from app.services.privacy.startup import build_engine
-from app.workers.embed import Embedder, QuestionServer, alone
+from app.workers.embed import Embedder, QuestionServer, alone, one_at_a_time
 from app.workers.embedhost import EncoderHost
 from app.workers.process import FileProcessor
 from app.workers.purge import build_handlers
 from app.workers.queue import Handler, WorkerLoop
+from app.workers.tempfiles import FileServer
 
 HEARTBEAT_PATH: Final = Path("/run/pf-worker/heartbeat")
 HEARTBEAT_INTERVAL_S: Final = 10.0
@@ -118,6 +119,8 @@ class WorkerParts:
     engine: AsyncEngine
     #: None when no embedding model is configured.
     encoder: EncoderHost | None
+    #: Files of temporary chats.
+    files: FileServer
 
 
 def build_parts(settings: Settings, clock: Clock) -> WorkerParts:
@@ -134,12 +137,24 @@ def build_parts(settings: Settings, clock: Clock) -> WorkerParts:
         detector=detect_mime,
         second_engine=settings.ocr_second_engine,
     )
-    handlers: dict[str, Handler] = {**build_handlers(vault), JOB_PROCESS: process}
     encoder: EncoderHost | None = None
     if settings.embedding_model is not None:
         encoder = EncoderHost(settings.embedding_model, settings.embedding_dir)
+    memory = asyncio.Lock()
+
+    def guarded(handler: Handler) -> Handler:
+        """One file at a time, from the queue or from a temporary chat, and without the model."""
+        return one_at_a_time(memory, handler if encoder is None else alone(encoder, handler))
+
+    handlers: dict[str, Handler] = {**build_handlers(vault), JOB_PROCESS: guarded(process)}
+    if encoder is not None:
         handlers |= Embedder(encoder, SqlVectorStore(engine)).handlers()
-        handlers[JOB_PROCESS] = alone(encoder, process)
+    files = FileServer(
+        settings.temporary_socket,
+        lambda vault, documents: guarded(replace(process, vault=vault, documents=documents)),
+        clock,
+        new_id,
+    )
     loop = WorkerLoop(
         queue=SqlJobQueue(engine),
         files=SqlFileStore(engine),
@@ -150,7 +165,7 @@ def build_parts(settings: Settings, clock: Clock) -> WorkerParts:
         new_id=new_id,
         worker_name=f"{os.uname().nodename}:{uuid.uuid4().hex[:8]}",
     )
-    return WorkerParts(loop, manager, engine, encoder)
+    return WorkerParts(loop, manager, engine, encoder, files)
 
 
 async def run_queue(settings: Settings, clock: Clock) -> int:
@@ -168,11 +183,13 @@ async def run_queue(settings: Settings, clock: Clock) -> int:
     try:
         if questions is not None:
             await questions.start()
+        await parts.files.start()
         if await wait_for_keys(parts.manager, stop, asyncio.sleep):
             await parts.loop.run(stop)
         return 0
     finally:
         beating.cancel()
+        await parts.files.stop()
         if questions is not None:
             await questions.stop()
         if parts.encoder is not None:

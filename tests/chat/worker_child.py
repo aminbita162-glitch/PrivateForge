@@ -21,7 +21,7 @@ from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.uuid7 import new_id
 from app.services.files.scan import BlocklistScanner
-from app.services.files.store import JOB_PROCESS
+from app.services.files.store import JOB_PROCESS, DocumentStore
 from app.services.files.vault import Vault
 from app.services.privacy.engine import PrivacyEngine
 from app.services.privacy.redaction import Redactor
@@ -65,10 +65,11 @@ def processor(
     vault: Vault,
     detector: Callable[[bytes], str],
     sandbox: Sandbox = stand_in,
+    documents: DocumentStore | None = None,
 ) -> FileProcessor:
     return FileProcessor(
         vault=vault,
-        documents=SqlDocumentStore(engine),
+        documents=documents or SqlDocumentStore(engine),
         redactor=Redactor(PrivacyEngine(default_ruleset()), b"p" * 32),
         scanner=BlocklistScanner(),
         detector=detector,

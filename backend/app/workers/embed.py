@@ -108,6 +108,16 @@ def alone(host: EncoderHost, handler: Handler) -> Handler:
     return run
 
 
+def one_at_a_time(lock: asyncio.Lock, handler: Handler) -> Handler:
+    """Two pictures at once would not fit into the memory of the worker."""
+
+    async def run(context: JobContext) -> None:
+        async with lock:
+            await handler(context)
+
+    return run
+
+
 class QuestionServer:
     """Answers app.services.rag.questions; the socket is on a tmpfs that only both services see."""
 

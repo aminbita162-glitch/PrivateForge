@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api.deps import Auth, CurrentPrincipal, require_csrf, require_unlocked
 from app.api.sse import EventStream
+from app.api.temporary import temporary_chat, temporary_chats
 from app.api.v1 import API_PREFIX
 from app.core.errors import ApiError
 from app.services.auth.service import ReauthScope
@@ -33,9 +34,14 @@ IdempotencyKey = Annotated[
 
 
 def chat_service(
-    request: Request, _unlocked: Annotated[None, Depends(require_unlocked)]
+    request: Request,
+    _unlocked: Annotated[None, Depends(require_unlocked)],
+    principal: CurrentPrincipal,
 ) -> ChatService:
-    """The process chat service; 503 without a database."""
+    """The service of the temporary chat in the path, else the process service (503 without)."""
+    temporary = temporary_chat(request, principal.user.id)
+    if temporary is not None:
+        return temporary.chat
     service = request.app.state.chat
     if not isinstance(service, ChatService):
         raise ApiError(503, "SERVICE_UNAVAILABLE")
@@ -71,6 +77,15 @@ class ConversationBody(_Body):
     sensitivity: Literal["PUBLIC", "SENSITIVE", "LOCAL_ONLY"] | None = None
     model_profile_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
+    #: Never stored: it ends with the tab, after 30 minutes without a request or a restart.
+    temporary: bool = False
+
+    @model_validator(mode="after")
+    def _temporary_without_project(self) -> Self:
+        if self.temporary and self.project_id is not None:
+            msg = "a temporary chat has no project"
+            raise ValueError(msg)
+        return self
 
 
 class ConversationPatch(_Body):
@@ -208,8 +223,19 @@ async def models(request: Request, _chat: Chat, _principal: CurrentPrincipal) ->
 
 @router.post("/conversations", dependencies=_CSRF, status_code=201)
 async def create_conversation(
-    body: ConversationBody, chat: Chat, principal: CurrentPrincipal
+    body: ConversationBody, request: Request, chat: Chat, principal: CurrentPrincipal
 ) -> ConversationItem:
+    if body.temporary:
+        chats = temporary_chats(request)
+        if chats is None:
+            raise ApiError(503, "SERVICE_UNAVAILABLE")
+        made = await chats.create(
+            principal.user.id,
+            title=body.title,
+            sensitivity=body.sensitivity,
+            profile_id=body.model_profile_id,
+        )
+        return _conversation(made)
     view = await chat.conversations.create(
         principal.user.id,
         title=body.title,
@@ -244,8 +270,13 @@ async def update_conversation(
 
 @router.delete("/conversations/{conversation_id}", dependencies=_CSRF, status_code=204)
 async def delete_conversation(
-    conversation_id: uuid.UUID, chat: Chat, principal: CurrentPrincipal
+    conversation_id: uuid.UUID, request: Request, chat: Chat, principal: CurrentPrincipal
 ) -> None:
+    """A temporary chat is gone for good; others are marked and purged later."""
+    chats = temporary_chats(request)
+    if chats is not None and temporary_chat(request, principal.user.id) is not None:
+        await chats.drop(conversation_id)
+        return
     await chat.delete_conversation(principal.user.id, conversation_id)
 
 

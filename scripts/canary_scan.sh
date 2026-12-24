@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Canary scan (Phase 5 D5, gates G03/A4 [D]): nothing readable leaves the
 # service layer. Synthetic canary strings are inserted through the crypto
-# layer into messages, titles, memory and settings, then the raw database
+# layer into messages, titles, memory, settings, projects and documents, then the raw database
 # (pg_dump plain format inside the postgres container), the collected service
 # logs and the pg_data volume are searched for every canary in UTF-8, UTF-16
 # and base64 form. PASS = zero hits. Canaries are generated at runtime and

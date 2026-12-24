@@ -85,6 +85,8 @@ from app.services.rag.questions import Questions, SocketQuestions
 from app.services.rag.retrieval import Retriever
 from app.services.rag.store import MemoryStore, SearchStore
 from app.services.selftest import SelfTest, database_uses_tls, proxy_reachable
+from app.services.temporary.service import TemporaryChats, TemporaryParts
+from app.services.temporary.worker import SocketFileWorker
 from app.services.usage.budget import BudgetService, BudgetStore
 
 log = structlog.get_logger("app.db")
@@ -224,7 +226,7 @@ def build_chat_stores(
 def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatStores | None) -> None:
     """Put the chat services on app.state; without storage the routes answer 503."""
     app.state.chat = app.state.budget = app.state.profiles = app.state.egress = None
-    app.state.index = app.state.memory = None
+    app.state.index = app.state.memory = app.state.temporary = None
     keys: KeyService | None = app.state.key_manager.keys
     if stores is None or keys is None:
         return
@@ -252,24 +254,45 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
                 clock=clock,
                 new_id=new_id,
             )
-    app.state.chat = ChatService(
-        ChatParts(
-            store=stores.chat,
-            profiles=stores.profiles,
-            budget=budget,
-            keys=keys,
-            registry=ProviderRegistry(settings, openai_factory=partial(build_openai, settings)),
-            gateway=gateway,
-            clock=clock,
-            sleep=asyncio.sleep,
-            jitter=random_jitter,
-            new_id=new_id,
-            background_jobs=settings.background_jobs,
-            attachments=None if stores.attachments is None else stores.attachments(keys),
-            purger=None if stores.purger is None else stores.purger(keys),
-            retriever=retriever,
+    parts = ChatParts(
+        store=stores.chat,
+        profiles=stores.profiles,
+        budget=budget,
+        keys=keys,
+        registry=ProviderRegistry(settings, openai_factory=partial(build_openai, settings)),
+        gateway=gateway,
+        clock=clock,
+        sleep=asyncio.sleep,
+        jitter=random_jitter,
+        new_id=new_id,
+        background_jobs=settings.background_jobs,
+        attachments=None if stores.attachments is None else stores.attachments(keys),
+        purger=None if stores.purger is None else stores.purger(keys),
+        retriever=retriever,
+    )
+    app.state.chat = ChatService(parts)
+    app.state.temporary = TemporaryChats(
+        TemporaryParts(
+            chat=parts,
+            directory=settings.temporary_dir,
+            worker=SocketFileWorker(settings.temporary_socket),
+            detector=detect_mime,
         )
     )
+
+
+def start_background(app: FastAPI) -> list[asyncio.Task[None]]:
+    """The tasks that live as long as the process."""
+    # In the background: without a route the probe may need its whole timeout.
+    tasks = [asyncio.create_task(app.state.selftest.boot())]
+    index: IndexKeeper | None = app.state.index
+    if index is not None:
+        keeping = index.run(app.state.key_manager.is_unlocked, asyncio.sleep)
+        tasks.append(asyncio.create_task(keeping))
+    temporary: TemporaryChats | None = app.state.temporary
+    if temporary is not None:
+        tasks.append(asyncio.create_task(temporary.run(asyncio.sleep)))
+    return tasks
 
 
 def install_files(
@@ -401,18 +424,14 @@ def create_app(
         await app.state.key_manager.start()
         # The workers load their models in the background; until then sends get 503.
         await asyncio.to_thread(app.state.redactor_pool.start)
-        # In the background: without a route the probe may need its whole timeout.
-        background = [asyncio.create_task(app.state.selftest.boot())]
-        index: IndexKeeper | None = app.state.index
-        if index is not None:
-            background.append(
-                asyncio.create_task(index.run(key_manager.is_unlocked, asyncio.sleep))
-            )
+        background = start_background(app)
         try:
             yield
         finally:
             for task in background:
                 task.cancel()
+            if app.state.temporary is not None:
+                await app.state.temporary.close()
             if app.state.chat is not None:
                 await app.state.chat.shutdown()
             await asyncio.to_thread(app.state.redactor_pool.close)

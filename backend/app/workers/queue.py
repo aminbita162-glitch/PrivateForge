@@ -31,6 +31,7 @@ from app.services.files.store import (
     JOB_RECONCILE,
     JOB_REFRESH,
     FileStore,
+    JobBoard,
     JobQueue,
     JobRecord,
 )
@@ -62,7 +63,7 @@ class JobContext:
     job_id: UUID
     payload: dict[str, JSONValue]
     files: FileStore
-    queue: JobQueue
+    queue: JobBoard
     keys: KeyService
     clock: Clock
     new_id: Callable[[], UUID]

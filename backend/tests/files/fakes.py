@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Final
@@ -13,127 +12,31 @@ from app.services.files.store import (
     JOB_PROCESS,
     JOB_QUEUED,
     JOB_RUNNING,
-    ChunkRecord,
-    DocumentRecord,
-    FileRecord,
     JobRecord,
 )
+from app.services.temporary.stores import RamDocumentStore, RamFileStore
 
 _STALE_AFTER_S: Final = 300.0
 
 
-class MemoryFileStore:
-    """FileStore protocol over a dict; compare-and-set semantics included."""
+class MemoryFileStore(RamFileStore):
+    """The conversations and attachments that exist are what a test says."""
 
     def __init__(self) -> None:
-        self.rows: dict[uuid.UUID, FileRecord] = {}
+        super().__init__()
         self.attached_ids: set[uuid.UUID] = set()
-        self.queued_keys: set[str] = set()
         #: (user, conversation) pairs that exist.
         self.conversations: set[tuple[uuid.UUID, uuid.UUID]] = set()
 
-    async def insert_file(self, row: FileRecord) -> None:
-        self.rows[row.id] = row
-
-    async def file(self, file_id: uuid.UUID) -> FileRecord | None:
-        return self.rows.get(file_id)
-
     async def owns_conversation(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> bool:
         return (user_id, conversation_id) in self.conversations
-
-    async def file_of_user(self, user_id: uuid.UUID, file_id: uuid.UUID) -> FileRecord | None:
-        row = self.rows.get(file_id)
-        return row if row is not None and row.user_id == user_id else None
-
-    async def derived_files(self, file_id: uuid.UUID) -> list[FileRecord]:
-        return [row for row in self.rows.values() if row.derived_from == file_id]
-
-    async def set_scan(
-        self, file_id: uuid.UUID, old: str, new: str, *, engine: str | None = None
-    ) -> bool:
-        row = self.rows.get(file_id)
-        if row is None or row.scan_status != old:
-            return False
-        self.rows[file_id] = replace(row, scan_status=new, scan_engine=engine or row.scan_engine)
-        return True
-
-    async def set_parse(self, file_id: uuid.UUID, old: str, new: str) -> bool:
-        row = self.rows.get(file_id)
-        if row is None or row.parse_status != old:
-            return False
-        self.rows[file_id] = replace(row, parse_status=new)
-        return True
-
-    async def set_ocr_text(self, file_id: uuid.UUID, sealed: Sealed) -> bool:
-        row = self.rows.get(file_id)
-        if row is None:
-            return False
-        self.rows[file_id] = replace(row, ocr_text_enc=sealed)
-        return True
-
-    async def promote_object_key(self, file_id: uuid.UUID, old_key: str, new_key: str) -> bool:
-        row = self.rows.get(file_id)
-        if row is None or row.object_key != old_key or row.scan_status != "PENDING":
-            return False
-        self.rows[file_id] = replace(row, object_key=new_key, scan_status="CLEAN")
-        return True
-
-    async def delete_file(self, file_id: uuid.UUID) -> bool:
-        row = self.rows.pop(file_id, None)
-        if row is not None:
-            self.queued_keys.add(row.object_key)
-        return row is not None
-
-    async def object_keys(self) -> list[str]:
-        return [row.object_key for row in self.rows.values()]
-
-    async def purge_queue(self, limit: int) -> list[str]:
-        return sorted(self.queued_keys)[:limit]
-
-    async def purged(self, object_keys: list[str]) -> None:
-        self.queued_keys.difference_update(object_keys)
-
-    async def pending_files(self, older_than: datetime) -> list[FileRecord]:
-        return [
-            row
-            for row in self.rows.values()
-            if "PENDING" in (row.scan_status, row.parse_status) and row.created_at < older_than
-        ]
 
     async def attached(self, file_id: uuid.UUID) -> bool:
         return file_id in self.attached_ids
 
 
-class MemoryDocumentStore:
-    """DocumentStore protocol over lists; status moves by compare-and-set."""
-
-    def __init__(self) -> None:
-        self.documents: dict[uuid.UUID, DocumentRecord] = {}
-        self.chunks: list[ChunkRecord] = []
-
-    async def document_of_file(self, file_id: uuid.UUID) -> DocumentRecord | None:
-        return next((row for row in self.documents.values() if row.file_id == file_id), None)
-
-    async def insert_document(self, row: DocumentRecord) -> None:
-        self.documents[row.id] = row
-
-    async def add_chunks(
-        self, document_id: uuid.UUID, rows: Sequence[ChunkRecord], old: str, new: str
-    ) -> bool:
-        document = self.documents[document_id]
-        if document.status != old:
-            return False
-        self.documents[document_id] = replace(document, status=new)
-        self.chunks += rows
-        return True
-
-    async def chunk_count(self, document_id: uuid.UUID) -> int:
-        return sum(chunk.document_id == document_id for chunk in self.chunks)
-
-    async def chunks_of_file(self, file_id: uuid.UUID, limit: int) -> list[ChunkRecord]:
-        document = await self.document_of_file(file_id)
-        rows = [row for row in self.chunks if document and row.document_id == document.id]
-        return sorted(rows, key=lambda row: row.idx)[:limit]
+class MemoryDocumentStore(RamDocumentStore):
+    """DocumentStore protocol."""
 
 
 class MemoryJobQueue:

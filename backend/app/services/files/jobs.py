@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from app.core.clock import Clock
 from app.core.crypto.columns import ColumnRef, EncryptedJSON, JSONValue
 from app.core.crypto.registry import KeyService
-from app.services.files.store import JobQueue
+from app.services.files.store import JobSink
 
 
 @dataclass(frozen=True)
 class JobSender:
-    queue: JobQueue
+    queue: JobSink
     keys: KeyService
     clock: Clock
     new_id: Callable[[], uuid.UUID]

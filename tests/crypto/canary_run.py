@@ -4,7 +4,8 @@ Run by scripts/canary_scan.sh against the compose stack, never by hand:
 
   insert  initialize the key registry when empty, unlock from PF_KEK_KEYFILE
           and insert synthetic canary strings through the service layer into
-          messages, conversation titles, memory and user settings.
+          messages, conversation titles, memory, user settings, projects and
+          documents (title, chunk and import report; Phase 13).
   clean   remove exactly the rows this run inserted (the conversation delete
           cascades messages, chunks, pseudonyms and the conversation DEKs).
   scan    search targets (the plain-format pg_dump, collected service logs
@@ -29,16 +30,16 @@ from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import delete, insert, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.config import Settings
-from app.core.crypto.columns import ColumnRef, EncryptedJSON, EncryptedText
+from app.core.crypto.columns import ColumnRef, EncryptedJSON, EncryptedText, Sealed
 from app.core.crypto.keys import KekMetaError, kek_from_keyfile, read_keyfile
 from app.core.crypto.registry import KeyService, NotInitializedError
 from app.db.engine import create_db_engine, create_session_factory
 from app.db.keystore import SqlKeyStore
-from app.db.models import Conversation, MemoryItem, Message, User, UserSetting
+from app.db.models import Conversation, MemoryItem, Message, User, UserSetting, metadata
 from app.db.uuid7 import new_id
 
 #: Files are scanned in chunks with an overlap larger than any search pattern.
@@ -188,6 +189,82 @@ async def _insert_rows(service: KeyService, engine: AsyncEngine, record: dict[st
     )
 
 
+async def _insert_library(service: KeyService, engine: AsyncEngine, record: dict[str, Any]) -> None:
+    """A project and a document of an imported repository (Phase 13)."""
+    user_id, dek_id = UUID(record["user_id"]), service.active_global()
+    project_id, file_id, document_id, chunk_id = (new_id() for _ in range(4))
+    canaries = {
+        name: _canary(name.replace("_", "-"))
+        for name in ("project", "instructions", "file_name", "document", "chunk", "report")
+    }
+
+    async def sealed(table: str, column: str, row_id: UUID, name: str) -> Sealed:
+        ref = ColumnRef(table, column, row_id, dek_id)
+        return await EncryptedText.seal(service, ref, canaries[name])
+
+    report_ref = ColumnRef("files", "ocr_text_enc", file_id, dek_id)
+    rows: list[tuple[str, dict[str, object]]] = [
+        (
+            "projects",
+            {
+                "id": project_id,
+                "user_id": user_id,
+                "name_enc": await sealed("projects", "name_enc", project_id, "project"),
+                "instructions_enc": await sealed(
+                    "projects", "instructions_enc", project_id, "instructions"
+                ),
+            },
+        ),
+        (
+            "files",
+            {
+                "id": file_id,
+                "user_id": user_id,
+                "key_scope": "user_global",
+                "object_key": f"q/canary-{file_id.hex}",
+                "sha256": bytes(32),
+                "mime": "application/zip",
+                "size": 1,
+                "original_name_enc": await sealed(
+                    "files", "original_name_enc", file_id, "file_name"
+                ),
+                "scan_status": "CLEAN",
+                "scan_engine": "canary",
+                "parse_status": "COMPLETED",
+                "ocr_text_enc": await EncryptedJSON.seal(
+                    service, report_ref, {"secret_files": [canaries["report"]]}
+                ),
+            },
+        ),
+        (
+            "documents",
+            {
+                "id": document_id,
+                "user_id": user_id,
+                "file_id": file_id,
+                "title_enc": await sealed("documents", "title_enc", document_id, "document"),
+                "status": "READY",
+            },
+        ),
+        ("project_files", {"project_id": project_id, "document_id": document_id}),
+        (
+            "doc_chunks",
+            {
+                "id": chunk_id,
+                "document_id": document_id,
+                "idx": 0,
+                "text_enc": await sealed("doc_chunks", "text_enc", chunk_id, "chunk"),
+                "meta": {"map": True},
+            },
+        ),
+    ]
+    async with engine.begin() as conn:
+        for table, values in rows:
+            await conn.execute(insert(metadata.tables[table]).values(values))
+    record["project_id"], record["file_id"] = str(project_id), str(file_id)
+    record["canaries"] |= canaries
+
+
 async def cmd_insert(settings: Settings, tokens_path: Path) -> int:
     """Unlock the key registry (initializing it once) and insert canaries."""
     if settings.kek_keyfile is None:
@@ -210,12 +287,14 @@ async def cmd_insert(settings: Settings, tokens_path: Path) -> int:
             await service.initialize(bytes(kek_from_keyfile(read_keyfile(settings.kek_keyfile))))
             await service.unlock(kek_from_keyfile(read_keyfile(settings.kek_keyfile)))
         await _insert_rows(service, engine, record)
+        await _insert_library(service, engine, record)
         await service.flush_counts(force=True)
     finally:
         service.lock()
         await engine.dispose()
     _write_tokens(tokens_path, record)
-    _out("canary insert: inserted 4 canary values through the service layer")
+    count = len(record["canaries"])
+    _out(f"canary insert: inserted {count} canary values through the service layer")
     return 0
 
 
@@ -228,6 +307,9 @@ async def cmd_clean(settings: Settings, tokens_path: Path) -> int:
     engine = create_db_engine(settings)
     try:
         async with engine.begin() as conn:
+            for table, key in (("files", "file_id"), ("projects", "project_id")):
+                rows = metadata.tables[table]
+                await conn.execute(delete(rows).where(rows.c.id == UUID(record[key])))
             await conn.execute(text("DELETE FROM memory_items WHERE id = :m"), {"m": memory_id})
             await conn.execute(text("DELETE FROM user_settings WHERE user_id = :u"), {"u": user_id})
             await conn.execute(
