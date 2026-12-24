@@ -61,6 +61,19 @@ BLACK, WHITE = (0, 0, 0), (255, 255, 255)
         ("a1B2c3D4e5F6g7", 99, True),
         ("0123456789ab", 99, True),
         ("ab12cd34", 95, False),
+        # An AWS key that lost one character, also behind the name of its variable.
+        ("AKIA" + "QVEXHDKOQGULYWZ", 99, True),
+        ("AWS_ACCESS_KEY_ID=AKIA" + "QVEXHDKOQGULYWZ", 92, True),
+        ("AWS_SECRET_ACCESS_KEY", 95, False),
+        ("CONFIGURATION", 95, False),
+        # Random passwords without a digit, and names that only look a little like them.
+        ("xWWBtog#!QYydEGJ!r", 92, True),
+        ("qWeRTyuPLkjHGfdSAz", 92, True),
+        ("KeyService.unlock()", 95, False),
+        ("JavaScript/TypeScript", 95, False),
+        ("ConversationPurger", 95, False),
+        ("Re-Authentication:", 95, False),
+        ("Vazirmatn-Regular.ttf", 95, False),
         ("ab12cd34", 69, True),
         ("ab12cd3", 10, False),
     ],
@@ -115,6 +128,14 @@ async def test_a_secret_that_was_read_in_pieces_is_hidden_as_a_whole() -> None:
     found = await assess([reading(*pieces)], find)
     assert {pixel(found, x) for x in (80, 115, 135, 190, 245, 260, 290)} == {BLACK}
     assert pixel(found, 370) == WHITE
+
+
+async def test_the_rest_of_a_well_read_secret_goes_with_it() -> None:
+    """The OCR saw a blank inside the token; the second half alone would look harmless."""
+    line = word("token gho_YZijr4vqyPOinwvXA7tFwrLH ZUiGtbotLWq and more text", 0, 590)
+    found = await assess([reading(line, engine="rapidocr")], find)
+    assert {pixel(found, x) for x in range(70, 460, 10)} == {BLACK}
+    assert pixel(found, 15) == pixel(found, 560) == WHITE
 
 
 async def test_a_line_that_the_other_engine_reads_right_to_left_is_hidden_whole() -> None:

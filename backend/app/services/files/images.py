@@ -42,6 +42,15 @@ _CLASSES: Final = (
     re.compile(r"[^\w\s]"),
 )
 _HEX: Final = re.compile(r"[0-9a-fA-F]{12,}")
+#: Keys of capitals and digits have a fixed length (AWS: 20). One character lost by the OCR
+#: breaks their rule, and a key without digits has too few classes for the test above.
+_CAPITALS: Final = re.compile(r"[A-Z0-9]{16,}")
+#: A password needs no digit. Two shapes that words and names in code do not have: a symbol
+#: between letters, and letters that change their case at least once in every CASE_RUN.
+_INNER_SYMBOL: Final = re.compile(r"[^\W_][!#$%^&*+=?~|]+[^\W_]")
+_LETTERS: Final = re.compile(r"[A-Za-z]{12,}")
+_CASE_CHANGE: Final = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[a-z])")
+CASE_RUN: Final = 3
 _RTL: Final = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")
 _TOKEN: Final = re.compile(r"\S+")
 #: Credentials in an address. OCR breaks the text apart and misreads the "@", so everything
@@ -132,12 +141,19 @@ def is_candidate(token: str, confidence: float) -> bool:
     """High-entropy, serial or long-number shape (C8 step 5)."""
     digits = sum(char.isdigit() for char in token)
     classes = sum(bool(pattern.search(token)) for pattern in _CLASSES)
-    if digits >= LONG_NUMBER or _HEX.search(token):
+    if digits >= LONG_NUMBER or _HEX.search(token) or _CAPITALS.search(token):
         return True
-    if len(token) >= STRONG_LENGTH and classes >= STRONG_CLASSES and digits:
+    mixed = len(token) >= STRONG_LENGTH and classes >= STRONG_CLASSES
+    if mixed and (digits or _INNER_SYMBOL.search(token)):
+        return True
+    if any(_is_scrambled(run) for run in _LETTERS.findall(token)):
         return True
     badly_read = confidence < MIN_WORD_CONFIDENCE and len(token) >= CANDIDATE_LENGTH
     return badly_read and (classes > 1 or digits > 0)
+
+
+def _is_scrambled(letters: str) -> bool:
+    return len(_CASE_CHANGE.findall(letters)) * CASE_RUN >= len(letters)
 
 
 async def assess(readings: Sequence[Reading], find: FindSpans) -> Assessment:
@@ -161,6 +177,7 @@ async def assess(readings: Sequence[Reading], find: FindSpans) -> Assessment:
         ]
         spans = await find(text)
         spans = resolve(text, [*spans, *_suspicious(text, places, known)])
+        spans = resolve(text, [*spans, *_rests(text, places, spans)])
         kinds: Counter[str] = Counter()
         for span in spans:
             kinds[span.kind] += 1
@@ -208,11 +225,7 @@ def _suspicious(
         for match in _URL_LOGIN.finditer(text)
     ]
     begins = {id(word): start for start, _, word in places}
-    tokens = [
-        (start + match.start(), start + match.end(), word)
-        for start, _, word in places
-        for match in _TOKEN.finditer(word.text)
-    ]
+    tokens = _tokens(places)
     for index, (start, end, word) in enumerate(tokens):
         badly_read = word.confidence < MIN_WORD_CONFIDENCE
         begin = begins[id(word)]
@@ -232,6 +245,45 @@ def _suspicious(
         first, last = tokens[left][0], tokens[right][1]
         found.append(Span(first, last, SUSPICIOUS, SpanClass.S, text[first:last]))
     return found
+
+
+def _tokens(places: Sequence[tuple[int, int, Word]]) -> list[tuple[int, int, Word]]:
+    return [
+        (start + match.start(), start + match.end(), word)
+        for start, _, word in places
+        for match in _TOKEN.finditer(word.text)
+    ]
+
+
+def _rests(text: str, places: Sequence[tuple[int, int, Word]], spans: Sequence[Span]) -> list[Span]:
+    """What is left of a secret in which the OCR saw a blank: the pieces next to it."""
+    tokens = _tokens(places)
+    found: list[tuple[int, int]] = []
+    for span in spans:
+        if span.span_class is not SpanClass.S:
+            continue
+        held = [
+            i for i, (start, end, _) in enumerate(tokens) if span.start < end and start < span.end
+        ]
+        if not held:
+            continue
+        first, last = held[0], held[-1]
+        found.append((span.end, tokens[last][1]))
+        line = tokens[last][2].line
+        for index in range(last + 1, len(tokens)):
+            if not _is_fragment(text, tokens[index], line):
+                break
+            found.append(tokens[index][:2])
+        line = tokens[first][2].line
+        for index in range(first - 1, -1, -1):
+            if not _is_fragment(text, tokens[index], line):
+                break
+            found.append(tokens[index][:2])
+    return [
+        Span(start, end, SUSPICIOUS, SpanClass.S, text[start:end])
+        for start, end in sorted(set(found))
+        if start < end
+    ]
 
 
 def _is_fragment(text: str, token: tuple[int, int, Word], line: int) -> bool:
