@@ -33,7 +33,7 @@ class EmbeddingModel:
 
 BGE_M3: Final = EmbeddingModel("bge-m3-int8", "cls", 0.45)
 E5_LARGE: Final = EmbeddingModel(
-    "multilingual-e5-large-int8", "mean", 0.78, "query: ", "passage: ", max_tokens=512
+    "multilingual-e5-large-int8", "mean", 0.76, "query: ", "passage: ", max_tokens=512
 )
 #: Deterministic vectors from words and letters, for tests and CI; refused in production.
 FAKE: Final = EmbeddingModel("fake-1024", "mean", 0.1)

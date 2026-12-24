@@ -177,5 +177,6 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | en_core_web_lg | 3.8.0 | benchmark candidate only (ADR-028); in no image | MIT | 9 |
 | tessdata_fast eng, fas | 4.1.0 | language data of OCR engine 1, `/opt/tessdata` in the worker image | Apache-2.0 | 12 |
 | bge-m3 int8 (ONNX) | Xenova/bge-m3 commit `4de13258303883538bd53b696b452bf8099f0858` | embedding model and tokenizer of BAAI/bge-m3 (ADR-030); mounted into the worker, in no image | MIT | 13 |
+| multilingual-e5-large int8 (ONNX) | Xenova/multilingual-e5-large commit `00fc3aeb3dbb95842de2ac1961d33c6319acf57b` | alternative embedding model and tokenizer of intfloat/multilingual-e5-large (ADR-030); in no image | MIT | 13 |
 | DejaVu Sans Mono | 2.37 | renders the synthetic OCR corpus (`scripts/fetch_fonts.sh`); in no image | Bitstream Vera (permissive) | 12 |
 | Vazirmatn Regular | 33.003 | renders the Persian part of the OCR corpus; in no image | SIL OFL 1.1 (KG-042) | 12 |

@@ -133,3 +133,14 @@ Maps each requirement / gate to its implementation and its test or check.
 | D8 files in the UI | 12 | frontend/src/features/chat/{Attachments,ApprovalCard}.tsx, hooks/useAttachments.ts, lib/files.ts | frontend/tests/files.test.tsx, e2e 11-files | |
 | G33 purge (D9) | 12 | backend/app/services/files/purge.py, POST /admin/purge, pfctl purge-conversation | tests/chat/test_files_sql.py; e2e 11-files | lexical index: Phase 13 |
 | A3 with images | 12 | tests/net/local_only_scenarios.py (image_text, image_original) | CI job local-only | real host: L-06 |
+| D1 embedding model (ADR-030) | 13 | backend/app/services/rag/embedding.py, app/workers/{encoder,embedhost,embed,splitmodel}.py, scripts/{fetch_models,rag_eval}.sh | backend/tests/rag/{test_embedding,test_splitmodel}.py, tests/chat/test_rag_sql.py; nightly.yml job embedding | KG-046 |
+| D2 lexical index, V13 (ADR-029) | 13 | backend/app/services/rag/{analyzer,lexical,index}.py | backend/tests/rag/{test_analyzer,test_lexical,test_retrieval}.py; scripts/bench_lexical.py | |
+| D3 hybrid retrieval, citations, Recall@6 | 13 | backend/app/services/rag/retrieval.py, app/services/chat/service.py | backend/tests/rag/{test_retrieval,test_golden}.py, tests/chat/test_grounding.py; scripts/rag_eval.sh (nightly) | own documents: M-03 |
+| D4 memory | 13 | backend/app/services/rag/memory.py, app/api/v1/memory.py | backend/tests/rag/test_memory.py, tests/chat_api/test_memory_routes.py; e2e 12-library | |
+| D5 projects, sensitivity floor | 13 | backend/app/services/projects/, app/api/v1/projects.py, app/services/chat/conversations.py | backend/tests/projects/test_projects.py, tests/chat/test_projects_sql.py; e2e 12-library | |
+| D6 repository import, coding mode | 13 | backend/app/services/files/repository.py, app/workers/repotask.py | backend/tests/files/test_repository.py, tests/chat/test_projects_sql.py; e2e 12-library | |
+| D7 Temporary Chat gate | 13 | backend/app/services/temporary/, app/workers/tempfiles.py, frontend/src/features/chat/temporary.ts | backend/tests/temporary/, tests/chat/test_temporary_sql.py; e2e 12-library | |
+| D8 search in titles and messages | 13 | backend/app/services/rag/index.py, GET /search | tests/chat/test_rag_sql.py | |
+| D9 pages for memory, documents, projects; citations and diffs | 13 | frontend/src/features/library/, components/CodeBlock.tsx, lib/citations.ts | frontend/tests/library.test.tsx, e2e 06-a11y, 12-library | |
+| A9 injection_50 through retrieval | 13 | backend/app/services/rag/retrieval.py (ground), app/services/files/attachments.py (wrap) | backend/tests/chat/{test_injection,test_grounding}.py | |
+| G33 purge of index and vectors; G03 with projects and documents | 13 | backend/app/services/rag/index.py, tests/crypto/canary_run.py | tests/chat/test_rag_sql.py, scripts/canary_scan.sh | |

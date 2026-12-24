@@ -59,6 +59,15 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | Positive control | The provider mock has the address 203.0.113.10 (documentation range, not private), so the permitted SENSITIVE send passes the same filter and must be seen; otherwise the test fails. Nothing leaves the host. |
 | CH-5 | The model server is killed during the capture: PROVIDER_UNAVAILABLE, 0 packets, 0 requests at the provider mock, no new `egress_audit` row. |
 
+## Phase 13 verification notes
+
+| Item | Result |
+| --- | --- |
+| Recall@6 (C9, D10) | Synthetic golden set, 40 questions of which 16 in Persian script: 1.000 with bge-m3 through the hybrid search (`scripts/rag_eval.sh`, 2026-12-24; nightly from now on). The push pipeline checks >= 0.8 with the fake model. |
+| Memory of the worker with the real model | `rag_limits.py` with the limits of the service: PASS, peak 962 MB with file cache of 1073 MB. With the weights inside of the model file the same check fails (process killed), see ADR-030. |
+| Temporary Chat gate | Only `egress_audit`, `usage_ledger` and `budget_state` get rows, none with content or an id of the chat, and no file is left after the end (`tests/chat/test_temporary_sql.py`). |
+| Canary (G03) | 10 values, projects and documents of an imported repository included: 0 hits in dump, logs and volume. |
+
 ## Host-class gates ([L] / [M])
 
 | ID | Gate | Phase | Status | Owner instructions |
@@ -70,3 +79,4 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | L-05 | Argon2id password verification takes 250-500 ms on the target host (C4: m=64 MiB, t=3, p=4) | 6 | PENDING | DEV value (Apple silicon, backend container, 2026-12-22): 19 ms (best of 10), below the range; the C4 parameters are fixed and were not changed. On the production host, with the stack up, run `docker compose --profile core exec -T backend python -c "import timeit; from app.services.auth.passwords import Hasher; h = Hasher(); print(min(timeit.repeat(lambda: h._verify(h.dummy_hash, 'x'), number=1, repeat=10)))"` (seconds) and record the value here. Outside 0.25-0.5 s, the owner decides whether C4 gets other parameters. |
 | M-01 | Contract test of the OpenAI adapter against the real API (V9, Phase 7 D6) | 7 | PENDING | Write the real key to `run/secrets/openai_api_key` (RB-01; group 10100, mode 0440), start the stack with `scripts/up.sh`, then run `scripts/contract_openai.sh --responses-model <id> --chat-model <id>` with models that do not reason. It makes 3 calls of at most 16 output tokens and never prints the key. Expected last line: `contract_openai: PASS (3 calls)`. Record date and output here. |
 | M-02 | Platform overhead with the strict bounds (A1, B10 S2: first token p95 <= 150 ms warm, <= 800 ms cold, mock provider) | 7, 17 | PENDING | CI runs the same script with wide bounds (600 ms / 3000 ms) because shared runners are noisy. DEV value (Apple silicon, 2026-12-22): p95 13.6 ms warm, 20.3 ms cold. On the target host, with the stack up: `PF_BENCH_STRICT=1 scripts/net.sh db`; record the `overhead_bench` line here. |
+| M-03 | Recall@6 >= 0.8 on the owner's own documents (C9 quality gate) | 13 | PENDING | Outside of the repository, make a directory with `notes.jsonl` (`{"id": ..., "text": ...}` per line, one passage each) and `questions.jsonl` (`{"text": ..., "note": <id of the passage with the answer>}`), 40 questions or more. With the images built (`scripts/up.sh`), run `scripts/rag_eval.sh --owner DIR`. It has no network while it reads them and prints numbers only. Record date, number of questions and `recall_at_6` here. |
