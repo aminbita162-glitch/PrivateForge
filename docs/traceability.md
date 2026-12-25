@@ -146,9 +146,18 @@ Maps each requirement / gate to its implementation and its test or check.
 | G33 purge of index and vectors; G03 with projects and documents | 13 | backend/app/services/rag/index.py, tests/crypto/canary_run.py | tests/chat/test_rag_sql.py, scripts/canary_scan.sh | |
 | D1 services stt and tts, profile voice (ADR-031) | 14 | infra/voice/, docker-compose.yml, scripts/fetch_models.sh, infra/models.lock | tests/infra/test_voice_profile_policy.py, tests/net/{test_voice_services,voice_image_check}.py; CI net-voice | |
 | D2 POST /voice/transcribe and /voice/speak, masking | 14 | backend/app/services/voice/, app/api/v1/voice.py | backend/tests/voice/, tests/chat/test_voice_sql.py | |
-| D3 glossary as prompt, language auto/fa | 14 | backend/app/services/voice/glossary.py, app/db/settingsstore.py | backend/tests/voice/test_routes.py, tests/chat/test_voice_sql.py | editor: Phase 15 (KG-047) |
+| D3 glossary as prompt, language auto/fa | 14 | backend/app/services/voice/glossary.py, app/db/settingsstore.py | backend/tests/voice/test_routes.py, tests/chat/test_voice_sql.py | editor: Phase 15 D6 |
 | D4 dictation and read-aloud in the chat, local voices only | 14 | frontend/src/lib/voice/, hooks/useDictation.ts, features/chat/{DictationButton,ReadAloudButton}.tsx | frontend/tests/voice.test.ts, e2e 13-voice | own browsers: V10 |
 | D4 no browser speech recognition in the bundle | 14 | scripts/check_bundle_speech.mjs | frontend/tests/bundle-speech.test.ts; CI bundle-test | |
 | D5 benchmarks | 14 | scripts/{bench_stt.py,voice_eval.sh} | tests/net/test_bench_stt.py (plumbing); nightly.yml job voice | V-A1, V-A2 |
 | G37, V-A4 no sound is stored | 14 | scripts/audio_scan.sh, tests/net/audio_scan.py | tests/net/test_audio_scan.py; CI e2e-scan | |
 | E16 for stt and tts | 14 | docker-compose.yml (net_voice) | tests/net/egress_test.sh --require-voice; CI net-egress | |
+| D1 log fields, scrubber, rotation | 15 | backend/app/core/{logging,middleware}.py, scripts/rotate_logs.sh, docs/operations.md | backend/tests/test_logging.py, tests/net/reconcile_test.sh | |
+| G25, A6 no value of the browser suite in a log | 15 | scripts/log_canary.sh, tests/net/log_canary.py | e2e 15-log-canary, tests/net/test_log_canary.py; CI e2e-scan | |
+| D2 /metrics on the internal network | 15 | backend/app/core/metrics.py, app/api/metrics.py, app/services/observability/metrics.py, app/workers/metrics.py | backend/tests/observability/test_metrics.py, tests/net/smoke_test.sh, e2e 05-security | |
+| D2 Prometheus, Loki, Grafana (FULL) | 15 | docker-compose.yml, infra/observability/, scripts/ship_logs.sh | tests/infra/test_observability_policy.py, tests/net/{test_push_logs.py,observe_test.sh}; CI net-observe | KG-049 |
+| D3, G26 alerts | 15 | backend/app/services/observability/, app/cli/alerts.py, scripts/alerts.sh | backend/tests/observability/test_alerts.py (one simulation per alert), tests/chat/test_alerts_sql.py, tests/net/alerts_test.sh | backup and drill: scripts in Phase 16 |
+| D4 usage, budget and quota | 15 | backend/app/api/v1/usage.py, app/services/usage/{periods,budget}.py, frontend/src/features/usage/ | tests/chat/test_settings_sql.py, frontend/tests/admin.test.tsx, e2e 14-admin | |
+| D5 retention with checkpoints | 15 | backend/app/cli/retention.py, app/db/retention.py, app/workers/purge.py | tests/chat/test_retention_sql.py, backend/tests/observability/test_retention.py; CI net-db | |
+| D6 system page, privacy settings | 15 | frontend/src/features/{system,settings}/, backend/app/services/usersettings.py | frontend/tests/admin.test.tsx, backend/tests/chat_api/test_settings_routes.py, e2e 14-admin | |
+| G21 (re-run) | 15 | backend/app/services/privacy/gateway.py | backend/tests/privacy/test_gateway.py, tests/chat/test_privacy_sql.py | |

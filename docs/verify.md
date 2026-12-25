@@ -78,6 +78,16 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | Real models on synthetic speech | `scripts/voice_eval.sh`, 2026-12-25, limits of the services, Linux arm64 container, model `small`: English word error rate 0.017 and real time factor 0.16, Persian 0.645 and 0.26. Every night from now on. The nightly run of that day failed with 0.629 for Persian (bound 0.6). Since then the speech of the benchmark is repeatable and the default model is `large-v3-turbo` (ADR-031): Persian 0.306 and 0.32, English 0.034 and 0.43. |
 | Browser speech recognition | `scripts/check_bundle_speech.mjs` in the step `bundle-test`: no occurrence in 16 files. |
 
+## Phase 15 verification notes
+
+| Item | Result |
+| --- | --- |
+| No content in logs (A6, G25) | `scripts/log_canary.sh` after the whole browser suite: the values that `15-log-canary.spec.ts` sends through every kind of input are in no log of a container and not in the log volume of Squid; the requests that carried them are found first. Job `e2e`. |
+| Alerts (G26) | Every code has a simulation (`test_alerts.py`; a code without one fails). On the running stack `tests/net/alerts_test.sh` plants five events and finds them in the state of the backend, in `run/alerts.log` and at the command of the owner, once each; they end again. Job `net`. |
+| Metrics (S-metrics) | `/metrics` through Caddy is 404, on the internal network it answers. `scripts/net.sh observe`: Prometheus and Loki have the numbers and logs, Grafana reads both, nobody can log in, and all three have no DNS, no direct connection and no proxy. Job `net`. |
+| Egress audit without content (G21, re-run) | `backend/tests/privacy/test_gateway.py` and `tests/chat/test_privacy_sql.py` run with every push. |
+| Retention (D5) | Both chains verify from their checkpoints after a deletion, also while it runs; the application role cannot delete (`tests/chat/test_retention_sql.py`). |
+
 ## Host-class gates ([L] / [M])
 
 | ID | Gate | Phase | Status | Owner instructions |
