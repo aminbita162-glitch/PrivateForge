@@ -7,15 +7,21 @@ object whose bytes are already gone is a success.
 vault.reconcile: heals a crash between a byte copy and its row update. Objects
 that no row names are removed, PENDING files without a job get a new one, and
 files that stay PENDING for more than an hour become ERROR (C8).
+
+retention.cleanup: removes rows that only help to resume or repeat a request (C2).
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
-from typing import Final
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from typing import Final, Protocol
+
+import structlog
 
 from app.services.files.store import (
+    JOB_CLEANUP,
     JOB_PROCESS,
     JOB_PURGE,
     JOB_RECONCILE,
@@ -35,6 +41,22 @@ PENDING_LIMIT: Final = timedelta(hours=1)
 ORPHAN_AGE: Final = timedelta(minutes=10)
 #: Object keys drained per round.
 PURGE_BATCH: Final = 100
+
+log = structlog.get_logger("worker.retention")
+
+
+class Cleaner(Protocol):
+    async def clean(self, now: datetime) -> Mapping[str, int]:
+        """Delete what has expired; numbers by table."""
+        ...
+
+
+def cleanup_handlers(cleaner: Cleaner) -> dict[str, Handler]:
+    async def cleanup(context: JobContext) -> None:
+        removed = await cleaner.clean(context.clock.now())
+        log.info("retention.cleaned", removed=dict(removed))
+
+    return {JOB_CLEANUP: cleanup}
 
 
 def build_handlers(vault: Vault) -> dict[str, Handler]:

@@ -8,11 +8,14 @@ TLS verify-full against the internal CA. Migrations connect as pf_owner
 from __future__ import annotations
 
 import ssl
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Final
 
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
@@ -77,6 +80,17 @@ def create_db_engine(
     else:
         options["poolclass"] = poolclass
     return create_async_engine(db_url_for(settings, user=user or settings.db_user), **options)
+
+
+@asynccontextmanager
+async def snapshot(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
+    """A connection whose queries all see the same moment.
+
+    The verification of a chain reads its checkpoint first and its rows afterwards; without this
+    the retention could remove rows in between, and an intact chain would look broken.
+    """
+    async with engine.connect() as conn:
+        yield await conn.execution_options(isolation_level="REPEATABLE READ")
 
 
 def create_migration_engine(settings: Settings, *, database: str | None = None) -> AsyncEngine:

@@ -23,6 +23,9 @@ JOB_EMBED: Final = "document.embed"
 #: Finds rows without a vector of the configured model.
 JOB_REFRESH: Final = "vectors.refresh"
 
+#: Text parts of finished answers and expired idempotency keys (Phase 15 D5).
+JOB_CLEANUP: Final = "retention.cleanup"
+
 #: jobs.state values (D2): queued, running, done, error.
 JOB_QUEUED: Final = "QUEUED"
 JOB_RUNNING: Final = "RUNNING"

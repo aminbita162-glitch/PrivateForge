@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.core.clock import Clock
 from app.db.advisory import audit_chain_lock
+from app.db.engine import snapshot
 from app.db.models import metadata
 from app.services.audit import (
     CHAIN_AUDIT_LOG,
@@ -100,7 +101,7 @@ class SqlAuditLog:
 
     async def verify(self) -> ChainReport:
         """Verify the chain up to the newest row at the start of the call."""
-        async with self._engine.connect() as conn:
+        async with snapshot(self._engine) as conn:
             verifier = ChainVerifier(await _checkpoint(conn))
             newest = (await conn.execute(select(func.max(_LOG.c.id)))).scalar()
             last = -1

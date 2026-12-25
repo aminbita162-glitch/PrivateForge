@@ -48,6 +48,7 @@ class Action(StrEnum):
     CONVERSATION_PURGED = "conversation.purged"
     BUDGET_TRIPPED = "budget.tripped"
     BUDGET_RESET = "budget.reset"
+    RETENTION_APPLIED = "retention.applied"
     ADMIN_BOOTSTRAP = "admin.bootstrap"
     ADMIN_TOTP_RESET = "admin.totp_reset"
     ADMIN_UNLOCK_ACCOUNT = "admin.unlock_account"

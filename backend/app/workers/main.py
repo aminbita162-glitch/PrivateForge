@@ -39,6 +39,7 @@ from app.core.timing import Sleep, within
 from app.db.engine import create_db_engine
 from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
+from app.db.retention import SqlCleaner
 from app.db.uuid7 import new_id
 from app.db.vectorstore import SqlVectorStore
 from app.services.files.detect import detect_mime
@@ -51,7 +52,7 @@ from app.workers.embed import Embedder, QuestionServer, alone, one_at_a_time
 from app.workers.embedhost import EncoderHost
 from app.workers.metrics import WorkerMetrics
 from app.workers.process import FileProcessor
-from app.workers.purge import build_handlers
+from app.workers.purge import build_handlers, cleanup_handlers
 from app.workers.queue import Handler, WorkerLoop
 from app.workers.tempfiles import FileServer
 
@@ -148,7 +149,11 @@ def build_parts(settings: Settings, clock: Clock) -> WorkerParts:
         """One file at a time, from the queue or from a temporary chat, and without the model."""
         return one_at_a_time(memory, handler if encoder is None else alone(encoder, handler))
 
-    handlers: dict[str, Handler] = {**build_handlers(vault), JOB_PROCESS: guarded(process)}
+    handlers: dict[str, Handler] = {
+        **build_handlers(vault),
+        **cleanup_handlers(SqlCleaner(engine)),
+        JOB_PROCESS: guarded(process),
+    }
     if encoder is not None:
         handlers |= Embedder(encoder, SqlVectorStore(engine)).handlers()
     files = FileServer(

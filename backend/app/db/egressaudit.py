@@ -17,6 +17,7 @@ from app.core.clock import Clock
 from app.core.crypto.keys import UnknownKeyError
 from app.core.crypto.registry import KIND_K_AUDIT, KeyService
 from app.db.advisory import egress_chain_lock
+from app.db.engine import snapshot
 from app.db.models import metadata
 from app.services.privacy.attestation import (
     CHAIN_EGRESS,
@@ -128,7 +129,7 @@ class SqlEgressAudit:
 
     async def page(self, limit: int) -> EgressPage:
         """Verify the whole chain and keep the newest `limit` rows with their marks."""
-        async with self._engine.connect() as conn:
+        async with snapshot(self._engine) as conn:
             verifier = EgressVerifier(self._key, await _checkpoint(conn))
             kept: list[EgressEntry] = []
             async for row in self._rows(conn):

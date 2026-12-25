@@ -26,6 +26,7 @@ from app.core.crypto.registry import KeyService
 from app.core.timing import Sleep, within
 from app.services.files.jobs import JobSender
 from app.services.files.store import (
+    JOB_CLEANUP,
     JOB_DONE,
     JOB_ERROR,
     JOB_RECONCILE,
@@ -45,7 +46,7 @@ POLL_S: Final = 5.0
 #: Interval of the vault reconciliation and of the search for missing vectors.
 RECONCILE_S: Final = 600.0
 #: Queued by the loop itself, as far as there is a handler.
-PERIODIC: Final = (JOB_RECONCILE, JOB_REFRESH)
+PERIODIC: Final = (JOB_RECONCILE, JOB_REFRESH, JOB_CLEANUP)
 #: Maximum attempts before a job lands in ERROR.
 MAX_ATTEMPTS: Final = 5
 #: Exponential backoff base in seconds (30, 60, 120, ...).

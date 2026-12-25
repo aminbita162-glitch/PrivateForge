@@ -1,5 +1,6 @@
 """pfctl entry point: migrate, db-check (Phase 4), key commands (Phase 5), admin/audit (Phase 6),
-models/budget (Phase 7), redact-eval (Phase 9), purge-conversation (Phase 12).
+models/budget (Phase 7), redact-eval (Phase 9), purge-conversation (Phase 12),
+retention and alerts (Phase 15).
 
 argparse only (Typer is not allowed, D3). Migrations run as pf_owner guarded
 by a session-level advisory lock so only one pfctl migrate can run at a time.
@@ -39,6 +40,12 @@ from app.cli.keys import (
 from app.cli.ops import OPS_COMMANDS, OpsContext, add_ops_commands, run_ops_command
 from app.cli.privacy import PRIVACY_COMMANDS, add_privacy_commands, run_privacy_command
 from app.cli.purge import PURGE_COMMANDS, PurgeContext, add_purge_commands, run_purge_command
+from app.cli.retention import (
+    RETENTION_COMMANDS,
+    RetentionContext,
+    add_retention_commands,
+    run_retention_command,
+)
 from app.core.clock import SystemClock
 from app.core.config import Settings
 from app.core.crypto.keys import KeysLockedError
@@ -56,6 +63,7 @@ from app.db.filestore import SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.models import AUDIT_INSERT_ONLY, metadata
 from app.db.profilestore import SqlProfileStore
+from app.db.retention import SqlRetention
 from app.db.uuid7 import new_id
 from app.services.files.jobs import JobSender
 from app.services.files.purge import ConversationPurger
@@ -88,6 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_ops_commands(subparsers)
     add_privacy_commands(subparsers)
     add_purge_commands(subparsers)
+    add_retention_commands(subparsers)
     return parser
 
 
@@ -317,20 +326,40 @@ async def cmd_purge(args: argparse.Namespace, settings: Settings) -> int:
         await engine.dispose()
 
 
+async def cmd_retention(args: argparse.Namespace, settings: Settings) -> int:
+    """Phase 15 retention: reads as pf_app, deletes as pf_owner."""
+    clock = SystemClock()
+    configure_logging(stream=sys.stderr, clock=clock)
+    engine = create_db_engine(settings)
+    owner = create_db_engine(settings, user=MIGRATION_USER)
+    try:
+        ctx = RetentionContext(
+            retention=SqlRetention(owner, clock),
+            audit=SqlAuditLog(engine, clock).verify,
+            egress=partial(_verify_egress, settings, engine),
+        )
+        return await run_retention_command(args, ctx)
+    finally:
+        await owner.dispose()
+        await engine.dispose()
+
+
 async def _dispatch(args: argparse.Namespace) -> int:
     settings = Settings()
     if args.command == "migrate":
         return await cmd_migrate(settings)
     if args.command == "db-check":
         return await cmd_db_check(settings)
-    if args.command in KEY_COMMANDS:
-        return await cmd_keys(args, settings)
-    if args.command in ADMIN_COMMANDS:
-        return await cmd_admin(args, settings)
-    if args.command in OPS_COMMANDS:
-        return await cmd_ops(args, settings)
-    if args.command in PURGE_COMMANDS:
-        return await cmd_purge(args, settings)
+    groups = (
+        (KEY_COMMANDS, cmd_keys),
+        (ADMIN_COMMANDS, cmd_admin),
+        (OPS_COMMANDS, cmd_ops),
+        (PURGE_COMMANDS, cmd_purge),
+        (RETENTION_COMMANDS, cmd_retention),
+    )
+    for commands, run in groups:
+        if args.command in commands:
+            return await run(args, settings)
     msg = f"unknown command: {args.command}"
     raise ValueError(msg)
 
