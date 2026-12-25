@@ -17,7 +17,7 @@ sql() {
     --no-align -v ON_ERROR_STOP=1 --username postgres --dbname pf -c "$1"
 }
 cleanup() {
-  sql "DELETE FROM egress_audit WHERE model_id = 'alerts-test';
+  sql "DELETE FROM egress_audit WHERE model_id IN ('alerts-test', 'alerts-base');
        DELETE FROM budget_state WHERE \"window\" = 'trip:honeytoken'" >/dev/null || true
   docker compose --profile core start backend >/dev/null 2>&1 || true
   rm -rf "$tmp"
@@ -44,6 +44,11 @@ printf '%s\n' "\$#" "\$@" >>"$tmp/calls"
 EOF
 chmod 0755 "$tmp" "$tmp/notify"
 as_root rm -rf run/alerts.log run/alerts/state.json
+# Tunnels of earlier network tests have no row; these rows make the starting point equal.
+tunnels="$(docker compose --profile core exec -T egress-gateway sh -c 'cat /var/log/squid/access.log*' |
+  awk '$3 == "backend" && $4 == "CONNECT" && $6 == "200"' | wc -l | tr -d ' ')"
+sql "INSERT INTO egress_audit (ts, provider, model_id, status)
+     SELECT now() - interval '2 hours', 'openai', 'alerts-base', 'ALLOWED' FROM generate_series(1, $tunnels)" >/dev/null
 
 run 0
 for code in RECONCILIATION_MISMATCH CIRCUIT_OPEN HONEYTOKEN_FAILED BACKUP_FAILED; do
