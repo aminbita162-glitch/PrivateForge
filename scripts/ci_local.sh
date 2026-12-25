@@ -90,6 +90,7 @@ run_step net-voice scripts/net.sh voice
 run_step net-nft scripts/net.sh nft
 run_step net-egress scripts/net.sh egress
 run_step net-smoke scripts/net.sh smoke
+run_step net-observe scripts/net.sh observe
 run_step net-db scripts/net.sh db
 run_step net-ocr scripts/ocr_eval.sh --every 5
 run_step net-canary scripts/canary_scan.sh

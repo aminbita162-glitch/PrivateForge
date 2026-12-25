@@ -1,0 +1,42 @@
+# Loki of the FULL profile (Phase 15 D2): one process, files on its own volume, reports to nobody.
+# scripts/ship_logs.sh brings the logs; they are kept for 30 days like those of the engine.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  log_level: warn
+
+analytics:
+  reporting_enabled: false
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+limits_config:
+  retention_period: 720h
+  ingestion_rate_mb: 16
+  ingestion_burst_size_mb: 32

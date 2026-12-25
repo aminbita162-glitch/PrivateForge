@@ -1,0 +1,10 @@
+# The one dashboard of Grafana (Phase 15 D2); it is changed here, not in the browser.
+apiVersion: 1
+
+providers:
+  - name: privateforge
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/pf/dashboards

@@ -166,6 +166,8 @@ jobs:
         run: scripts/net.sh egress # parity:net-egress
       - name: Smoke test through the published port (G36)
         run: scripts/net.sh smoke # parity:net-smoke
+      - name: Prometheus, Loki and Grafana read the stack and have no way out
+        run: scripts/net.sh observe # parity:net-observe
       - name: Database schema and migrations (G32, V4)
         run: scripts/net.sh db # parity:net-db
       - name: Secrets in screenshots on a part of the OCR corpus (G20)

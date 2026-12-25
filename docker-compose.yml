@@ -305,6 +305,100 @@ services:
       retries: 6
       start_period: 30s
 
+  # Numbers and logs over time (Phase 15 D2), FULL profile. None of the three has a secret, a
+  # published port or a way out; all of them have their reports to the maker switched off.
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    profiles: ["full"]
+    user: "65534:65534"
+    read_only: true
+    mem_limit: 512m
+    cpus: 1.0
+    command:
+      - --config.file=/etc/pf/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/pf/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    tmpfs:
+      - /tmp
+    networks:
+      - net_web
+      - net_observe
+    healthcheck:
+      test: ["CMD", "promtool", "check", "healthy", "--url=http://127.0.0.1:9090"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  loki:
+    <<: *hardening
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    profiles: ["full"]
+    user: "10001:10001"
+    read_only: true
+    mem_limit: 512m
+    cpus: 1.0
+    command: ["-config.file=/etc/pf/loki.yml"]
+    volumes:
+      - ./infra/observability/loki.yml:/etc/pf/loki.yml:ro
+      - loki_data:/loki
+    tmpfs:
+      - /tmp
+    networks:
+      - net_observe
+    # The image has the server and nothing else, so no command can ask it from inside.
+    healthcheck:
+      disable: true
+
+  grafana:
+    <<: *hardening
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    profiles: ["full"]
+    user: "472:472"
+    read_only: true
+    mem_limit: 512m
+    cpus: 1.0
+    environment:
+      # Everybody who reaches it may look; nobody can log in or change anything.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_ANALYTICS_FEEDBACK_LINKS_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PLUGIN_ADMIN_ENABLED: "false"
+      GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_LOG_LEVEL: warn
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/pf/dashboards/privateforge.json
+    volumes:
+      - ./infra/observability/grafana/datasources.yml:/etc/grafana/provisioning/datasources/pf.yml:ro
+      - ./infra/observability/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/pf.yml:ro
+      - ./infra/observability/grafana/privateforge.json:/etc/pf/dashboards/privateforge.json:ro
+    # Everything it knows comes from the files above, so its database can live in RAM.
+    tmpfs:
+      - /tmp
+      - /var/lib/grafana:uid=472,gid=472,mode=0700
+    networks:
+      - net_observe
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
   egress-gateway:
     <<: *hardening
     build:
@@ -396,6 +490,12 @@ networks:
     enable_ipv6: false
     driver_opts:
       com.docker.network.bridge.name: br-pf-voice
+  net_observe:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-pf-obs
   net_egress_in:
     driver: bridge
     internal: true
@@ -418,6 +518,8 @@ volumes:
   pg_data:
   ollama_models:
   squid_logs:
+  prometheus_data:
+  loki_data:
   files_data:
   # Socket for the vectors of questions (Phase 13 D1): RAM only, owned by the worker, and the
   # shared group 10100 lets the backend in.

@@ -19,7 +19,7 @@ select = [
 known-first-party = [
   "app", "tests", "probe", "reconcile", "chat_env", "nightly_canary", "audio_scan",
   "voice_http", "stt_server", "stt_engine", "tts_server", "tts_engine", "fake_stt", "fake_tts",
-  "test_voice_services",
+  "test_voice_services", "push_logs",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -36,7 +36,7 @@ strict = true
 warn_unreachable = true
 files = [
   "app", "alembic", "tests", "../scripts/check_coverage.py", "../scripts/lib/verify_wheels.py",
-  "../infra/voice", "../tests/infra", "../tests/net", "../tests/db", "../tests/crypto/test_keystore_sql.py",
+  "../infra/voice", "../infra/observability", "../tests/infra", "../tests/net", "../tests/db", "../tests/crypto/test_keystore_sql.py",
   "../tests/crypto/canary_run.py", "../tests/crypto/test_canary_scan.py",
   "../tests/auth/test_auth_sql.py", "../tests/chat", "../tests/load",
   "../tests/privacy/nightly_canary.py",

@@ -159,6 +159,9 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | ollama (official image) | 0.40.22 (release 2026-12-05) | base of the local model server image, FULL profile (Phase 11 D1) | MIT | 11 |
 | pgvector/pgvector | 0.8.7-pg16-trixie (PostgreSQL 16.16; 1.0.0 is younger than 14 days) | database (B5, C2) | PostgreSQL License (permissive) | 3 |
 | debian | trixie-20261123-slim | base of the egress-gateway and unbound images | DFSG (per package) | 3 |
+| prom/prometheus | v3.17.0 (release 2026-12-11) | numbers over time, FULL profile (Phase 15 D2) | Apache-2.0 | 15 |
+| grafana/loki | 3.7.11 (built 2026-11-27) | logs over time, FULL profile (Phase 15 D2) | AGPL-3.0 (separate container service, R-071, KG-049) | 15 |
+| grafana/grafana | 13.4.1 (security release, R-070) | dashboard, FULL profile (Phase 15 D2) | AGPL-3.0 (separate container service, R-071, KG-049) | 15 |
 | python | 3.12.16-slim-trixie (Phase 2 pin) | base of the backend, worker and voice images | PSF-2.0 | 3 |
 
 ## Debian packages in own images (Phase 3, KG-007)

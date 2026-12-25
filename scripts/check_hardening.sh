@@ -24,6 +24,10 @@ fi
 if [[ -n "$(docker compose --profile voice ps -q stt)" ]]; then
   expected+=("stt:10004:10004:true" "tts:10005:10005:true")
 fi
+# The observability services of the FULL profile (Phase 15).
+if [[ -n "$(docker compose --profile full ps -q grafana)" ]]; then
+  expected+=("prometheus:65534:65534:true" "loki:10001:10001:true" "grafana:472:472:true")
+fi
 pass=0
 fail=0
 check() {

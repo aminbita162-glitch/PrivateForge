@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CI job "net" steps (Phase 3 D6), identical locally (scripts/ci_local.sh) and in CI.
-# Usage: scripts/net.sh tools|lint|up|voice|nft|egress|smoke|db|logs|down|local-only
+# Usage: scripts/net.sh tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only
 #   tools   host tools present (CI runner: missing htpasswd/nft are installed with apt)
 #   lint    docker compose config (hermetic env), negative control, policy tests
 #   up      secrets/certs (via sudo on Linux when needed) then scripts/up.sh
@@ -9,6 +9,8 @@
 #   nft     Linux: render infra/nft/pf.nft and load it (sudo nft); other hosts: SKIP-DEV
 #   egress  tests/net/egress_test.sh (with --require-linux on Linux)
 #   smoke   tests/net/smoke_test.sh
+#   observe Prometheus, Loki and Grafana of the FULL profile beside the stack, then
+#           tests/net/observe_test.sh (Phase 15 D2)
 #   db      V4 secret files, pfctl migrate + db-check, tests/db, tests/crypto and
 #           tests/auth, tests/chat and the overhead benchmark against the compose postgres (G32); scratch databases are
 #           created for the migration cycle and the crypto, auth and chat suites
@@ -155,6 +157,15 @@ case "$cmd" in
   smoke)
     tests/net/smoke_test.sh
     ;;
+  observe)
+    if [[ ! -f "$marker" ]]; then
+      echo "FAIL: net observe: the stack is not up (scripts/net.sh up)" >&2
+      exit 1
+    fi
+    build_images docker compose --profile full pull --policy missing prometheus loki grafana
+    docker compose --profile full up --detach --wait --wait-timeout 180 --no-deps prometheus loki grafana
+    tests/net/observe_test.sh
+    ;;
   db)
     if [[ ! -f "$marker" ]]; then
       echo "FAIL: net db: the stack is not up (scripts/net.sh up)" >&2
@@ -256,7 +267,7 @@ case "$cmd" in
       exit 1
     fi
     if [[ -f "$marker" ]]; then
-      docker compose --profile core --profile voice down --volumes --remove-orphans --timeout 20
+      docker compose --profile full --profile voice down --volumes --remove-orphans --timeout 20
       rm -f "$marker"
     else
       echo "down: no stack started by this checkout"
@@ -269,7 +280,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 tools|lint|up|voice|nft|egress|smoke|db|logs|down|local-only" >&2
+    echo "usage: $0 tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only" >&2
     exit 2
     ;;
 esac

@@ -10,6 +10,7 @@ the checkout, as a user who may use the container engine. `PF_VPN_BIND_IP` must 
 | every 10 minutes | `scripts/alerts.sh` | Alerts for the owner (section 4) |
 | daily 03:10 | `scripts/rotate_logs.sh` | New log file for the egress gateway, 30 are kept (section 2) |
 | daily 03:20 | `docker compose --profile maintenance run --rm pfctl retention run` | Deletes old rows (section 3) |
+| every 5 minutes, FULL profile only | `scripts/ship_logs.sh` | Brings the logs to Loki (section 5) |
 
 cron (Linux), `crontab -e`:
 
@@ -47,7 +48,8 @@ On a Linux host where `run/` belongs to root, use the crontab of root.
 
 ## 2. Logs
 
-Every service writes to stdout; only the egress gateway has a log volume (`pf_squid_logs`).
+Every service writes to stdout; only the egress gateway has a log volume (`pf_squid_logs`). In the
+FULL profile Loki keeps a copy of stdout (section 5).
 Backend and worker write one JSON object per line: `ts`, `level`, `event`, `request_id`, `route`
 (the template, not the path), `status`, `latency` in milliseconds, `tokens`, `sensitivity`,
 `redaction_counts`. Bodies, headers, cookies, titles, addresses and file names are never written.
@@ -122,3 +124,31 @@ scheduler of section 1 is missing or stopped.
 
 Counts cover one hour, so such an alert ends when it was quiet for that long. Backup and drill
 raise no alert before their scripts have run for the first time.
+
+## 5. Numbers and logs over time (FULL profile)
+
+The backend answers `/metrics` on the internal network only; Caddy says 404. Prometheus asks it
+every 15 seconds, Loki keeps the logs, and Grafana shows both on one dashboard. All three are
+optional: the alerts of section 4 do not need them. To add them to a running CORE stack:
+
+```
+docker compose --profile full up --detach --wait --no-deps prometheus loki grafana
+scripts/ship_logs.sh
+```
+
+`docker compose --profile full up --detach` starts them together with the local model server;
+`--scale prometheus=0 --scale loki=0 --scale grafana=0` leaves them out.
+
+- **Logs.** No container may read the socket of the engine, so `scripts/ship_logs.sh` on the host
+  brings the lines since its last run (at most one day). Put it into the crontab of section 1:
+  `*/5 * * * * cd <checkout> && scripts/ship_logs.sh >/dev/null`. The log of the egress gateway
+  stays on its own volume.
+- **Kept.** 30 days, numbers at most 2 GB, in the volumes `pf_prometheus_data` and `pf_loki_data`.
+  Labels are fixed words, never content or ids.
+- **Access.** Grafana has no published port and no login: whoever reaches it may look and change
+  nothing. On a Linux host its address is reachable from the host only:
+  `docker inspect --format '{{.NetworkSettings.Networks.pf_net_observe.IPAddress}}' pf-grafana-1`.
+  From another device use a tunnel, `ssh -L 3000:<address>:3000 <host>`, then
+  `http://localhost:3000`. Docker Desktop has no route to container addresses (KG-049).
+- **No way out.** The networks are internal, and reports, update checks, news and plugin downloads
+  are switched off (`tests/infra/test_observability_policy.py`, `tests/net/observe_test.sh`).
