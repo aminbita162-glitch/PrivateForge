@@ -14,6 +14,7 @@ from fastapi.routing import APIRoute
 from starlette.requests import Request
 
 from app.api.deps import (
+    INTERNAL_ROUTES,
     PUBLIC_ROUTES,
     require_csrf,
     require_same_origin,
@@ -67,9 +68,11 @@ def test_every_route_is_guarded(world: World) -> None:
     routes = api_routes(world.app)
     assert {route.path for route in routes} > PUBLIC_ROUTES
     assert len(routes) >= 12
+    internal = [route for route in routes if route.path in INTERNAL_ROUTES]
+    assert [(route.path, route.methods) for route in internal] == [("/metrics", {"GET"})]
     for route in routes:
         used = set(calls(route.dependant))
-        if route.path not in PUBLIC_ROUTES:
+        if route.path not in PUBLIC_ROUTES | INTERNAL_ROUTES:
             guard = session_for_setup if route.path in SETUP_ROUTES else require_session
             assert guard in used, route.path
         if (route.methods or set()) - {"GET", "HEAD"}:

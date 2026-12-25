@@ -32,6 +32,8 @@ LOOP_WINDOW: Final = timedelta(seconds=60)
 LOOP_COUNT: Final = 3
 TRIP_BURN_RATE: Final = "burn_rate"
 TRIP_LOOP: Final = "loop"
+#: Set by the honeytoken canary (C7.4) through open_circuit().
+TRIP_HONEYTOKEN: Final = "honeytoken"
 
 log = structlog.get_logger("app.budget")
 
@@ -78,6 +80,12 @@ class WindowStatus:
     cap_usd: Decimal
     spent_usd: Decimal
     reserved_usd: Decimal
+
+    @property
+    def used(self) -> Decimal:
+        """Spent and reserved part of the cap; without a budget everything spent is too much."""
+        taken = self.spent_usd + self.reserved_usd
+        return taken / self.cap_usd if self.cap_usd else Decimal(int(taken > 0))
 
 
 @dataclass(frozen=True)

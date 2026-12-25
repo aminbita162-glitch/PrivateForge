@@ -42,6 +42,7 @@ from app.services.chat.states import (
 )
 from app.services.chat.store import ChatStore, MessageRecord, Release
 from app.services.chat.vault import Vault
+from app.services.observability.metrics import CANCELLED, OK, Answer, AppMetrics
 from app.services.privacy.approvals import ApprovalService, ApprovalState, Binding
 from app.services.privacy.depseudonymizer import Depseudonymizer, Lookup, restored
 from app.services.privacy.redaction import Report
@@ -84,6 +85,7 @@ class StreamParts:
     jitter: Callable[[], float]
     counter: TokenCounter
     approvals: ApprovalService
+    metrics: AppMetrics = field(default_factory=AppMetrics)
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,11 @@ class StreamJob:
     images: tuple[Binding, ...] = ()
     #: The sources of a complete answer (Phase 13 D3); stored as the end of its text.
     footer: str = field(default="", repr=False)
+    sensitivity: str = ""
+    #: Where the payload goes (router Target).
+    target: str = ""
+    #: Monotonic time at which the request was accepted.
+    accepted_at: float = 0.0
 
 
 class LiveStream:
@@ -124,6 +131,7 @@ class LiveStream:
         self._texts: list[str] = []
         self._usage: Usage | None = None
         self._sent = False
+        self._sent_at = 0.0
         self._stop: Outcome | None = None
         self._status = Status.CREATED
         self._buffer: list[str] = []
@@ -236,6 +244,9 @@ class LiveStream:
             if refused is not None:
                 return refused
         self._sent = True
+        self._sent_at = parts.clock.monotonic()
+        if not job.images:
+            parts.metrics.overhead.observe(self._sent_at - job.accepted_at)
         # An approval is good for one send, so a request with images is not repeated.
         stream = (
             job.provider.stream(job.payload)
@@ -322,6 +333,9 @@ class LiveStream:
         if self._writer is not None and self._writer.done():
             # Text that cannot be stored must not be shown.
             self._writer.result()
+        if not self._texts:
+            waited = self.parts.clock.monotonic() - self._sent_at
+            self.parts.metrics.first_token.observe(waited, provider=self._provider)
         self._texts.append(text)
         self._buffer.append(text)
         self._publish(token_event(len(self.events) + 1, text))
@@ -350,6 +364,28 @@ class LiveStream:
 
     # -- outcome -------------------------------------------------------------
 
+    @property
+    def _provider(self) -> str:
+        return self.job.target
+
+    def _count(self, outcome: Outcome, cost: Decimal | None) -> None:
+        """Only what reached a provider: a refused picture is no answer."""
+        if not self._sent:
+            return
+        cancelled = CANCELLED if outcome.status is Status.CANCELLED else OK
+        tokens_in, tokens_out = outcome.tokens or (0, 0)
+        self.parts.metrics.answer(
+            Answer(
+                provider=self._provider,
+                outcome=outcome.error_code or cancelled,
+                seconds=self.parts.clock.monotonic() - self._sent_at,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                cost_usd=float(cost or 0),
+                redactions=self.job.report.counts,
+            )
+        )
+
     def _tokens(self, outcome: Outcome) -> tuple[int, int] | None:
         """Reported usage, else an estimate; None when the provider delivered nothing."""
         if self._usage is not None:
@@ -370,14 +406,20 @@ class LiveStream:
         if tokens is not None:
             cost = job.profile.cost(*tokens)
             usage = UsageRow(job.user_id, parts.clock.now(), job.profile.id, *tokens, cost)
+        self._count(outcome, cost)
         await self._attempt("settle", parts.budget.settle(job.reservation, usage))
         await self._attempt("finish", self._finish(outcome, cost))
+        tokens_in, tokens_out = tokens or (0, 0)
         log.info(
             "stream.finished",
             message_id=str(job.message.id),
             status=outcome.status.value,
             error_code=outcome.error_code,
             events=len(self.events),
+            latency=round((parts.clock.monotonic() - job.accepted_at) * 1000, 3),
+            tokens={"in": tokens_in, "out": tokens_out},
+            sensitivity=job.sensitivity,
+            redaction_counts=dict(job.report.counts),
         )
         return outcome
 

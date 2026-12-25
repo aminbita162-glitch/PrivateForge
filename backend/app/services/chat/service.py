@@ -62,6 +62,7 @@ from app.services.files.attachments import UNTRUSTED_NOTICE, AttachmentService, 
 from app.services.files.purge import ConversationPurger
 from app.services.files.store import FileRecord
 from app.services.files.validate import IMAGE_MIMES
+from app.services.observability.metrics import AppMetrics
 from app.services.privacy.approvals import Binding
 from app.services.privacy.depseudonymizer import Lookup
 from app.services.privacy.gateway import PrivacyGateway
@@ -133,6 +134,7 @@ class ChatParts:
     purger: ConversationPurger | None = None
     #: Documents and memory for a question, and the search (Phase 13).
     retriever: Retriever | None = None
+    metrics: AppMetrics = field(default_factory=AppMetrics)
 
 
 @dataclass(frozen=True)
@@ -175,6 +177,7 @@ class _Plan:
     profile: ModelProfile
     #: Secrets removed from the content of this request.
     ingress: Report
+    accepted_at: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -239,6 +242,7 @@ class ChatService:
             jitter=parts.jitter,
             counter=parts.counter,
             approvals=parts.gateway.approvals,
+            metrics=parts.metrics,
         )
         self.decisions: ImageDecisions | None = None
         if parts.attachments is not None:
@@ -284,6 +288,7 @@ class ChatService:
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, request: SendRequest
     ) -> EventSource:
         """Start an answer, or return the one this Idempotency-Key already started."""
+        accepted_at = self._clock.monotonic()
         conversation = await self.conversations.record(user_id, conversation_id)
         # Ingress boundary: from here on nobody sees a secret, not even the request digest.
         masked = await self._parts.gateway.redactor.mask_secrets(request.content)
@@ -298,7 +303,9 @@ class ChatService:
             profile = await self._permitted(conversation, profile)
             # Refuse early; the decision that counts is made under the conversation lock.
             self._parts.registry.decide(profile, conversation.sensitivity)
-            return await self._start(_Plan(conversation, request, digest, profile, masked.report))
+            return await self._start(
+                _Plan(conversation, request, digest, profile, masked.report, accepted_at)
+            )
 
     async def _repeat(self, known: IdempotencyRecord, digest: bytes) -> EventSource:
         if not secure_compare(known.request_hash, digest):
@@ -472,6 +479,9 @@ class ChatService:
             release=release,
             images=ready.images,
             footer=grounding.footer,
+            sensitivity=ready.decision.sensitivity,
+            target=ready.decision.target.value,
+            accepted_at=plan.accepted_at,
         )
 
     # -- documents and memory --------------------------------------------------

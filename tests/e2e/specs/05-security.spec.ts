@@ -67,6 +67,16 @@ test("C1.4 headers are present on the HTML shell", async ({ request }) => {
   expect(response.headers().server).toBeUndefined();
 });
 
+test("the metrics of the backend are not published", async ({ request }) => {
+  for (const path of ["/metrics", "/metrics/", "/api/v1/metrics", "/api/../metrics", "//metrics"]) {
+    const response = await request.get(`${env().baseUrl}${path}`);
+    expect(await response.text(), path).not.toContain("pf_");
+    if (path.startsWith("/metrics")) {
+      expect(response.status(), path).toBe(404);
+    }
+  }
+});
+
 test("C1.4 headers are present on the API", async ({ request }) => {
   const response = await request.get(`${env().baseUrl}/api/v1/health`);
   expect(response.status()).toBe(200);

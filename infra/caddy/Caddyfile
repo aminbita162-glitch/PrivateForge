@@ -31,6 +31,11 @@
 			flush_interval -1
 		}
 	}
+	# Numbers of the backend: for the internal network only (Phase 15 D2).
+	@internal path /metrics /metrics/*
+	handle @internal {
+		respond 404
+	}
 	handle {
 		encode zstd gzip # compression ONLY for static assets, never SSE (DEV-3)
 		# Cache-Control for static: index.html no-cache; hashed assets immutable.

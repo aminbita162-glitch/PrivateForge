@@ -82,7 +82,7 @@ def test_request_log_contains_metadata_only(
             "method",
             "route",
             "status",
-            "duration_ms",
+            "latency",
             "request_id",
         }
     assert "PFCANARY" not in log_stream.getvalue()

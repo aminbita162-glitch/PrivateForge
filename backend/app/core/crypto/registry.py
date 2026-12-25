@@ -115,6 +115,17 @@ class KeyStore(Protocol):
     ) -> None: ...
 
 
+@dataclass(frozen=True)
+class KeyUse:
+    """How often a counted key was used, and when it has to be rotated at the latest."""
+
+    kind: str
+    dek_id: int
+    uses: int
+    limit: int
+    active: bool
+
+
 @dataclass
 class _Family:
     """Which key family a loaded dek_id belongs to (for re-encryption targets)."""
@@ -360,6 +371,19 @@ class KeyService:
         if counter is None:
             raise UnknownKeyError
         return counter.current
+
+    def usage(self) -> list[KeyUse]:
+        """Counters of the global keys; empty while locked."""
+        return [
+            KeyUse(
+                kind=self._families[dek_id].kind,
+                dek_id=dek_id,
+                uses=counter.current,
+                limit=self._threshold,
+                active=dek_id in self._active_global.values(),
+            )
+            for dek_id, counter in sorted(self._counters.items())
+        ]
 
     async def flush_counts(self, *, force: bool = False) -> None:
         """Persist counters that moved FLUSH_EVERY uses (or any movement with force)."""

@@ -7,6 +7,8 @@ cookies, raw paths or query strings; only the matched route template is logged.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import structlog
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -35,10 +37,17 @@ def _route_template(scope: Scope) -> str:
     return path if isinstance(path, str) else "<unmatched>"
 
 
+def _ignore(_route: str, _status: int) -> None:
+    """Nobody counts."""
+
+
 class RequestContextMiddleware:
-    def __init__(self, app: ASGIApp, clock: Clock) -> None:
+    def __init__(
+        self, app: ASGIApp, clock: Clock, count: Callable[[str, int], None] = _ignore
+    ) -> None:
         self._app = app
         self._clock = clock
+        self._count = count
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -57,14 +66,18 @@ class RequestContextMiddleware:
                 headers["X-Request-ID"] = request_id
             await send(message)
 
+        # Tasks that the request starts inherit it, so an answer is logged with its request.
+        structlog.contextvars.bind_contextvars(request_id=request_id)
         try:
             await self._app(scope, receive, send_with_request_id)
         finally:
+            structlog.contextvars.unbind_contextvars("request_id")
+            self._count(_route_template(scope), status["code"])
             log.info(
                 "request.completed",
                 method=scope.get("method"),
                 route=_route_template(scope),
                 status=status["code"],
-                duration_ms=round((self._clock.monotonic() - started) * 1000, 3),
+                latency=round((self._clock.monotonic() - started) * 1000, 3),
                 request_id=request_id,
             )

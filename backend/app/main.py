@@ -12,6 +12,7 @@ from typing import Final, TextIO
 import structlog
 import uvicorn
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from fastapi.telemetry import TelemetryConfig
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -19,6 +20,7 @@ from sqlalchemy.pool import NullPool
 from starlette.datastructures import State
 
 from app.api.cookies import AuthResponseMiddleware
+from app.api.metrics import router as metrics_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.approvals import router as approvals_router
 from app.api.v1.auth import router as auth_router
@@ -68,6 +70,8 @@ from app.services.files.purge import ConversationPurger
 from app.services.files.service import FileParts, FileService
 from app.services.files.store import FileStore, JobQueue
 from app.services.files.vault import Vault
+from app.services.observability.chainwatch import ChainWatch
+from app.services.observability.metrics import AppMetrics
 from app.services.privacy.approvals import ApprovalService
 from app.services.privacy.attestation import EgressReader
 from app.services.privacy.gateway import GatewayParts, PrivacyGateway
@@ -95,6 +99,20 @@ from app.services.voice.glossary import Glossary
 from app.services.voice.service import VoiceService
 
 log = structlog.get_logger("app.db")
+
+ROUTERS: Final = (
+    health_router,
+    auth_router,
+    chat_router,
+    files_router,
+    approvals_router,
+    memory_router,
+    projects_router,
+    usage_router,
+    voice_router,
+    admin_router,
+    metrics_router,
+)
 
 # DEV-5 / ADR-026: authoritative in-memory state requires exactly one process.
 UVICORN_WORKERS: Final = 1
@@ -274,6 +292,7 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
         attachments=None if stores.attachments is None else stores.attachments(keys),
         purger=None if stores.purger is None else stores.purger(keys),
         retriever=retriever,
+        metrics=app.state.metrics,
     )
     app.state.chat = ChatService(parts)
     app.state.temporary = TemporaryChats(
@@ -297,7 +316,31 @@ def start_background(app: FastAPI) -> list[asyncio.Task[None]]:
     temporary: TemporaryChats | None = app.state.temporary
     if temporary is not None:
         tasks.append(asyncio.create_task(temporary.run(asyncio.sleep)))
+    watch: ChainWatch | None = app.state.chainwatch
+    if watch is not None:
+        tasks.append(asyncio.create_task(watch.run(asyncio.sleep)))
     return tasks
+
+
+def install_observability(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -> None:
+    """Numbers and checks that need the database (Phase 15)."""
+    app.state.chainwatch = app.state.job_states = None
+    keys: KeyService | None = app.state.key_manager.keys
+    if engine is None or keys is None:
+        return
+    audit, egress = SqlAuditLog(engine, clock), SqlEgressAudit(engine, clock, keys)
+
+    async def audit_intact() -> bool:
+        return (await audit.verify()).ok
+
+    async def egress_intact() -> bool:
+        return (await egress.verify()).ok
+
+    app.state.chainwatch = ChainWatch(
+        {"audit_log": audit_intact, "egress_audit": egress_intact},
+        app.state.key_manager.is_unlocked,
+    )
+    app.state.job_states = SqlJobQueue(engine).states
 
 
 def install_files(
@@ -385,22 +428,42 @@ async def release_reservations(budget: BudgetService | None) -> None:
 def _install_http(app: FastAPI, clock: Clock) -> None:
     """Error handlers, routers and middleware."""
     install_error_handlers(app)
-    app.include_router(health_router)
-    app.include_router(auth_router)
-    app.include_router(chat_router)
-    app.include_router(files_router)
-    app.include_router(approvals_router)
-    app.include_router(memory_router)
-    app.include_router(projects_router)
-    app.include_router(usage_router)
-    app.include_router(voice_router)
-    app.include_router(admin_router)
+    metrics: AppMetrics = app.state.metrics
+    for router in ROUTERS:
+        app.include_router(router)
+        # The templates of the routes are the only values of the label "route".
+        metrics.requests.allow(
+            "route", (route.path for route in router.routes if isinstance(route, APIRoute))
+        )
     # Added last runs first: context, cookies, lock gate, rate limit, body limit.
     app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(RateLimitMiddleware, limiter=app.state.rate_limiter)
     app.add_middleware(LockGateMiddleware, is_unlocked=app.state.key_manager.is_unlocked)
     app.add_middleware(AuthResponseMiddleware)
-    app.add_middleware(RequestContextMiddleware, clock=clock)
+    app.add_middleware(RequestContextMiddleware, clock=clock, count=metrics.request)
+
+
+def install_process(
+    app: FastAPI,
+    settings: Settings,
+    engine: AsyncEngine | None,
+    key_manager: KeyManager,
+    rate_limiter: RateLimiter,
+) -> None:
+    """State that every other part builds on."""
+    app.state.settings = settings
+    app.state.db_engine = engine
+    app.state.key_manager = key_manager
+    app.state.rate_limiter = rate_limiter
+    app.state.metrics = AppMetrics()
+    app.state.selftest = SelfTest(
+        db_tls=partial(database_uses_tls, engine),
+        unlocked=key_manager.is_unlocked,
+        proxy=partial(proxy_reachable, settings.egress_proxy_host)
+        if settings.external_provider_enabled
+        else None,
+    )
+    app.state.redactor_pool = DeferredPool(partial(build_engine, settings.redactor_model))
 
 
 def create_app(
@@ -469,18 +532,7 @@ def create_app(
         telemetry=TELEMETRY_OFF,
         lifespan=lifespan,
     )
-    app.state.settings = resolved_settings
-    app.state.db_engine = db_engine
-    app.state.key_manager = key_manager
-    app.state.rate_limiter = rate_limiter
-    app.state.selftest = SelfTest(
-        db_tls=partial(database_uses_tls, db_engine),
-        unlocked=key_manager.is_unlocked,
-        proxy=partial(proxy_reachable, resolved_settings.egress_proxy_host)
-        if resolved_settings.external_provider_enabled
-        else None,
-    )
-    app.state.redactor_pool = DeferredPool(partial(build_engine, resolved_settings.redactor_model))
+    install_process(app, resolved_settings, db_engine, key_manager, rate_limiter)
     app.state.auth = build_auth_service(
         resolved_settings, resolved_clock, identities, key_manager.keys
     )
@@ -492,6 +544,7 @@ def create_app(
         db_engine,
         key_manager.keys,
     )
+    install_observability(app, resolved_clock, db_engine)
     _install_http(app, resolved_clock)
     return app
 

@@ -40,6 +40,20 @@ def test_records_are_json_with_injected_timestamp() -> None:
     }
 
 
+def test_counts_are_logged_and_nothing_else_under_their_names() -> None:
+    record = _emit(tokens={"in": 3, "out": 4}, redaction_counts={"password": 1, "EMAIL": 2})
+    assert record["tokens"] == {"in": 3, "out": 4}
+    assert record["redaction_counts"] == {"password": 1, "EMAIL": 2}
+    assert _emit(tokens="value-1")["tokens"] == REDACTED
+    assert _emit(tokens={"in": "value-1"})["tokens"] == REDACTED
+
+
+def test_content_and_names_are_never_logged() -> None:
+    names = ("body", "content", "title", "file_name", "filename", "headers", "system_prompt")
+    record = _emit(**dict.fromkeys(names, "PFCANARY"), nested=[{"title": "PFCANARY"}])
+    assert "PFCANARY" not in json.dumps(record)
+
+
 def test_deny_listed_keys_are_redacted() -> None:
     values = {name: f"value-{index}" for index, name in enumerate(DENIED, start=1)}
     record = _emit(**values, nested={"refresh_token": "value-9", "ok": "visible"})

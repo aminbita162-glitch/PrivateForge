@@ -49,6 +49,7 @@ from app.services.privacy.redaction import Redactor
 from app.services.privacy.startup import build_engine
 from app.workers.embed import Embedder, QuestionServer, alone, one_at_a_time
 from app.workers.embedhost import EncoderHost
+from app.workers.metrics import WorkerMetrics
 from app.workers.process import FileProcessor
 from app.workers.purge import build_handlers
 from app.workers.queue import Handler, WorkerLoop
@@ -136,6 +137,7 @@ def build_parts(settings: Settings, clock: Clock) -> WorkerParts:
         scanner=build_scanner(settings.clamd_socket, settings.blocked_hashes_file),
         detector=detect_mime,
         second_engine=settings.ocr_second_engine,
+        metrics=WorkerMetrics(settings.worker_metrics_file),
     )
     encoder: EncoderHost | None = None
     if settings.embedding_model is not None:

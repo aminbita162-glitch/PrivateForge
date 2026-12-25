@@ -48,6 +48,7 @@ from app.services.privacy.detectors.base import SpanClass
 from app.services.privacy.pseudonyms import PseudonymBook
 from app.services.privacy.redaction import PrivacyError, Redactor
 from app.workers.imagetask import PIXELS, READING, SIZE
+from app.workers.metrics import WorkerMetrics
 from app.workers.queue import JobContext, RetryableJobError
 from app.workers.repotask import REPOSITORY
 from app.workers.sandbox import (
@@ -86,6 +87,7 @@ class FileProcessor:
     sandbox: Sandbox = run_sandboxed
     #: Parent of the job directories; a tmpfs in the container.
     work_dir: Path | None = None
+    metrics: WorkerMetrics | None = None
 
     async def __call__(self, context: JobContext) -> None:
         file_id = uuid.UUID(str(context.payload["file_id"]))
@@ -189,6 +191,8 @@ class FileProcessor:
         report = json.loads((job / READING).read_text(encoding="utf-8"))
         readings = images.parse_readings(report["readings"])
         assessment = await images.assess(readings, self.redactor.spans)
+        if self.metrics is not None:
+            self.metrics.picture(readings, reliable=assessment.reliable)
         if not assessment.reliable:
             await context.files.set_parse(row.id, PARSE_PENDING, PARSE_UNRELIABLE)
             return

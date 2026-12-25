@@ -34,6 +34,9 @@ PUBLIC_ROUTES: Final = frozenset(
     }
 )
 
+#: Not routed by the proxy, and refused when a proxy header is present (app.api.metrics).
+INTERNAL_ROUTES: Final = frozenset({"/metrics"})
+
 
 def require_unlocked(request: Request) -> None:
     """423 while the keys are locked (the lock gate middleware refuses earlier)."""

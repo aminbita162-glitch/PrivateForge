@@ -31,9 +31,10 @@ from app.core.logging import configure_logging
 from app.db.uuid7 import new_id
 from app.services.chat.service import SendRequest
 from app.services.privacy.honeytokens import Honeytoken, lexical_decoys, semantic_decoys
+from app.services.usage.budget import TRIP_HONEYTOKEN
 from chat_env import Env, running_env
 
-CIRCUIT_REASON = "honeytoken"
+CIRCUIT_REASON = TRIP_HONEYTOKEN
 #: Every table as text; bytea values as hex.
 DUMP = (
     "SELECT tablename, table_to_xml(to_regclass('public.' || quote_ident(tablename)),"

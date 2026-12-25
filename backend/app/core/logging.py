@@ -1,4 +1,7 @@
-"""Structured JSON logging (structlog) with a scrubber processor (P7, R-063).
+"""Structured JSON logging (structlog) with a scrubber processor (P7, R-063, Phase 15 D1).
+
+Fields: ts, level, request_id, route, status, latency (milliseconds), tokens ({in, out}),
+sensitivity, redaction_counts, plus the event and its metadata.
 
 Tracebacks and exception messages are never logged (they may carry user content).
 
@@ -39,7 +42,18 @@ DENY_KEY_PARTS: Final[tuple[str, ...]] = (
     "pepper",
     "kek",
     "dek",
+    # Content and names of files (D1): never logged, also not by mistake.
+    "body",
+    "content",
+    "prompt",
+    "title",
+    "header",
+    "filename",
+    "file_name",
+    "email",
 )
+#: Keys whose names look denied although their values are plain numbers.
+COUNT_KEYS: Final = frozenset({"tokens", "redaction_counts"})
 
 
 def _is_denied_key(key: object) -> bool:
@@ -47,6 +61,14 @@ def _is_denied_key(key: object) -> bool:
         return False
     lowered = key.lower()
     return any(part in lowered for part in DENY_KEY_PARTS)
+
+
+def _is_count(key: object, value: object) -> bool:
+    return (
+        key in COUNT_KEYS
+        and isinstance(value, Mapping)
+        and all(type(count) is int for count in value.values())
+    )
 
 
 def scrub_text(text: str) -> str:
@@ -86,6 +108,8 @@ def scrubber(
 ) -> MutableMapping[str, Any]:
     """structlog processor: redact deny-listed keys and secret-looking values."""
     for key in list(event_dict.keys()):
+        if _is_count(key, event_dict[key]):
+            continue
         if _is_denied_key(key):
             event_dict[key] = REDACTED
         else:

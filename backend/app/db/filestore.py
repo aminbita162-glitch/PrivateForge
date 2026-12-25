@@ -356,6 +356,12 @@ class SqlJobQueue:
         async with self._engine.begin() as conn:
             return (await conn.execute(query)).rowcount == 1
 
+    async def states(self) -> dict[str, int]:
+        """Number of jobs by state (metrics)."""
+        query = select(_JOBS.c.state, func.count()).group_by(_JOBS.c.state)
+        async with self._engine.connect() as conn:
+            return {str(state): int(count) for state, count in await conn.execute(query)}
+
     async def queue_depth(self, kinds: tuple[str, ...]) -> int:
         query = (
             select(func.count())

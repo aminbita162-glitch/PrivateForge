@@ -72,6 +72,14 @@ else
   check no "index.html references a hashed /assets/*.js file"
 fi
 
+status="$(get metrics /metrics)"
+check "$( [[ "$status" == 404 ]] && ! grep -q pf_ "$tmp/metrics.b" && echo yes || echo no)" "GET /metrics through the proxy => $status"
+# The same path answers on the internal network, so the 404 above is the proxy's doing.
+inside="$(docker compose --profile core exec -T backend python -c \
+  "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/metrics', timeout=5).read().decode())" || true)"
+check "$( [[ "$inside" == *"pf_keys_unlocked 0"* && "$inside" == *"pf_database_up 1"* ]] && echo yes || echo no)" \
+  "the backend answers /metrics on the internal network"
+
 plain="$(curl -sS "${resolve[@]}" --max-time 5 -o /dev/null -w '%{http_code}' "http://localhost:443/" 2>/dev/null || true)"
 check "$( [[ "$plain" != 200 ]] && echo yes || echo no)" "plain HTTP on the published port is refused (status ${plain:-none})"
 

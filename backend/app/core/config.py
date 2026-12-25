@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     # Phase 13 (D7): files of temporary chats, on a tmpfs, and the way to the worker.
     temporary_dir: Path = Path("/run/pf/temporary")
     temporary_socket: Path = Path("/run/pf-embed/files.sock")
+    # Phase 15 (D2): numbers of the worker, which has no port of its own, on the shared tmpfs.
+    worker_metrics_file: Path = Path("/run/pf-embed/worker.prom")
+    # Phase 15 (D3): result of scripts/alerts.sh, mounted read-only.
+    alerts_file: Path = Path("/run/pf-alerts/state.json")
     # Phase 13 (D2): hard limit of the lexical index in the backend, see ADR-029.
     lexical_max_mb: int = Field(default=512, ge=1, le=2048)
 

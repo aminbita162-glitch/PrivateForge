@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import json
 import uuid
 from decimal import Decimal
 
@@ -46,6 +48,30 @@ async def test_send_streams_sse(site: Site) -> None:
     assert cancelled.json() == {"id": answer["id"], "status": "COMPLETED"}
     hits = (await site.browser.get("/search?q=mock")).json()["hits"]
     assert [(hit["message_id"], hit["title"]) for hit in hits] == [(answer["id"], "Trip")]
+
+
+async def test_an_answer_is_logged_with_numbers_only(site: Site, log_stream: io.StringIO) -> None:
+    """D1 and G25: the fields of the log, and no trace of what was said or of who said it."""
+    conversation = await site.conversation(title="PFCANARY title")
+    mail, secret = "pfcanary@example.org", "ghp_" + "a1B2" * 9
+    body: dict[str, object] = {"content": f"PFCANARY text {mail} {secret}"}
+    reply = await site.send(conversation, body, **{"X-PFCANARY": "PFCANARY header"})
+    assert status_of(parse(reply.content)) == "COMPLETED"
+    await site.browser.get("/search?q=PFCANARY")
+    lines = [json.loads(line) for line in log_stream.getvalue().splitlines()]
+    [answer] = [line for line in lines if line["event"] == "stream.finished"]
+    assert answer["request_id"] == reply.headers["x-request-id"]
+    assert (answer["level"], answer["status"]) == ("info", "COMPLETED")
+    assert answer["sensitivity"] == "SENSITIVE"
+    assert answer["redaction_counts"] == {"EMAIL": 1, "github_token": 1}
+    assert answer["tokens"]["in"] > 0
+    assert answer["tokens"]["out"] > 0
+    assert answer["latency"] >= 0
+    requests = [line for line in lines if line["event"] == "request.completed"]
+    assert {"request_id", "route", "status", "latency", "ts", "level"} <= set(requests[-1])
+    assert site.browser.sid
+    for trace in ("pfcanary", secret, site.browser.sid, site.browser.csrf):
+        assert trace.lower() not in log_stream.getvalue().lower()
 
 
 async def test_branching_through_the_api(site: Site) -> None:
