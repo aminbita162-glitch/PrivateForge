@@ -50,8 +50,29 @@ build_images() {
   return 1
 }
 
+# Reads the named non-secret settings from .env; the environment wins.
+load_settings() { # load_settings <name>...
+  local key value wanted
+  if [[ ! -f "$root/.env" ]]; then return 0; fi
+  while IFS='=' read -r key value; do
+    for wanted in "$@"; do
+      if [[ "$key" == "$wanted" && -z "${!key:-}" ]]; then export "$key=$value"; fi
+    done
+  done < <(grep -E '^PF_[A-Z_]+=' "$root/.env" || true)
+}
+
+# The backend mounts this directory; scripts/alerts.sh writes to it.
+ensure_alerts_dir() {
+  if [[ -d "$root/run/alerts" ]]; then return 0; fi
+  if ! mkdir -p "$root/run/alerts" 2>/dev/null && ! as_root mkdir -p "$root/run/alerts"; then
+    echo "FAIL: run/alerts cannot be created (sudo mkdir -p run/alerts)" >&2
+    return 1
+  fi
+}
+
 # Renders secrets and certificates when they are absent (both scripts refuse to overwrite).
 render_run_files() {
+  ensure_alerts_dir
   if [[ ! -e "$root/run/secrets/db_password" ]]; then
     as_root scripts/render_secrets.sh
   fi

@@ -94,15 +94,21 @@ class HostFacts(_Model):
     previous: State | None = None
 
 
+class Events(_Model):
+    """What the database recorded within the window."""
+
+    login_failures: int = 0
+    lockouts: int = 0
+    policy_violations: int = 0
+    provider_auth_errors: int = 0
+    #: Unlocks since the last check.
+    unlocks: int = 0
+
+
 class Facts(_Model):
     now: datetime
     host: HostFacts
-    login_failures: int
-    lockouts: int
-    policy_violations: int
-    provider_auth_errors: int
-    #: Unlocks since the last check.
-    unlocks: int
+    events: Events
     #: Used part by window.
     budget: dict[str, float]
     trips: list[str]
@@ -123,18 +129,19 @@ def _egress(facts: Facts) -> Finding:
 
 
 def _logins(facts: Facts) -> Finding:
-    if facts.login_failures < LOGIN_FAILURE_LIMIT and not facts.lockouts:
+    failures, lockouts = facts.events.login_failures, facts.events.lockouts
+    if failures < LOGIN_FAILURE_LIMIT and not lockouts:
         return None
-    return "warning", f"{facts.login_failures} failures, {facts.lockouts} lockouts in 1 h"
+    return "warning", f"{failures} failures, {lockouts} lockouts in 1 h"
 
 
 def _policy(facts: Facts) -> Finding:
-    count = facts.policy_violations
+    count = facts.events.policy_violations
     return ("critical", f"{count} refused sends in 1 h") if count else None
 
 
 def _provider(facts: Facts) -> Finding:
-    count = facts.provider_auth_errors
+    count = facts.events.provider_auth_errors
     return ("critical", f"{count} answers refused in 1 h") if count else None
 
 
@@ -198,7 +205,7 @@ def _keys(facts: Facts) -> Finding:
         return None
     if previous.keys != facts.keys:
         return "warning", f"{previous.keys} -> {facts.keys}"
-    return ("warning", f"unlocked {facts.unlocks} times") if facts.unlocks else None
+    return ("warning", f"unlocked {facts.events.unlocks} times") if facts.events.unlocks else None
 
 
 def _sources(facts: Facts) -> Finding:

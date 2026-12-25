@@ -29,6 +29,7 @@ from app.cli.admin import (
     add_admin_commands,
     run_admin_command,
 )
+from app.cli.alerts import ALERT_COMMANDS, AlertContext, add_alert_commands, run_alert_command
 from app.cli.keys import (
     KEY_COMMANDS,
     CommandError,
@@ -52,6 +53,7 @@ from app.core.crypto.keys import KeysLockedError
 from app.core.crypto.registry import KeyService
 from app.core.logging import configure_logging
 from app.db import advisory
+from app.db.alertfacts import SqlAlertFacts
 from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
 from app.db.budgetstore import SqlBudgetStore
@@ -67,6 +69,7 @@ from app.db.retention import SqlRetention
 from app.db.uuid7 import new_id
 from app.services.files.jobs import JobSender
 from app.services.files.purge import ConversationPurger
+from app.services.observability.facts import fetch_metrics
 from app.services.privacy.attestation import EgressReport
 from app.services.providers.local import LocalProvider
 from app.services.usage.budget import BudgetService
@@ -97,6 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_privacy_commands(subparsers)
     add_purge_commands(subparsers)
     add_retention_commands(subparsers)
+    add_alert_commands(subparsers)
     return parser
 
 
@@ -344,6 +348,19 @@ async def cmd_retention(args: argparse.Namespace, settings: Settings) -> int:
         await engine.dispose()
 
 
+async def cmd_alerts(_args: argparse.Namespace, settings: Settings) -> int:
+    """Phase 15 alert rules as pf_app; stdout carries the result only."""
+    clock = SystemClock()
+    configure_logging(stream=sys.stderr, clock=clock)
+    engine = create_db_engine(settings)
+    try:
+        budget = BudgetService(SqlBudgetStore(engine, clock), clock, settings.monthly_budget_usd)
+        source = SqlAlertFacts(engine)
+        return await run_alert_command(AlertContext(clock, source, budget.status, fetch_metrics))
+    finally:
+        await engine.dispose()
+
+
 async def _dispatch(args: argparse.Namespace) -> int:
     settings = Settings()
     if args.command == "migrate":
@@ -356,6 +373,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
         (OPS_COMMANDS, cmd_ops),
         (PURGE_COMMANDS, cmd_purge),
         (RETENTION_COMMANDS, cmd_retention),
+        (ALERT_COMMANDS, cmd_alerts),
     )
     for commands, run in groups:
         if args.command in commands:

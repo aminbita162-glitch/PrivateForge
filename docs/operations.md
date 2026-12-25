@@ -7,6 +7,7 @@ the checkout, as a user who may use the container engine. `PF_VPN_BIND_IP` must 
 
 | When | Command | Purpose |
 | --- | --- | --- |
+| every 10 minutes | `scripts/alerts.sh` | Alerts for the owner (section 4) |
 | daily 03:10 | `scripts/rotate_logs.sh` | New log file for the egress gateway, 30 are kept (section 2) |
 | daily 03:20 | `docker compose --profile maintenance run --rm pfctl retention run` | Deletes old rows (section 3) |
 
@@ -14,6 +15,7 @@ cron (Linux), `crontab -e`:
 
 ```
 PF_VPN_BIND_IP=<address>
+*/10 * * * * cd <checkout> && scripts/alerts.sh >/dev/null
 10 3 * * * cd <checkout> && scripts/rotate_logs.sh
 20 3 * * * cd <checkout> && docker compose --profile maintenance run --rm pfctl retention run
 ```
@@ -37,6 +39,11 @@ launchd (macOS): one file per line of the table in `~/Library/LaunchAgents`, loa
   </dict>
 </dict></plist>
 ```
+
+For `scripts/alerts.sh` replace the last key by
+`<key>StartInterval</key><integer>600</integer>`.
+
+On a Linux host where `run/` belongs to root, use the crontab of root.
 
 ## 2. Logs
 
@@ -78,3 +85,40 @@ which the verification starts from then on (DEV-9). A run that deleted something
 With attended unlock there is no keyfile, so the command asks for the passphrase as soon as there
 are egress rows to verify. Then run it by hand once a week, in the backend container that has the
 salt: `docker compose --profile core exec backend python -m app.cli.main retention run`.
+
+## 4. Alerts
+
+There is no way out of the stack for mail or push services (DEV-2). An alert therefore appears
+
+- as a banner in the application and in the list of the page "System" (owner and admin),
+- as a line `RAISED ...` in `run/alerts.log`, and `CLEARED ...` when it is over,
+- at a command of this host, when `PF_ALERT_CMD` in `.env` names one.
+
+`PF_ALERT_CMD` is the absolute path of an executable, for example a script that shows a desktop
+notification or writes to a pager. It is started once for each new alert, without a shell, with
+exactly three arguments: code, severity (`warning` or `critical`) and a detail of numbers and
+fixed words. It is ended after 30 seconds. A failure is a line `NOTIFY_FAILED` in the log.
+
+When the result is older than 30 minutes, the application says that nobody has looked: the
+scheduler of section 1 is missing or stopped.
+
+| Code | Raised when | First step |
+| --- | --- | --- |
+| `EGRESS_DENIED` | 10 or more refused requests at the gateway within an hour | RB-07 section 5; what sent them? |
+| `LOGIN_FAILURES` | 5 failed logins or re-authentications, or a lockout, within an hour | RB-06; `pfctl audit verify` |
+| `POLICY_MISMATCH` | A send was refused by the second policy check | RB-02 |
+| `PROVIDER_AUTH` | The provider rejected the key within the last hour | RB-01 |
+| `BUDGET_80`, `BUDGET_100` | 80 % or 100 % of an hourly, daily or monthly cap | RB-11 |
+| `DISK_FULL` | More than 85 % of the disk with the volumes is used | RB-08 |
+| `BACKUP_FAILED` | The last backup failed or is older than 26 hours | `run/status/backup.json` (Phase 16) |
+| `RESTORE_DRILL_FAILED` | The last drill failed or is older than 35 days | `run/status/restore_drill.json` (Phase 16) |
+| `AUDIT_CHAIN_MISMATCH` | A chain does not verify; the backend checks every 10 minutes | RB-12 |
+| `RECONCILIATION_MISMATCH` | Tunnels and audit rows differ | RB-07 section 5 |
+| `HONEYTOKEN_FAILED` | A decoy was found in an outgoing request | RB-02, then RB-11 |
+| `CIRCUIT_OPEN` | External sends are stopped | RB-11 |
+| `KEY_USES_HIGH` | A key was used for 80 % of its limit | RB-05: `pfctl keys rotate-dek` |
+| `KEYS_CHANGED` | The keys were locked or unlocked since the last check, also by a restart | Was it you? |
+| `SOURCE_UNAVAILABLE` | Something could not be measured, or the backend does not answer | The detail names it |
+
+Counts cover one hour, so such an alert ends when it was quiet for that long. Backup and drill
+raise no alert before their scripts have run for the first time.

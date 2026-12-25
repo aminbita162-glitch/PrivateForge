@@ -1,9 +1,25 @@
 // GENERATED FILE -- do not edit. Regenerate with scripts/gen_client.sh (ADD-17).
 
 export interface AdminHealthReply {
+  alerts: AlertsReply;
   checks: Record<string, "ok" | "failed" | "pending" | "disabled">;
   external_providers: "locked" | "available";
+  keys: KeysReply;
   reasons: string[];
+}
+
+export interface AlertItem {
+  code: Code;
+  detail: string;
+  severity: "warning" | "critical";
+  since: string | null;
+}
+
+export interface AlertsReply {
+  checked_at: string | null;
+  items: AlertItem[];
+  stale: boolean;
+  worst: "warning" | "critical" | null;
 }
 
 export interface ApprovalReply {
@@ -40,6 +56,8 @@ export interface CancelReply {
   id: string;
   status: string;
 }
+
+export type Code = "EGRESS_DENIED" | "LOGIN_FAILURES" | "POLICY_MISMATCH" | "PROVIDER_AUTH" | "BUDGET_80" | "BUDGET_100" | "DISK_FULL" | "BACKUP_FAILED" | "RESTORE_DRILL_FAILED" | "AUDIT_CHAIN_MISMATCH" | "RECONCILIATION_MISMATCH" | "HONEYTOKEN_FAILED" | "CIRCUIT_OPEN" | "KEY_USES_HIGH" | "KEYS_CHANGED" | "SOURCE_UNAVAILABLE";
 
 export interface ConversationBody {
   model_profile_id?: string | null;
@@ -166,6 +184,20 @@ export interface ImportReport {
   secret_files?: string[];
   secrets?: number;
   skipped?: number;
+}
+
+export interface KeyItem {
+  active: boolean;
+  dek_id: number;
+  kind: string;
+  limit: number;
+  uses: number;
+}
+
+export interface KeysReply {
+  counters: KeyItem[];
+  state: "locked" | "unlocked";
+  unlock_mode: "attended" | "unattended";
 }
 
 export interface LoginBody {

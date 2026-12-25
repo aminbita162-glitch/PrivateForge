@@ -84,6 +84,8 @@ services:
       - ./run/certs/postgres:/certs/postgres:ro
       - files_data:/var/lib/pf/files
       - embed_socket:/run/pf-embed
+      # Written by scripts/alerts.sh on the host (Phase 15 D3).
+      - ./run/alerts:/run/pf-alerts:ro
     tmpfs:
       - /tmp
       - /run/pf:uid=10001,gid=10001,mode=0700

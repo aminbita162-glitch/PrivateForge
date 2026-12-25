@@ -3,6 +3,9 @@
     "schemas": {
       "AdminHealthReply": {
         "properties": {
+          "alerts": {
+            "$ref": "#/components/schemas/AlertsReply"
+          },
           "checks": {
             "additionalProperties": {
               "enum": [
@@ -24,6 +27,9 @@
             "title": "External Providers",
             "type": "string"
           },
+          "keys": {
+            "$ref": "#/components/schemas/KeysReply"
+          },
           "reasons": {
             "items": {
               "type": "string"
@@ -35,9 +41,101 @@
         "required": [
           "checks",
           "external_providers",
-          "reasons"
+          "reasons",
+          "alerts",
+          "keys"
         ],
         "title": "AdminHealthReply",
+        "type": "object"
+      },
+      "AlertItem": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "detail",
+          "since"
+        ],
+        "title": "AlertItem",
+        "type": "object"
+      },
+      "AlertsReply": {
+        "description": "Result of the last run of scripts/alerts.sh.",
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AlertItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "worst": {
+            "anyOf": [
+              {
+                "enum": [
+                  "warning",
+                  "critical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst"
+          }
+        },
+        "required": [
+          "checked_at",
+          "stale",
+          "worst",
+          "items"
+        ],
+        "title": "AlertsReply",
         "type": "object"
       },
       "ApprovalReply": {
@@ -207,6 +305,28 @@
         ],
         "title": "CancelReply",
         "type": "object"
+      },
+      "Code": {
+        "enum": [
+          "EGRESS_DENIED",
+          "LOGIN_FAILURES",
+          "POLICY_MISMATCH",
+          "PROVIDER_AUTH",
+          "BUDGET_80",
+          "BUDGET_100",
+          "DISK_FULL",
+          "BACKUP_FAILED",
+          "RESTORE_DRILL_FAILED",
+          "AUDIT_CHAIN_MISMATCH",
+          "RECONCILIATION_MISMATCH",
+          "HONEYTOKEN_FAILED",
+          "CIRCUIT_OPEN",
+          "KEY_USES_HIGH",
+          "KEYS_CHANGED",
+          "SOURCE_UNAVAILABLE"
+        ],
+        "title": "Code",
+        "type": "string"
       },
       "ConversationBody": {
         "additionalProperties": false,
@@ -955,6 +1075,73 @@
           }
         },
         "title": "ImportReport",
+        "type": "object"
+      },
+      "KeyItem": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "dek_id": {
+            "title": "Dek Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "uses": {
+            "title": "Uses",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "dek_id",
+          "uses",
+          "limit",
+          "active"
+        ],
+        "title": "KeyItem",
+        "type": "object"
+      },
+      "KeysReply": {
+        "properties": {
+          "counters": {
+            "items": {
+              "$ref": "#/components/schemas/KeyItem"
+            },
+            "title": "Counters",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "locked",
+              "unlocked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "unlock_mode": {
+            "enum": [
+              "attended",
+              "unattended"
+            ],
+            "title": "Unlock Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "unlock_mode",
+          "counters"
+        ],
+        "title": "KeysReply",
         "type": "object"
       },
       "LoginBody": {

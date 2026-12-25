@@ -532,6 +532,7 @@ def create_app(
         telemetry=TELEMETRY_OFF,
         lifespan=lifespan,
     )
+    app.state.clock = resolved_clock
     install_process(app, resolved_settings, db_engine, key_manager, rate_limiter)
     app.state.auth = build_auth_service(
         resolved_settings, resolved_clock, identities, key_manager.keys

@@ -223,6 +223,8 @@ case "$cmd" in
     docker compose --profile maintenance run --rm --no-deps pfctl retention run --dry-run || rc=$?
     # Phase 10 D3: Squid tunnels against egress_audit.
     tests/net/reconcile_test.sh || rc=$?
+    # Phase 15 D3: alerts from real events (G26).
+    tests/net/alerts_test.sh || rc=$?
     psql_root -c "DROP DATABASE IF EXISTS $scratch" || true
     psql_root -c "DROP DATABASE IF EXISTS $crypto" || true
     psql_root -c "DROP DATABASE IF EXISTS $authdb" || true
