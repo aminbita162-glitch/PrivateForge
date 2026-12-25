@@ -60,7 +60,7 @@ async def run_retention_command(args: argparse.Namespace, ctx: RetentionContext)
     except CryptoError as exc:
         ctx.out(f"pfctl retention run: FAILED: {type(exc).__name__}; nothing deleted")
         return 1
-    log.info("retention.applied", dry_run=dry_run, removed=counts)
+    log.info("retention.finished", dry_run=dry_run, removed=sum(counts.values()))
     verb = "dry-run: would delete" if dry_run else "deleted"
     rows = ", ".join(f"{count} of {name}" for name, count in counts.items())
     ctx.out(f"pfctl retention run: {verb} {rows}")

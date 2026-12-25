@@ -109,6 +109,35 @@ services:
       retries: 6
       start_period: 10s
 
+  # One-off commands of pfctl beside the running stack (Phase 15 D5, docs/operations.md):
+  # docker compose --profile maintenance run --rm pfctl retention run
+  pfctl:
+    <<: *hardening
+    image: pf-backend:local
+    pull_policy: never
+    profiles: ["maintenance"]
+    user: "10001:10001"
+    group_add: ["10100"]
+    read_only: true
+    restart: "no"
+    mem_limit: 512m
+    cpus: 1.0
+    entrypoint: ["python", "-m", "app.cli.main"]
+    environment:
+      PF_ENV: development
+      PF_KEK_KEYFILE: /run/secrets/kek_keyfile
+    secrets:
+      - kek_keyfile
+      - db_password
+    volumes:
+      - ./run/certs/postgres:/certs/postgres:ro
+    tmpfs:
+      - /tmp
+    networks:
+      - net_data
+    healthcheck:
+      disable: true
+
   worker:
     <<: *hardening
     build:

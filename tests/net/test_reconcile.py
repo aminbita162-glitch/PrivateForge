@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from reconcile import count_tunnels, main, reconcile
+from reconcile import Bounds, count_denied, count_tunnels, main, reconcile, within
 
 TUNNEL = "1797730239.123 172.30.0.5 backend CONNECT api.openai.com:443 200 4512"
 
@@ -62,4 +63,33 @@ def test_cli_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert main(["--squid-log", str(log), "--audit-success-count", "0"]) == 1
     assert "RECONCILE MISMATCH squid_tunnels=1" in capsys.readouterr().out
     assert main(["--squid-log", str(log), "--audit-success-count", "-3"]) == 2
-    assert main(["--squid-log", str(tmp_path), "--audit-success-count", "0"]) == 2
+    log.chmod(0)
+    if not os.access(log, os.R_OK):
+        assert main(["--squid-log", str(log), "--audit-success-count", "0"]) == 2
+
+
+def test_bounds_and_rotated_parts(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def line(moment: int, status: int = 200) -> str:
+        return f"{moment} 172.30.0.5 backend CONNECT api.openai.com:443 {status} 4512\n"
+
+    (tmp_path / "access.log").write_text(line(300) + line(400) + line(350, 403), encoding="utf-8")
+    (tmp_path / "access.log.0").write_text(line(100) + line(200), encoding="utf-8")
+    (tmp_path / "cache.log").write_text(line(200), encoding="utf-8")
+    common = ["--squid-log", str(tmp_path), "--audit-success-count"]
+    assert main([*common, "4"]) == 0
+    assert main([*common, "2", "--since", "200", "--until", "400"]) == 0
+    assert main([*common, "2", "--since", "200", "--until", "401"]) == 1
+    capsys.readouterr()
+    assert main([*common, "4", "--denied-since", "350"]) == 0
+    assert "EGRESS denied=1" in capsys.readouterr().out
+
+
+def test_a_line_without_a_time_is_never_left_out() -> None:
+    odd = TUNNEL.replace("1797730239.123", "?")
+    assert within([odd, "", TUNNEL], Bounds(since=2e9)) == [odd]
+
+
+def test_refused_requests_are_counted_by_status() -> None:
+    lines = [TUNNEL.replace(" 200 ", f" {status} ") for status in (200, 403, 407, 503, 403)]
+    assert count_denied([*lines, "garbage"], since=0) == 3
+    assert count_denied(lines, since=2e9) == 0

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import string
 from datetime import UTC, datetime
 
@@ -102,3 +103,23 @@ def test_scrub_value_handles_containers_and_bytes() -> None:
     assert scrub_value(("a", b"raw")) == ["a", REDACTED]
     assert scrub_value({"token": 1, 2: "x"}) == {"token": REDACTED, 2: "x"}
     assert scrub_value(7) == 7
+
+
+def test_records_of_libraries_keep_their_place_and_lose_their_text() -> None:
+    stream = io.StringIO()
+    configure_logging(stream=stream)
+    configure_logging(stream=stream)
+    library = logging.getLogger("uvicorn.error")
+    try:
+        message = "PFCANARY in the exception"
+        raise ValueError(message)
+    except ValueError:
+        library.exception("PFCANARY %s", "PFCANARY in an argument")
+    library.info("below the level of the root logger")
+    [line] = stream.getvalue().splitlines()
+    record = json.loads(line)
+    assert "PFCANARY" not in line
+    assert record["event"] == "library.record"
+    assert (record["logger"], record["level"]) == ("uvicorn.error", "error")
+    assert record["error_type"] == "ValueError"
+    assert record["where"].startswith("test_logging:")

@@ -14,13 +14,13 @@ sql() {
 cleanup() {
   sql "DELETE FROM egress_audit WHERE model_id = 'reconcile-test'" >/dev/null
 }
-rows() {
+rows() { # rows <count> [<age>]
   sql "INSERT INTO egress_audit (ts, provider, model_id, status)
-       SELECT now(), 'openai', 'reconcile-test', 'ALLOWED' FROM generate_series(1, $1)" >/dev/null
+       SELECT now() - interval '${2:-0 seconds}', 'openai', 'reconcile-test', 'ALLOWED' FROM generate_series(1, $1)" >/dev/null
 }
 expect() {
-  local want="$1" text="$2" rc=0
-  scripts/reconcile.sh || rc=$?
+  local want="$1" text="$2" rc=0 # expect <exit code> <text> [<quiet seconds>]
+  PF_RECONCILE_QUIET_S="${3:-0}" scripts/reconcile.sh || rc=$?
   if [[ $rc -ne $want ]]; then
     echo "FAIL: reconcile_test: $text => exit $rc, expected $want" >&2
     exit 1
@@ -30,12 +30,25 @@ expect() {
 
 trap cleanup EXIT
 cleanup
-tunnels="$(docker compose --profile core exec -T egress-gateway cat /var/log/squid/access.log |
+tunnels="$(docker compose --profile core exec -T egress-gateway sh -c 'cat /var/log/squid/access.log*' |
   awk '$3 == "backend" && $4 == "CONNECT" && $6 == "200"' | wc -l | tr -d ' ')"
 rows "$tunnels"
 expect 0 "$tunnels tunnels and as many rows"
 rows 1
 expect 1 "one row without a tunnel"
+cleanup
+# With the normal bounds a send that may still be open is left for later, an old one is not.
+rows 1
+rows "$((tunnels + 1))" "2 hours"
+expect 1 "an old row without a tunnel beside a new one" 900
+sql "DELETE FROM egress_audit WHERE model_id = 'reconcile-test' AND ts < now() - interval '60 seconds'" >/dev/null
+if [[ "$tunnels" -eq 0 ]]; then
+  expect 0 "one row that is only seconds old" 900
+fi
+rows 1 "40 days"
+if [[ "$tunnels" -eq 0 ]]; then
+  expect 0 "a row that is older than the log" 900
+fi
 cleanup
 if [[ "$tunnels" -gt 0 ]]; then
   expect 1 "$tunnels tunnels without a row"
@@ -45,3 +58,13 @@ if sql "SET ROLE pf_readonly; DELETE FROM egress_audit" >/dev/null 2>&1; then
   exit 1
 fi
 echo "PASS: reconcile_test: pf_readonly cannot write"
+
+# Phase 15 D1: rotation keeps every line where the reconciliation finds it, and runs once a day.
+rows "$tunnels"
+scripts/rotate_logs.sh
+expect 0 "$tunnels tunnels after the rotation"
+if [[ "$(scripts/rotate_logs.sh)" != *"nothing to do"* ]]; then
+  echo "FAIL: reconcile_test: a second rotation on the same day" >&2
+  exit 1
+fi
+echo "PASS: reconcile_test: one rotation a day"

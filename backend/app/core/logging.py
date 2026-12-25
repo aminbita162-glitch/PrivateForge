@@ -7,10 +7,12 @@ Tracebacks and exception messages are never logged (they may carry user content)
 
 The scrubber redacts values of deny-listed keys and any value matching a secret
 signature. The signatures are the class S rules of the privacy engine.
+Records of the standard logging module (libraries) take the same way, without their text.
 """
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Mapping, MutableMapping
 from typing import Any, Final, TextIO
@@ -127,6 +129,30 @@ def _timestamper(clock: Clock) -> structlog.typing.Processor:
     return add_timestamp
 
 
+class LibraryHandler(logging.Handler):
+    """Records of libraries that use the standard logging module, reduced to where they come from.
+
+    Their messages and tracebacks are free text that may quote a request, a statement or a value,
+    so neither is written (D1). Without this handler Python prints both to stderr.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        error = record.exc_info[0] if record.exc_info else None
+        structlog.get_logger("app.library").log(
+            record.levelno,
+            "library.record",
+            logger=record.name,
+            where=f"{record.module}:{record.lineno}",
+            error_type=None if error is None else error.__name__,
+        )
+
+
+def _adopt_library_records() -> None:
+    root = logging.getLogger()
+    if not any(isinstance(handler, LibraryHandler) for handler in root.handlers):
+        root.addHandler(LibraryHandler())
+
+
 def configure_logging(stream: TextIO | None = None, clock: Clock | None = None) -> None:
     """Configure structlog to emit one JSON object per line to stream."""
     structlog.configure(
@@ -141,3 +167,4 @@ def configure_logging(stream: TextIO | None = None, clock: Clock | None = None) 
         wrapper_class=structlog.make_filtering_bound_logger(0),
         cache_logger_on_first_use=False,
     )
+    _adopt_library_records()

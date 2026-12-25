@@ -219,6 +219,8 @@ case "$cmd" in
     # Phase 10 D6: honeytoken canary with the production redactor.
     db_run -e "PF_CHAT_TEST_DB=$chatdb" -e PYTHONPATH=/work/backend:/work/tests/chat \
       -w /work "$image" /work/.cache/ci/venv/bin/python tests/privacy/nightly_canary.py || rc=$?
+    # Phase 15 D5: the maintenance container reaches the database and both chains.
+    docker compose --profile maintenance run --rm --no-deps pfctl retention run --dry-run || rc=$?
     # Phase 10 D3: Squid tunnels against egress_audit.
     tests/net/reconcile_test.sh || rc=$?
     psql_root -c "DROP DATABASE IF EXISTS $scratch" || true
@@ -236,7 +238,7 @@ case "$cmd" in
     mkdir -p "$logs"
     docker compose --profile core logs --no-color --no-log-prefix unbound >"$logs/unbound.log" 2>&1 || true
     docker compose --profile core logs --no-color --no-log-prefix egress-gateway >"$logs/egress-gateway.log" 2>&1 || true
-    for f in access.log cache.log; do
+    for f in access.log access.log.0 cache.log; do
       docker compose --profile core exec -T egress-gateway cat "/var/log/squid/$f" >"$logs/squid-$f" 2>/dev/null || true
     done
     if ! as_root scripts/scan_logs_for_secrets.sh "$logs" run/secrets; then

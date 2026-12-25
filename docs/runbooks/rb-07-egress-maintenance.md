@@ -84,13 +84,15 @@ prints latency, tokens per second and quality notes. It ranks nothing: the owner
 - Unbound: `docker compose logs unbound` (query names only).
 - Reconciliation (E15, DEV-13): `scripts/reconcile.sh` compares the CONNECT tunnels of the
   backend with the ALLOWED rows of `egress_audit` (one row and one tunnel per attempt).
-  Run it hourly from the host scheduler, for example
-  `7 * * * * cd <checkout> && scripts/reconcile.sh` in cron.
+  `scripts/alerts.sh` runs it (docs/operations.md). Squid logs a tunnel when it closes, so sends
+  of the last minutes are left for the next run until 15 minutes pass without a new one; the
+  comparison goes back 28 days.
 - Exit 1 prints an `ALERT` line. More tunnels than rows: something used the proxy without the
   privacy gateway; stop the backend, keep both logs, then `pfctl audit verify`. More rows than
   tunnels: sends that never reached the proxy (check `cache.log` and the provider errors).
-- Rotate `access.log` only together with the retention of `egress_audit`: both sides are
-  counted from their beginning.
+- Rotation: `scripts/rotate_logs.sh` once a day. It keeps 30 parts, and the reconciliation reads
+  all of them. Do not delete or rotate the files in another way: a missing part looks like sends
+  that never reached the proxy.
 
 ## 6. Failure handling
 
