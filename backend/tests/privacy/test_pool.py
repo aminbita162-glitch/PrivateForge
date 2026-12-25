@@ -1,6 +1,9 @@
 """The process pool returns spans or fails closed."""
 
+import gc
+import multiprocessing
 import time
+import weakref
 from collections.abc import Iterator
 
 import pytest
@@ -70,6 +73,36 @@ def test_calls_fail_closed_while_workers_are_warming_up() -> None:
             cold.analyze("text")
     finally:
         cold.close()
+
+
+def test_leftovers_of_an_earlier_pool_are_freed_before_a_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Freed later, their semaphores could meet the registration of the new ones."""
+
+    class Leftover:
+        def __init__(self) -> None:
+            self.cycle = self
+
+    class StoppedError(Exception):
+        pass
+
+    alive: list[bool] = []
+
+    def get_context(_method: str) -> None:
+        alive.append(leftover() is not None)
+        raise StoppedError
+
+    monkeypatch.setattr(multiprocessing, "get_context", get_context)
+    gc.disable()
+    try:
+        leftover = weakref.ref(Leftover())
+        assert leftover() is not None
+        with pytest.raises(StoppedError):
+            RedactorPool(build_engine)
+    finally:
+        gc.enable()
+    assert alive == [False]
 
 
 def test_failed_start_is_reported_and_stays_closed() -> None:

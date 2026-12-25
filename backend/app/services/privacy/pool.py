@@ -1,5 +1,6 @@
 """Warm worker processes for the engine; every failure is fail-closed."""
 
+import gc
 import multiprocessing
 from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError, Future, ProcessPoolExecutor
@@ -64,6 +65,10 @@ class RedactorPool:
         self._executor, self._warming = self._launch()
 
     def _launch(self) -> tuple[ProcessPoolExecutor, list[Future[None]]]:
+        # The semaphores of an earlier pool are part of reference cycles. When the collector
+        # frees them just while new ones are registered, the resource tracker refuses the nested
+        # call and the old ones leak, so they are freed first.
+        gc.collect()
         context = multiprocessing.get_context("spawn")
         executor = ProcessPoolExecutor(
             POOL_SIZE,
