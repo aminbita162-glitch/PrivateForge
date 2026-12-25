@@ -50,6 +50,17 @@ def decode(audio: bytes, container: str) -> bytes:
     return bytes(found)
 
 
+def usable_cpus(limit: Path = Path("/sys/fs/cgroup/cpu.max")) -> int:
+    """The CPU limit of the container. More threads than that only wait for each other."""
+    cores = len(os.sched_getaffinity(0))
+    try:
+        quota, period = limit.read_text(encoding="ascii").split()
+        return max(1, min(cores, int(quota) // int(period)))
+    except (OSError, ValueError):
+        # No limit ("max") or no control group.
+        return cores
+
+
 class WhisperEngine:
     """Loads the model from its directory; the hub client is offline (Dockerfile)."""
 
@@ -66,7 +77,7 @@ class WhisperEngine:
             str(directory),
             device="cpu",
             compute_type="int8",
-            cpu_threads=len(os.sched_getaffinity(0)),
+            cpu_threads=usable_cpus(),
             local_files_only=True,
         )
 

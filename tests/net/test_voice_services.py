@@ -5,10 +5,12 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import os
 import struct
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +18,7 @@ import stt_server
 import tts_server
 from fake_stt import WORDS, FakeEngine
 from fake_tts import RATE, ToneEngine
+from stt_engine import usable_cpus
 from stt_server import Job, Transcript, sniff
 from voice_http import RefusalError, VoiceServer
 
@@ -155,6 +158,20 @@ def test_sniff(audio: bytes, container: str) -> None:
 def test_sniff_refuses_everything_else(audio: bytes) -> None:
     with pytest.raises(RefusalError):
         sniff(audio)
+
+
+@pytest.mark.parametrize(
+    ("limit", "cpus"), [("200000 100000\n", 2), ("50000 100000\n", 1), ("max 100000\n", None)]
+)
+def test_the_recognizer_uses_the_cpus_of_its_container(
+    tmp_path: Path, limit: str, cpus: int | None
+) -> None:
+    """With one thread per core of the host it was four times slower (ADR-031)."""
+    file = tmp_path / "cpu.max"
+    file.write_text(limit, encoding="ascii")
+    cores = len(os.sched_getaffinity(0))
+    assert usable_cpus(file) == min(cores, cpus or cores)
+    assert usable_cpus(tmp_path / "missing") == cores
 
 
 def test_synthesize_streams_one_wav(tts: int) -> None:
