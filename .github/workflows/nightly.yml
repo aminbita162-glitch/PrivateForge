@@ -42,7 +42,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Worker image with both OCR engines
-        run: docker build --target worker --tag pf-worker:local backend
+        run: scripts/nightly_images.sh worker
       - name: Secrets in screenshots on the whole OCR corpus (G20)
         run: scripts/ocr_eval.sh
       - name: The same with other synthetic values
@@ -58,7 +58,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Worker image with the model runtime
-        run: docker build --target worker --tag pf-worker:local backend
+        run: scripts/nightly_images.sh worker
       - name: Cache the embedding model by the hash of its lock file
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -82,7 +82,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Images of the two voice services
-        run: docker compose --profile voice build stt tts
+        run: scripts/nightly_images.sh voice
       - name: Cache the voice models by the hash of their lock file
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
