@@ -6,7 +6,7 @@
 #            writes to .cache/models/embedding/NAME, which the worker mounts read-only; an
 #            interrupted download goes on where it stopped. The worker image (scripts/up.sh
 #            builds it) then moves the weights into a file of their own, without a network.
-#        scripts/fetch_models.sh --voice [NAME]   (default: PF_STT_MODEL, else small)
+#        scripts/fetch_models.sh --voice [NAME]   (default: PF_STT_MODEL, else large-v3-turbo)
 #            the voices and one speech recognition model (small: 610 MB together,
 #            large-v3-turbo: 1.7 GB) for .cache/models/voice, which the voice services mount
 #        scripts/fetch_models.sh --local-model NAME [NAME ...]
@@ -185,7 +185,7 @@ fetch_plain() {
 }
 
 if [[ "${1:-}" == --voice ]]; then
-  fetch_plain "voice/stt/${2:-${PF_STT_MODEL:-small}}"
+  fetch_plain "voice/stt/${2:-${PF_STT_MODEL:-large-v3-turbo}}"
   fetch_plain voice/tts
   exit 0
 fi

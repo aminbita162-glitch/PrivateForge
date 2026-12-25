@@ -11,7 +11,7 @@ docker compose --profile voice build stt tts
 docker compose --profile voice up --detach --wait stt tts
 ```
 
-The first command needs the network once (610 MB); the services themselves never have one. After a
+The first command needs the network once (1.7 GB; 610 MB with `PF_STT_MODEL=small`); the services themselves never have one. After a
 change of `PF_STT_MODEL` in `.env`, run all three again.
 
 ## 2. What the user sees

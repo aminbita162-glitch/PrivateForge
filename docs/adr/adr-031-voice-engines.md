@@ -26,15 +26,19 @@ between 0.53 and 0.74 (mean 0.63, 30 recordings), so a single run says little an
 job (0.6) failed by chance. The benchmark therefore speaks without the variation (`PF_TTS_REPEATABLE=1`, set
 by `scripts/voice_eval.sh` only): the same build now always gives the same numbers (0.017 and 0.548), and the
 nightly job shows a change of the engines or models. It does not say that `small` is good at Persian: with
-the voice that people hear, about six of ten Persian words have an error, against about four with
-`large-v3-turbo`. V-A1 decides about the model.
+the voice that people hear, about six of ten Persian words have an error. The repeatable benchmark gave
+0.548 on arm64 and 0.661 on the amd64 runner of the nightly job: `small` does not keep the bound of 0.6.
+Weights in float32 do not help (mean 0.631). `large-v3-turbo` had 0.321 on average and 0.371 at worst on the
+same recordings.
 
 The model works on windows of 30 seconds, so a recording of 3 seconds takes nearly as long as one of 25.
 The number of threads follows the CPU limit of the container: with one thread per core of the host the
 same work took about four times longer.
 
-`small` is the default because of its memory. `PF_STT_MODEL=large-v3-turbo` selects the other model
-after `scripts/fetch_models.sh --voice large-v3-turbo`; it is the better one for Persian.
+`large-v3-turbo` is the default: it is the only one of the two that keeps the bound of the nightly job for
+Persian, and it fits into the limits of the service (4 GB, 4 CPUs, real time factor below 0.5). Until
+2026-12-25 it was `small`. `PF_STT_MODEL=small` in `.env` selects that one, for a host with little memory or
+for English only; run `scripts/fetch_models.sh --voice` after a change. V-A1 measures both on the target host.
 
 ## Text to speech
 

@@ -232,7 +232,7 @@ services:
     cpus: 4.0
     environment:
       HOME: /tmp
-      PF_STT_MODEL: ${PF_STT_MODEL:-small}
+      PF_STT_MODEL: ${PF_STT_MODEL:-large-v3-turbo}
     volumes:
       - ./.cache/models/voice/stt:/models:ro
     tmpfs:

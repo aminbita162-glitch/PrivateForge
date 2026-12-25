@@ -13,7 +13,7 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 # shellcheck source=scripts/lib/images.sh
 source "$root/scripts/lib/images.sh"
-model="${PF_STT_MODEL:-small}"
+model="${PF_STT_MODEL:-large-v3-turbo}"
 
 for svc in stt tts; do
   if ! docker image inspect "pf-$svc:local" >/dev/null 2>&1; then
