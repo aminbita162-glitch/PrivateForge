@@ -13,20 +13,20 @@ the class of Piper or Kokoro, chosen by benchmark, for reading aloud. Both run w
 faster-whisper 1.2.1 with int8 weights on 4 CPUs (Linux arm64 container, 2026-12-25). The sentences were
 spoken by Piper, so they say little about real recordings; the owner's own are measured with V-A1.
 
-| | `small` |
-| --- | --- |
-| Word error rate, English (59 words) | 0.017 |
-| Word error rate, Persian (62 words) | 0.645 |
-| Real time factor, English, 21 s | 0.16 |
-| Real time factor, Persian, 21 s | 0.26 |
-| Peak memory | 1.1 GB |
+| | `small` | `large-v3-turbo` |
+| --- | --- | --- |
+| Word error rate, English (59 words) | 0.017 | 0.034 |
+| Word error rate, Persian (62 words) | 0.645 | 0.355 |
+| Real time factor, English, 21 s | 0.16 | 0.44 |
+| Real time factor, Persian, 21 s | 0.26 | 0.31 |
+| Peak memory (limit 4 GB) | 1.1 GB | 3.4 GB |
 
 The model works on windows of 30 seconds, so a recording of 3 seconds takes nearly as long as one of 25.
 The number of threads follows the CPU limit of the container: with one thread per core of the host the
 same work took about four times longer.
 
-`small` is the default. `PF_STT_MODEL=large-v3-turbo` selects the other model after
-`scripts/fetch_models.sh --voice large-v3-turbo`.
+`small` is the default because of its memory. `PF_STT_MODEL=large-v3-turbo` selects the other model
+after `scripts/fetch_models.sh --voice large-v3-turbo`; it is the better one for Persian.
 
 ## Text to speech
 
