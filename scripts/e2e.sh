@@ -6,7 +6,8 @@
 #   up         secrets/certs when absent (via sudo on Linux), build, compose up --wait
 #   bootstrap  migrate, init-keys, owner, two mock model profiles, backend restart
 #   test       run the suite (extra arguments go to playwright)
-#   scan       no sound of the suite is left anywhere (scripts/audio_scan.sh)
+#   scan       no value of the suite is in a log (scripts/log_canary.sh), no sound is left
+#              anywhere (scripts/audio_scan.sh)
 #   down       remove the stack and its volumes (only one started by this checkout)
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
@@ -76,6 +77,7 @@ case "$cmd" in
       node frontend/node_modules/@playwright/test/cli.js test -c tests/e2e "$@"
     ;;
   scan)
+    scripts/log_canary.sh
     scripts/audio_scan.sh
     ;;
   down)

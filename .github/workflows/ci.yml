@@ -213,7 +213,7 @@ jobs:
         run: scripts/e2e.sh bootstrap # parity:e2e-bootstrap
       - name: Playwright in the pinned browser image against the real caddy
         run: scripts/e2e.sh test # parity:e2e-test
-      - name: No sound of the voice specs is stored anywhere (G37)
+      - name: No value of the specs is in a log (A6, G25), no sound is stored anywhere (G37)
         run: scripts/e2e.sh scan # parity:e2e-scan
       - name: Upload traces on failure
         if: failure()

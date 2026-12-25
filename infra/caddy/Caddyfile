@@ -3,6 +3,18 @@
 {
 	admin off
 	auto_https off
+	# Phase 15 D1: Caddy hides cookies and Authorization only. A warning about an aborted answer
+	# would still show the CSRF token and the words of a search.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				resp_headers delete
+				request>uri regexp "\?.*" "?..."
+			}
+		}
+	}
 }
 
 :8443 {
