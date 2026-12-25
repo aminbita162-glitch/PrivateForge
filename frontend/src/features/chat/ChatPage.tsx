@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import * as api from "../../lib/api/endpoints.js";
 import { activePath, nextBranchLeaf } from "../../lib/branches.js";
 import { ApiError } from "../../lib/api/client.js";
-import { usePrefs } from "../../app/stores.js";
 import { useMessageStream } from "../../hooks/useMessageStream.js";
 import { focusSidebarSearch, useShortcuts } from "../../hooks/useShortcuts.js";
 import { Sidebar } from "./Sidebar.js";
@@ -39,7 +38,6 @@ export function sensitivityClass(sensitivity: string): string {
 export function ChatPage(): JSX.Element {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { prefs } = usePrefs();
   const [conversationId, setConversationId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -225,7 +223,7 @@ export function ChatPage(): JSX.Element {
 
   return (
     <div className="chat-layout">
-      <Sidebar activeId={conversationId} defaultSensitivity={prefs.defaultSensitivity} />
+      <Sidebar activeId={conversationId} />
       <main className="chat-main">
         <header className="chat-header">
           <h1 className="sr-only">{t("common.appName")}</h1>

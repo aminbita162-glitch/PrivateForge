@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { BrowserContext, Cookie } from "@playwright/test";
+import type { BrowserContext, Cookie, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { codeAt, currentStep } from "./totp.js";
 
@@ -41,6 +41,11 @@ export function readState(): E2eState {
 export function updateState(change: Partial<E2eState>): void {
   const state = { ...readState(), ...change };
   writeFileSync(statePath("state.json"), JSON.stringify(state), { mode: 0o600 });
+}
+
+/** Hands values to `scripts/log_canary.sh`, which looks for them in every log. */
+export function writeCanaries(canaries: Record<string, string>): void {
+  writeFileSync(statePath("log-canaries.json"), JSON.stringify(canaries), { mode: 0o600 });
 }
 
 /** Synthetic password of the test owner (R-069), generated once per stack. */
@@ -92,6 +97,15 @@ export async function freshCode(): Promise<string> {
   await expect.poll(() => currentStep() + 1, { timeout: 65_000 }).toBeGreaterThanOrEqual(step);
   updateState({ totpStep: step });
   return codeAt(totpSecret, step);
+}
+
+/** Fills the re-authentication form. It replaces the token of the shared session. */
+export async function confirmReauth(page: Page): Promise<void> {
+  await page.locator('input[name="reauth_password"]').fill(env().ownerNewPassword);
+  await page.locator('input[name="reauth_code"]').fill(await freshCode());
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.locator("form.reauth")).toHaveCount(0);
+  updateState({ owner: await page.context().cookies() });
 }
 
 /** A new session through the API; the cookies land in the browser context. */

@@ -26,9 +26,9 @@ export async function endTemporary(leaving = false): Promise<void> {
   await api.deleteConversation(id, leaving).catch(() => undefined);
 }
 
-export async function startTemporary(sensitivity: string): Promise<string> {
+export async function startTemporary(): Promise<string> {
   await endTemporary();
-  const made = await api.createConversation({ temporary: true, sensitivity });
+  const made = await api.createConversation({ temporary: true });
   useTemporary.getState().set(made.id);
   return made.id;
 }

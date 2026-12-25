@@ -6,8 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import { me } from "../lib/api/endpoints.js";
 import { ApiError } from "../lib/api/client.js";
-import { navigate, routeFromPath, type Route } from "../lib/router.js";
-import { useAuth, usePrefs } from "./stores.js";
+import { navigate, pathForRoute, routeFromPath, type Route } from "../lib/router.js";
+import { isAdmin, useAuth, usePrefs } from "./stores.js";
 import i18n, { setLanguage } from "../i18n/index.js";
 import { LockedGate } from "../components/LockedGate.js";
 import { LoginPage } from "../features/auth/LoginPage.js";
@@ -20,13 +20,18 @@ import { DocumentsPage } from "../features/library/DocumentsPage.js";
 import { MemoryPage } from "../features/library/MemoryPage.js";
 import { ProjectsPage } from "../features/library/ProjectsPage.js";
 import { EgressAuditPage } from "../features/egress/EgressAuditPage.js";
+import { AlertBanner } from "../features/system/AlertBanner.js";
+import { SystemPage } from "../features/system/SystemPage.js";
+import { UsagePage } from "../features/usage/UsagePage.js";
 
-const PAGES: readonly { route: Route; label: string }[] = [
+const PAGES: readonly { route: Route; label: string; admin?: true }[] = [
   { route: { name: "chat", conversationId: null }, label: "chat.othersSection" },
   { route: { name: "projects" }, label: "projects.title" },
   { route: { name: "documents" }, label: "documents.title" },
   { route: { name: "memory" }, label: "memory.title" },
+  { route: { name: "usage" }, label: "usage.title" },
   { route: { name: "egress-audit" }, label: "egress.title" },
+  { route: { name: "system" }, label: "system.title", admin: true },
   { route: { name: "settings" }, label: "settings.title" },
 ];
 
@@ -40,6 +45,10 @@ function pageOf(route: Route): JSX.Element {
       return <MemoryPage />;
     case "settings":
       return <SettingsPage />;
+    case "usage":
+      return <UsagePage />;
+    case "system":
+      return <SystemPage />;
     case "egress-audit":
       return <EgressAuditPage />;
     case "password":
@@ -138,7 +147,7 @@ function Shell(): JSX.Element {
           {t("common.appName")}
         </button>
         {authed !== null &&
-          PAGES.map(({ route: target, label }) => (
+          PAGES.filter(({ admin }) => admin !== true || isAdmin(authed)).map(({ route: target, label }) => (
             <button
               key={target.name}
               type="button"
@@ -152,6 +161,7 @@ function Shell(): JSX.Element {
             </button>
           ))}
       </nav>
+      {authed !== null && isAdmin(authed) && <AlertBanner path={pathForRoute(route)} />}
       {page}
     </div>
   );

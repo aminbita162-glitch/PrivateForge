@@ -11,10 +11,9 @@ import { startTemporary, useTemporary } from "./temporary.js";
 
 export interface SidebarProps {
   activeId: string | null;
-  defaultSensitivity: string;
 }
 
-export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Element {
+export function Sidebar({ activeId }: SidebarProps): JSX.Element {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
@@ -45,7 +44,7 @@ export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Ele
   };
 
   const newChat = async (): Promise<void> => {
-    const created = await api.createConversation({ sensitivity: defaultSensitivity });
+    const created = await api.createConversation({});
     invalidate();
     navigate({ name: "chat", conversationId: created.id });
   };
@@ -54,7 +53,7 @@ export function Sidebar({ activeId, defaultSensitivity }: SidebarProps): JSX.Ele
   const temporary = useAction();
   const newTemporary = (): void => {
     temporary.run(async () => {
-      navigate({ name: "chat", conversationId: await startTemporary(defaultSensitivity) });
+      navigate({ name: "chat", conversationId: await startTemporary() });
     });
   };
 

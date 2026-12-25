@@ -10,6 +10,8 @@ export type Route =
   | { name: "documents" }
   | { name: "memory" }
   | { name: "settings" }
+  | { name: "usage" }
+  | { name: "system" }
   | { name: "egress-audit" };
 
 export function routeFromPath(
@@ -35,6 +37,12 @@ export function routeFromPath(
   }
   if (pathname === "/settings") {
     return { name: "settings" };
+  }
+  if (pathname === "/usage") {
+    return { name: "usage" };
+  }
+  if (pathname === "/system") {
+    return { name: "system" };
   }
   if (pathname === "/egress-audit") {
     return { name: "egress-audit" };
@@ -65,6 +73,10 @@ export function pathForRoute(route: Route): string {
       return "/memory";
     case "settings":
       return "/settings";
+    case "usage":
+      return "/usage";
+    case "system":
+      return "/system";
     case "egress-audit":
       return "/egress-audit";
     case "chat":

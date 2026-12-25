@@ -373,8 +373,8 @@ select.badge {
   overflow-x: auto;
 }
 
-.egress-page th,
-.egress-page td {
+.table-scroll th,
+.table-scroll td {
   padding: 0.35rem 0.6rem;
   border-bottom: 1px solid var(--border);
   text-align: start;
@@ -795,4 +795,91 @@ select.badge {
 
 .import-dialog > * + * {
   margin-top: 0.75rem;
+}
+
+.library-page section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 1rem;
+  border-bottom: 2px solid currentcolor;
+  background: var(--card);
+  font-size: 0.85rem;
+}
+
+.alert-banner.yellow {
+  color: var(--warn);
+}
+
+.alert-banner.red {
+  color: var(--danger);
+}
+
+.watchlist li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.2rem 0;
+}
+
+.watchlist input[type="text"] {
+  flex: 1;
+  min-width: 10rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.6rem;
+}
+
+.usage-chart {
+  width: 100%;
+  height: auto;
+}
+
+.usage-chart text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.usage-chart line {
+  stroke: var(--border);
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+}
+
+.series-0 {
+  fill: #235ae6;
+}
+
+.series-1 {
+  fill: #2f9e6e;
+}
+
+.series-2 {
+  fill: #c9761a;
+}
+
+.series-3 {
+  fill: #8a5cd1;
+}
+
+.series-4 {
+  fill: #c2415d;
+}
+
+.series-5 {
+  fill: #4c8ca8;
 }

@@ -44,7 +44,6 @@ describe("parsePrefs", () => {
       JSON.stringify({
         language: "de",
         theme: "neon",
-        defaultSensitivity: "SECRET",
         systemPrompt: 9,
         dictationLanguage: "de",
       }),
@@ -56,7 +55,6 @@ describe("parsePrefs", () => {
     const valid: Prefs = {
       language: "en",
       theme: "dark",
-      defaultSensitivity: "LOCAL_ONLY",
       systemPrompt: "be terse",
       dictationLanguage: "fa",
     };
@@ -70,7 +68,6 @@ describe("readPrefs/writePrefs", () => {
     const prefs: Prefs = {
       language: "fa",
       theme: "dark",
-      defaultSensitivity: "SENSITIVE",
       systemPrompt: "",
       dictationLanguage: "auto",
     };

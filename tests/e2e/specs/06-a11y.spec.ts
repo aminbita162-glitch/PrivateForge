@@ -1,18 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import { expectAccessible } from "../helpers/a11y.js";
 import { newChat, send, settled } from "../helpers/chat.js";
 import { useEnglish, useOwnerSession } from "../helpers/session.js";
 import { expect, test } from "../helpers/test.js";
 
-/** ADD-28: axe-core finds no serious or critical issue on any page. */
-async function expectAccessible(page: Page): Promise<void> {
-  const results = await new AxeBuilder({ page }).analyze();
-  const serious = results.violations
-    .filter(({ impact }) => impact === "serious" || impact === "critical")
-    .map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target.join(" ")) }));
-  expect(serious).toEqual([]);
-}
-
+/** ADD-28: every page; the pages of the administration are in 14-admin.spec.ts. */
 test.beforeEach(async ({ context }) => {
   await useEnglish(context);
 });

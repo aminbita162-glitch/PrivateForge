@@ -4,6 +4,7 @@
 import { ApiError, apiFetch, apiRequest, type Void } from "./client.js";
 import type { DictationLanguage } from "../storage.js";
 import type {
+  AdminHealthReply,
   ApprovalReply,
   CancelReply,
   ConversationItem,
@@ -28,6 +29,7 @@ import type {
   TranscriptReply,
   TreeReply,
   UsageReply,
+  UserSettings,
 } from "./schema.js";
 
 const BASE = "/api/v1";
@@ -173,8 +175,36 @@ export function egressAudit(): Promise<EgressAuditReply> {
   return apiFetch<EgressAuditReply>(`${BASE}/admin/egress-audit`);
 }
 
-export function usage(): Promise<UsageReply> {
-  return apiFetch<UsageReply>(`${BASE}/usage`);
+export function adminHealth(): Promise<AdminHealthReply> {
+  return apiFetch<AdminHealthReply>(`${BASE}/admin/health`);
+}
+
+export type Period = UsageReply["period"];
+
+export function usage(period: Period): Promise<UsageReply> {
+  return apiFetch<UsageReply>(`${BASE}/usage?period=${period}`);
+}
+
+/** A monthly budget below the limit of the host; null removes it. Scope "budget_override". */
+export function setQuota(monthlyUsd: string | null): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/usage/budget/quota`, {
+    method: "PUT",
+    body: { monthly_usd: monthlyUsd },
+  });
+}
+
+/** Closes the circuit again. Scope "budget_override". */
+export function resetBudget(): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/usage/budget/reset`, { method: "POST", body: {} });
+}
+
+export function settings(): Promise<UserSettings> {
+  return apiFetch<UserSettings>(`${BASE}/settings`);
+}
+
+/** Replaces all settings. Scope "policy_change". */
+export function saveSettings(body: UserSettings): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/settings`, { method: "PUT", body: { ...body } });
 }
 
 export function getFile(fileId: string): Promise<FileReply> {

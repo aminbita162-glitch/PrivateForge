@@ -124,9 +124,9 @@ describe("temporary chat", () => {
       const body = init.method === "DELETE" ? null : JSON.stringify({ id });
       return Promise.resolve(new Response(body, { status: body === null ? 204 : 201 }));
     });
-    expect(await startTemporary("SENSITIVE")).toBe("chat-1");
-    expect(calls[0]?.[1].body).toBe('{"temporary":true,"sensitivity":"SENSITIVE"}');
-    expect(await startTemporary("SENSITIVE")).toBe("chat-3");
+    expect(await startTemporary()).toBe("chat-1");
+    expect(calls[0]?.[1].body).toBe('{"temporary":true}');
+    expect(await startTemporary()).toBe("chat-3");
     expect(calls[1]?.[0]).toBe("/api/v1/conversations/chat-1");
     const stop = endWithPage();
     page.dispatchEvent(new Event("pagehide"));
@@ -148,7 +148,7 @@ describe("texts and routes", () => {
     expect(errorText(t, new Error("x"))).toContain("UNKNOWN");
   });
 
-  it.each(["projects", "documents", "memory"] as const)("has a page for %s", (name) => {
+  it.each(["projects", "documents", "memory", "usage", "system"] as const)("has a page for %s", (name) => {
     expect(routeFromPath(`/${name}`)).toEqual({ name });
     expect(pathForRoute({ name })).toBe(`/${name}`);
   });

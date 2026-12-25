@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError } from "../lib/api/client.js";
 import * as api from "../lib/api/endpoints.js";
 import type { ReauthScope } from "../lib/api/schema.js";
+import { errorText } from "../lib/errors.js";
 
 export interface ReauthFormProps {
   scope: ReauthScope;
@@ -31,13 +32,11 @@ export function ReauthForm({ scope, action, onCancel }: ReauthFormProps): JSX.El
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
       setError(
-        t(
-          status === 401
-            ? "reauth.rejected"
-            : status === 429
-              ? "login.lockedHint"
-              : "common.error",
-        ),
+        status === 401
+          ? t("reauth.rejected")
+          : status === 429
+            ? t("login.lockedHint")
+            : errorText(t, err),
       );
       setBusy(false);
     }

@@ -9,7 +9,6 @@ import {
   writePrefs,
   type DictationLanguage,
   type Prefs,
-  type Sensitivity,
   type Theme,
   type UiLanguage,
 } from "../lib/storage.js";
@@ -32,11 +31,15 @@ export const useAuth = create<AuthState>()((set) => ({
   },
 }));
 
+/** The backend decides; this only hides what it would refuse. */
+export function isAdmin(me: MeReply): boolean {
+  return me.role === "owner" || me.role === "admin";
+}
+
 interface PrefsState {
   prefs: Prefs;
   setLanguage: (language: UiLanguage) => void;
   setTheme: (theme: Theme) => void;
-  setDefaultSensitivity: (sensitivity: Sensitivity) => void;
   setSystemPrompt: (prompt: string) => void;
   setDictationLanguage: (language: DictationLanguage) => void;
 }
@@ -57,11 +60,6 @@ export const usePrefs = create<PrefsState>()((set, get) => ({
   },
   setTheme: (theme) => {
     const prefs = { ...get().prefs, theme };
-    persistPrefs(prefs);
-    set({ prefs });
-  },
-  setDefaultSensitivity: (defaultSensitivity) => {
-    const prefs = { ...get().prefs, defaultSensitivity };
     persistPrefs(prefs);
     set({ prefs });
   },

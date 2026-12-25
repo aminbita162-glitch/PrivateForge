@@ -7,14 +7,12 @@
  */
 
 export type Theme = "light" | "dark";
-export type Sensitivity = "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
 export type UiLanguage = "fa" | "en";
 export type DictationLanguage = "auto" | "fa";
 
 export interface Prefs {
   language: UiLanguage;
   theme: Theme;
-  defaultSensitivity: Sensitivity;
   systemPrompt: string;
   dictationLanguage: DictationLanguage;
 }
@@ -24,7 +22,6 @@ export const PREFS_KEY = "pf-prefs";
 export const DEFAULT_PREFS: Prefs = {
   language: "fa",
   theme: "light",
-  defaultSensitivity: "SENSITIVE",
   systemPrompt: "",
   dictationLanguage: "auto",
 };
@@ -32,7 +29,6 @@ export const DEFAULT_PREFS: Prefs = {
 const LANGUAGES: readonly string[] = ["fa", "en"];
 const DICTATION_LANGUAGES: readonly string[] = ["auto", "fa"];
 const THEMES: readonly string[] = ["light", "dark"];
-const SENSITIVITIES: readonly string[] = ["PUBLIC", "SENSITIVE", "LOCAL_ONLY"];
 
 function pick(value: unknown, allowed: readonly string[]): string | null {
   return typeof value === "string" && allowed.includes(value) ? value : null;
@@ -56,8 +52,6 @@ export function parsePrefs(raw: string | null): Prefs {
   const record = parsed as Record<string, unknown>;
   const language = pick(record["language"], LANGUAGES) ?? DEFAULT_PREFS.language;
   const theme = pick(record["theme"], THEMES) ?? DEFAULT_PREFS.theme;
-  const defaultSensitivity =
-    pick(record["defaultSensitivity"], SENSITIVITIES) ?? DEFAULT_PREFS.defaultSensitivity;
   const systemPrompt =
     typeof record["systemPrompt"] === "string" ? record["systemPrompt"] : DEFAULT_PREFS.systemPrompt;
   const dictationLanguage =
@@ -65,7 +59,6 @@ export function parsePrefs(raw: string | null): Prefs {
   return {
     language: language as UiLanguage,
     theme: theme as Theme,
-    defaultSensitivity: defaultSensitivity as Sensitivity,
     systemPrompt,
     dictationLanguage: dictationLanguage as DictationLanguage,
   };
