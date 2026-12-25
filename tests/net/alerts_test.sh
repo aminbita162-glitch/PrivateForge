@@ -43,6 +43,9 @@ cat >"$tmp/notify" <<EOF
 printf '%s\n' "\$#" "\$@" >>"$tmp/calls"
 EOF
 chmod 0755 "$tmp" "$tmp/notify"
+# scripts/alerts.sh runs as root on Linux and must not be the one that creates this file.
+: >"$tmp/calls"
+chmod 0666 "$tmp/calls"
 as_root rm -rf run/alerts.log run/alerts/state.json
 # Tunnels of earlier network tests have no row; these rows make the starting point equal.
 tunnels="$(docker compose --profile core exec -T egress-gateway sh -c 'cat /var/log/squid/access.log*' |
@@ -74,7 +77,6 @@ PY
 mkdir -p run/status 2>/dev/null || as_root mkdir -p run/status
 as_root sh -c "echo '{\"ok\": false, \"at\": \"2026-01-01T00:00:00Z\"}' >run/status/backup.json"
 : >"$tmp/calls"
-chmod 0666 "$tmp/calls"
 run 0
 for code in RECONCILIATION_MISMATCH CIRCUIT_OPEN HONEYTOKEN_FAILED EGRESS_DENIED BACKUP_FAILED; do
   active "$code" || fail "$code is missing"
