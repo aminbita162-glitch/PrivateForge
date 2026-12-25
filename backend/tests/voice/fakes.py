@@ -12,6 +12,7 @@ import httpx2
 
 from app.core.crypto.columns import ColumnRef, EncryptedJSON, JSONValue, Sealed
 from app.core.crypto.registry import KeyService
+from app.services.audit import AuditEvent
 from app.services.voice.client import VoiceClient
 
 WEBM = b"\x1a\x45\xdf\xa3" + b"recording" * 8
@@ -76,6 +77,11 @@ class MemorySettings:
 
     def __init__(self) -> None:
         self.rows: dict[uuid.UUID, Sealed] = {}
+        self.events: list[AuditEvent] = []
+
+    async def save_settings(self, user_id: uuid.UUID, sealed: Sealed, event: AuditEvent) -> None:
+        self.rows[user_id] = sealed
+        self.events.append(event)
 
     async def user_settings(self, user_id: uuid.UUID) -> Sealed | None:
         return self.rows.get(user_id)

@@ -27,7 +27,7 @@ from app.core.timing import Sleep
 from app.services.chat.context import CHARS_PER_TOKEN, TokenCounter, input_budget
 from app.services.chat.store import ConversationRecord
 from app.services.privacy.depseudonymizer import Depseudonymizer, Lookup, restored
-from app.services.privacy.gateway import PrivacyGateway
+from app.services.privacy.gateway import Origin, PrivacyGateway
 from app.services.providers.base import Done, Payload, Provider, TextDelta, Turn, Usage
 from app.services.providers.registry import (
     DEFAULT_PROFILE,
@@ -175,7 +175,8 @@ class LocalFirstJobs:
         decision = parts.registry.decide(chosen, conversation.sensitivity)
         if not decision.external:
             return _Request(chosen, build(prompt), parts.registry.local(), lambda _: None)
-        outgoing = await parts.gateway.prepare(conversation.id, decision, prompt, build)
+        origin = Origin(conversation.id, conversation.user_id)
+        outgoing = await parts.gateway.prepare(origin, decision, prompt, build)
         provider = parts.gateway.provider(outgoing, parts.registry)
         return _Request(chosen, outgoing.payload, provider, outgoing.book.original)
 

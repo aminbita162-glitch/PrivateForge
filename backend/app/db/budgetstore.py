@@ -1,7 +1,8 @@
 """BudgetStore on budget_state and usage_ledger (C2, ADR-022).
 
 The breaker keeps its state in budget_state too, so that pfctl (another process) sees and
-resets it: a row "trip:<reason>" per open reason and one row "reset" with the last reset.
+resets it: a row "trip:<reason>" per open reason and one row "reset" with the last reset. The
+quota is a row "quota" whose amount is the monthly budget.
 """
 
 from __future__ import annotations
@@ -9,11 +10,11 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -21,12 +22,15 @@ from app.core.clock import Clock
 from app.db.auditlog import append_events
 from app.db.models import metadata
 from app.services.audit import AuditEvent
-from app.services.usage.budget import Amounts, ProfileTotal, UsageRow
+from app.services.usage.budget import Amounts, PeriodTotal, ProfileTotal, UsageRow
+from app.services.usage.periods import Period
 
 _STATE: Final = metadata.tables["budget_state"]
 _LEDGER: Final = metadata.tables["usage_ledger"]
 _TRIP: Final = "trip:"
 _RESET: Final = "reset"
+_QUOTA: Final = "quota"
+_ALWAYS: Final = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 class SqlBudgetTx:
@@ -88,6 +92,19 @@ class SqlBudgetTx:
         value: datetime | None = result.scalar()
         return value
 
+    async def quota(self) -> Decimal | None:
+        value = await self._conn.execute(
+            select(_STATE.c.spent_usd).where(_STATE.c.window == _QUOTA)
+        )
+        found = value.scalar_one_or_none()
+        return None if found is None else Decimal(found)
+
+    async def set_quota(self, monthly_usd: Decimal | None) -> None:
+        await self._conn.execute(delete(_STATE).where(_STATE.c.window == _QUOTA))
+        if monthly_usd is not None:
+            values = {"window": _QUOTA, "window_start": _ALWAYS, "spent_usd": monthly_usd}
+            await self._conn.execute(insert(_STATE).values(values))
+
     async def spent_since(self, start: datetime) -> Decimal:
         result = await self._conn.execute(
             select(func.coalesce(func.sum(_LEDGER.c.cost_usd), 0)).where(_LEDGER.c.ts > start)
@@ -113,6 +130,36 @@ class SqlBudgetTx:
             .order_by(profile)
         )
         return [ProfileTotal(r[0], int(r[1]), int(r[2]), int(r[3]), Decimal(r[4])) for r in result]
+
+    async def totals_by_period(
+        self, user_id: uuid.UUID, start: datetime, period: Period
+    ) -> list[PeriodTotal]:
+        begin = func.date_trunc(period, _LEDGER.c.ts, "UTC").label("begin")
+        profile = _LEDGER.c.model_profile_id
+        result = await self._conn.execute(
+            select(
+                begin,
+                profile,
+                func.count(),
+                func.sum(_LEDGER.c.tokens_in),
+                func.sum(_LEDGER.c.tokens_out),
+                func.sum(_LEDGER.c.cost_usd),
+            )
+            .where(_LEDGER.c.user_id == user_id, _LEDGER.c.ts >= start)
+            .group_by(text("1, 2"))
+            .order_by(text("1, 2"))
+        )
+        return [
+            PeriodTotal(
+                start=row[0],
+                model_profile_id=row[1],
+                requests=int(row[2]),
+                tokens_in=int(row[3]),
+                tokens_out=int(row[4]),
+                cost_usd=Decimal(row[5]),
+            )
+            for row in result
+        ]
 
     async def clear_reserved(self) -> None:
         await self._conn.execute(

@@ -13,10 +13,10 @@ from app.cli.retention import RetentionContext, run_retention_command
 from app.core.clock import FrozenClock
 from app.core.crypto.aead import CryptoError
 from app.core.crypto.registry import KeyService
-from app.db.retention import months_before
 from app.services.audit import ChainReport
 from app.services.files.store import JOB_CLEANUP
 from app.services.privacy.attestation import EgressReport
+from app.services.usage.periods import months_before
 from app.workers.purge import cleanup_handlers
 from app.workers.queue import PERIODIC, JobContext
 from tests.core.crypto.fakes import MemoryKeyStore

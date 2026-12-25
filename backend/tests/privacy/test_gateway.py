@@ -9,16 +9,19 @@ from dataclasses import dataclass
 import pytest
 
 from app.core.config import Settings
+from app.core.crypto.aead import CryptoError
 from app.core.crypto.registry import KeyService
 from app.services.audit import Action
 from app.services.privacy.attestation import EgressStatus
-from app.services.privacy.gateway import Outgoing, PrivacyGateway
+from app.services.privacy.gateway import Origin, Outgoing, PrivacyGateway
 from app.services.privacy.redaction import Analyzer, PrivacyError
 from app.services.providers.base import Payload, Turn
 from app.services.providers.registry import ProviderRegistry
 from app.services.router.policy import PolicyViolationError, RoutingDecision, Target
+from app.services.usersettings import UserSettings, WatchItem
 from tests.privacy.fakes import (
     FixedSensitivity,
+    FixedSettings,
     MemoryAudit,
     MemoryEgress,
     MemoryPseudonymStore,
@@ -27,6 +30,7 @@ from tests.privacy.fakes import (
 from tests.privacy.test_redaction import BrokenAnalyzer
 
 ONE = uuid.UUID(int=1)
+ORIGIN = Origin(ONE, uuid.UUID(int=2))
 SENSITIVE = RoutingDecision(Target.MOCK, "SENSITIVE")
 TURNS = (
     Turn("system", "Answer sara@example.org politely."),
@@ -50,7 +54,7 @@ class Gate:
     async def prepare(
         self, decision: RoutingDecision = SENSITIVE, turns: Sequence[Turn] = TURNS
     ) -> Outgoing:
-        return await self.gateway.prepare(ONE, decision, turns, build)
+        return await self.gateway.prepare(ORIGIN, decision, turns, build)
 
 
 def make_gate(keys: KeyService, analyzer: Analyzer | None = None) -> Gate:
@@ -152,3 +156,29 @@ async def test_redactor_and_pseudonym_failures_refuse(gate: Gate, keys: KeyServi
     with pytest.raises(PrivacyError):
         await gate.prepare()
     assert gate.egress.records == []
+
+
+async def test_the_watchlist_of_the_user_is_applied_to_every_turn(keys: KeyService) -> None:
+    world = PrivacyWorld(FixedSensitivity("SENSITIVE"))
+    world.settings = FixedSettings(
+        UserSettings(
+            watchlist=(WatchItem(text="Project Falcon"), WatchItem(text=r"ACME-\d+", is_regex=True))
+        )
+    )
+    turns = (
+        Turn("system", "You help with Project Falcon."),
+        Turn("user", "Is ACME-77 part of Project Falcon?"),
+    )
+    outgoing = await world.gateway(keys).prepare(ORIGIN, SENSITIVE, turns, build)
+    texts = [turn.content for turn in outgoing.payload.turns]
+    assert texts == ["You help with <CUSTOM_1>.", "Is <CUSTOM_2> part of <CUSTOM_1>?"]
+    assert outgoing.report.counts == {"CUSTOM": 3}
+    assert outgoing.book.original("<CUSTOM_2>") == "ACME-77"
+
+
+@pytest.mark.parametrize("error", [CryptoError(), OSError(), ValueError("damaged")])
+async def test_unreadable_settings_stop_the_send(keys: KeyService, error: Exception) -> None:
+    world = PrivacyWorld(FixedSensitivity("SENSITIVE"), settings=FixedSettings(error=error))
+    with pytest.raises(PrivacyError):
+        await world.gateway(keys).prepare(ORIGIN, SENSITIVE, TURNS, build)
+    assert world.pseudonyms.rows == {}

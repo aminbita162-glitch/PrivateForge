@@ -22,6 +22,7 @@ from app.core.errors import ApiError
 from app.services.audit import Action, AuditEvent, AuditSink
 from app.services.privacy.approvals import ApprovalService, Binding
 from app.services.privacy.attestation import EgressRecord, EgressStatus
+from app.services.privacy.detectors.watchlist import WatchTerm
 from app.services.privacy.pseudonyms import (
     PseudonymBook,
     PseudonymConflictError,
@@ -47,6 +48,7 @@ from app.services.router.policy import (
     effective,
     level,
 )
+from app.services.usersettings import SettingsReader
 
 log = structlog.get_logger("app.privacy")
 
@@ -61,6 +63,14 @@ class SensitivitySource(Protocol):
     async def sensitivity(self, conversation_id: uuid.UUID) -> str | None:
         """The stored sensitivity right now; None when the conversation is gone."""
         ...
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where a text comes from."""
+
+    conversation_id: uuid.UUID
+    user_id: uuid.UUID
 
 
 @dataclass(frozen=True)
@@ -86,6 +96,8 @@ class GatewayParts:
     #: The startup self-test (B7): any failed check locks the real external provider.
     external_ready: Callable[[], Awaitable[bool]]
     approvals: ApprovalService
+    #: Watchlist of the user whose text is sent.
+    settings: SettingsReader
     ruleset_hash: bytes
     #: Metrics about a candidate ruleset; off by default.
     shadow: ShadowEvaluator | None = None
@@ -135,6 +147,7 @@ class PrivacyGateway:
         self._parts = parts
         self.redactor = parts.redactor
         self.approvals = parts.approvals
+        self.settings = parts.settings
 
     def for_temporary_chat(
         self,
@@ -154,7 +167,7 @@ class PrivacyGateway:
 
     async def prepare(
         self,
-        conversation_id: uuid.UUID,
+        origin: Origin,
         decision: RoutingDecision,
         turns: Sequence[Turn],
         build: Callable[[Sequence[Turn]], Payload],
@@ -167,8 +180,9 @@ class PrivacyGateway:
         if not decision.external:
             raise PolicyViolationError
         redactor = self.redactor
+        watchlist = await self._watchlist(origin.user_id)
         # One text at a time: the time limit of a call must not include a queue.
-        spans = [await redactor.spans(turn.content) for turn in turns]
+        spans = [await redactor.spans(turn.content, watchlist) for turn in turns]
 
         def work(book: PseudonymBook) -> list[Turn]:
             return [
@@ -177,7 +191,7 @@ class PrivacyGateway:
             ]
 
         try:
-            masked, book = await self._parts.pseudonyms.apply(conversation_id, work)
+            masked, book = await self._parts.pseudonyms.apply(origin.conversation_id, work)
         except PseudonymConflictError:
             raise PrivacyError from None
         if self._parts.shadow is not None:
@@ -185,13 +199,21 @@ class PrivacyGateway:
         report = sum((report_of(found) for found in spans), Report())
         sensitivity = effective(decision.sensitivity, findings=bool(report.counts))
         return Outgoing(
-            conversation_id,
+            origin.conversation_id,
             replace(decision, sensitivity=sensitivity),
             build(masked),
             report,
             book,
             images,
         )
+
+    async def _watchlist(self, user_id: uuid.UUID) -> tuple[WatchTerm, ...]:
+        """Without the terms nobody knows what to hide, so nothing is sent."""
+        try:
+            return (await self._parts.settings.get(user_id)).watch_terms
+        except (CryptoError, SQLAlchemyError, OSError, ValueError) as exc:
+            log.error("privacy.settings_unreadable", error_type=type(exc).__name__)
+        raise PrivacyError
 
     def provider(self, outgoing: Outgoing, registry: ProviderRegistry) -> Provider:
         """The provider for this payload, and only for this one."""

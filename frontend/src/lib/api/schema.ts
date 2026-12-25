@@ -291,6 +291,15 @@ export interface PasswordBody {
   new_password: string;
 }
 
+export interface PeriodItem {
+  cost_usd: string;
+  model_profile_id: string;
+  requests: number;
+  start: string;
+  tokens_in: number;
+  tokens_out: number;
+}
+
 export interface PreviewTurn {
   content: string;
   images: string[];
@@ -326,6 +335,10 @@ export interface ProjectsReply {
 
 export interface PurgeBody {
   conversation_id: string;
+}
+
+export interface QuotaBody {
+  monthly_usd: number | string | null;
 }
 
 export interface ReauthBody {
@@ -404,7 +417,18 @@ export interface TreeReply {
 export interface UsageReply {
   budget: WindowItem[];
   circuit_open: string[];
+  limit_usd: string;
   month: TotalItem[];
+  period: "day" | "week" | "month";
+  quota_usd: string | null;
+  series: PeriodItem[];
+  since: string;
+}
+
+export interface UserSettings {
+  default_sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
+  glossary?: string[];
+  watchlist?: WatchItem[];
 }
 
 export interface ValidationError {
@@ -413,6 +437,11 @@ export interface ValidationError {
   loc: string | number[];
   msg: string;
   type: string;
+}
+
+export interface WatchItem {
+  is_regex?: boolean;
+  text: string;
 }
 
 export interface WindowItem {
@@ -460,7 +489,9 @@ export const ROUTE_PATHS = [
   "/api/v1/projects/{project_id}",
   "/api/v1/projects/{project_id}/import",
   "/api/v1/search",
+  "/api/v1/settings",
   "/api/v1/usage",
+  "/api/v1/usage/budget/quota",
   "/api/v1/usage/budget/reset",
   "/api/v1/voice/speak",
   "/api/v1/voice/transcribe",

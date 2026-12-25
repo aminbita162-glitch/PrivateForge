@@ -24,6 +24,7 @@ from app.services.files.jobs import JobSender
 from app.services.providers.mock import MockProvider
 from app.services.providers.registry import ProviderRegistry
 from app.services.usage.budget import BudgetService
+from app.services.usersettings import UserSettingsService
 from tests.auth import conftest as auth
 from tests.auth.conftest import ORIGIN, Browser, Login, World
 from tests.chat.conftest import ListProvider
@@ -33,6 +34,7 @@ from tests.privacy.fakes import MemoryEgressPages, PrivacyWorld
 from tests.projects.desk import ProjectDesk
 from tests.rag.fakes import FakeQuestions, MemoryRagStore
 from tests.usage.fakes import MemoryBudgetStore, MemoryProfileStore
+from tests.voice.fakes import MemorySettings
 
 world = auth.world
 ready = auth.ready
@@ -81,11 +83,11 @@ class Site:
         path = f"/conversations/{conversation}/messages"
         return await self.browser.send("POST", path, body, headers={**merged})
 
-    async def reauth(self) -> None:
+    async def reauth(self, scope: str = "budget_override") -> None:
         body = {
             "password": self.world.password,
             "totp_code": self.world.code(),
-            "scope": "budget_override",
+            "scope": scope,
         }
         assert (await self.browser.post("/auth/reauth", body)).status_code == 200
         self.world.clock.advance(30)
@@ -95,6 +97,7 @@ class Site:
 async def site(ready: World, login: Login, tmp_path: Path) -> AsyncIterator[Site]:
     store, budget_store = MemoryChatStore(), MemoryBudgetStore()
     privacy = PrivacyWorld(store)
+    privacy.settings = UserSettingsService(MemorySettings(), ready.app.state.key_manager.keys)
     rag, profiles = MemoryRagStore(store), MemoryProfileStore()
     install_chat(
         ready.app,

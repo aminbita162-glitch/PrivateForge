@@ -18,9 +18,9 @@ from app.services.rag.analyzer import tokens
 from app.services.rag.index import IndexKeeper
 from app.services.rag.lexical import Kind, Query
 from app.services.router.policy import level
+from app.services.usersettings import SettingsReader
 
 SEARCH_LIMIT: Final = 50
-DEFAULT_SENSITIVITY: Final = "SENSITIVE"
 #: Characters of context on each side of a hit.
 SNIPPET_CHARS: Final = 60
 _WORD: Final = re.compile(r"\S+")
@@ -68,6 +68,8 @@ class ConversationParts:
     profiles: ProfileStore
     clock: Clock
     new_id: Callable[[], uuid.UUID]
+    #: Default sensitivity of the user.
+    settings: SettingsReader
     #: Words of titles and messages; None without a search.
     index: IndexKeeper | None = None
 
@@ -81,6 +83,7 @@ class ConversationService:
         self._clock = parts.clock
         self._new_id = parts.new_id
         self._index = parts.index
+        self._settings = parts.settings
 
     async def record(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> ConversationRecord:
         row = await self._store.conversation(user_id, conversation_id)
@@ -104,7 +107,7 @@ class ConversationService:
         await self._check_profile(profile_id)
         project = await self._project(user_id, project_id)
         if sensitivity is None:
-            sensitivity = DEFAULT_SENSITIVITY if project is None else project.sensitivity
+            sensitivity = await self._default(user_id) if project is None else project.sensitivity
         if project is not None:
             if level(sensitivity) < level(project.sensitivity):
                 raise ApiError(409, "SENSITIVITY_BELOW_PROJECT")
@@ -131,6 +134,9 @@ class ConversationService:
             await self._store.update_conversation(row.id, {"title_enc": sealed})
             row = replace(row, title_enc=sealed)
         return ConversationView(row, title)
+
+    async def _default(self, user_id: uuid.UUID) -> str:
+        return (await self._settings.get(user_id)).default_sensitivity
 
     async def get(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> ConversationView:
         return await self._view(await self.record(user_id, conversation_id))

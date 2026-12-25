@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import time
-import uuid
 
 from app.core.crypto.registry import KeyService
 from app.services.privacy.engine import PrivacyEngine
 from app.services.privacy.ruleset import default_ruleset
 from app.services.privacy.shadow import ShadowEvaluator, ShadowResult
 from tests.privacy.fakes import FixedSensitivity, PrivacyWorld
-from tests.privacy.test_gateway import SENSITIVE, TURNS, build
+from tests.privacy.test_gateway import ORIGIN, SENSITIVE, TURNS, build
 from tests.privacy.test_redaction import TOKEN, BrokenAnalyzer, SlowAnalyzer
 from tests.timing import until
 
@@ -53,9 +52,9 @@ async def test_it_never_blocks_and_drops_under_load() -> None:
 async def test_a_broken_candidate_changes_nothing(keys: KeyService) -> None:
     results: list[ShadowResult] = []
     world = PrivacyWorld(FixedSensitivity("SENSITIVE"))
-    plain = await world.gateway(keys).prepare(uuid.UUID(int=1), SENSITIVE, TURNS, build)
+    plain = await world.gateway(keys).prepare(ORIGIN, SENSITIVE, TURNS, build)
     world.shadow = ShadowEvaluator(BrokenAnalyzer(), KEY, results.append)
-    shadowed = await world.gateway(keys).prepare(uuid.UUID(int=1), SENSITIVE, TURNS, build)
+    shadowed = await world.gateway(keys).prepare(ORIGIN, SENSITIVE, TURNS, build)
     await until(lambda: not world.shadow or not world.shadow._tasks)
     await asyncio.sleep(0)
     assert shadowed.payload == plain.payload

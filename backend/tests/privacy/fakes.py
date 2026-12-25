@@ -19,6 +19,7 @@ from app.services.privacy.redaction import Analyzer, Redactor
 from app.services.privacy.ruleset import default_ruleset
 from app.services.privacy.shadow import ShadowEvaluator
 from app.services.temporary.stores import RamApprovals, RamPseudonyms
+from app.services.usersettings import SettingsReader, UserSettings
 from tests.timing import ManualTime
 
 
@@ -74,6 +75,19 @@ class MemoryEgressPages:
         return EgressPage([], EgressReport(0, 0, None))
 
 
+@dataclass
+class FixedSettings:
+    """The same settings for every user; `error` is raised instead."""
+
+    value: UserSettings = field(default_factory=UserSettings)
+    error: Exception | None = None
+
+    async def get(self, user_id: uuid.UUID) -> UserSettings:
+        if self.error is not None:
+            raise self.error
+        return self.value
+
+
 async def ready() -> bool:
     return True
 
@@ -102,6 +116,7 @@ class PrivacyWorld:
     approvals: MemoryApprovals = field(default_factory=MemoryApprovals)
     clock: FrozenClock = field(default_factory=ManualTime)
     shadow: ShadowEvaluator | None = None
+    settings: SettingsReader = field(default_factory=FixedSettings)
 
     def gateway(self, keys: KeyService, analyzer: Analyzer | None = None) -> PrivacyGateway:
         return PrivacyGateway(
@@ -113,6 +128,7 @@ class PrivacyWorld:
                 sensitivities=self.sensitivities,
                 external_ready=ready,
                 approvals=ApprovalService(self.approvals, self.clock, uuid.uuid4),
+                settings=self.settings,
                 shadow=self.shadow,
                 ruleset_hash=bytes.fromhex(default_ruleset().ruleset_hash),
             )

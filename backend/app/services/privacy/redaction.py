@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Final, Protocol
 
 from app.core.errors import ApiError
@@ -77,13 +78,16 @@ class Redactor:
         self._limit_s = limit_s
         self._run = run
 
-    async def spans(self, text: str) -> list[Span]:
+    async def spans(self, text: str, watchlist: Sequence[WatchTerm] = ()) -> list[Span]:
         """Return the findings of a text or raise PrivacyError."""
         found: list[Span] | None = None
+        analyze = self._analyzer.analyze
+        if watchlist:
+            analyze = partial(analyze, watchlist=tuple(watchlist))
         # The error itself is dropped: an exception could carry the text.
         with suppress(Exception):
             async with asyncio.timeout(self._limit_s):
-                found = await self._run(self._analyzer.analyze, text)
+                found = await self._run(analyze, text)
         if found is None:
             raise PrivacyError
         return found

@@ -20,7 +20,7 @@ from app.services.privacy.attestation import EgressStatus
 from app.services.providers.base import RawImage, SanitizedImage, Turn
 from app.services.router.policy import NeedsApprovalError, PolicyViolationError
 from tests.privacy.fakes import MemoryApprovals
-from tests.privacy.test_gateway import ONE, SENSITIVE, build, make_gate
+from tests.privacy.test_gateway import ORIGIN, SENSITIVE, build, make_gate
 
 IMAGE = Binding(uuid.UUID(int=1), uuid.UUID(int=2), b"h" * 32)
 
@@ -90,7 +90,7 @@ async def test_the_gateway_sends_no_image_without_approval(keys: KeyService) -> 
     picture = SanitizedImage(IMAGE.file_id, b"picture")
     image = replace(IMAGE, sha256=picture.digest())
     turns = (Turn("user", "look", (picture,)),)
-    outgoing = await gate.gateway.prepare(ONE, SENSITIVE, turns, build, (image,))
+    outgoing = await gate.gateway.prepare(ORIGIN, SENSITIVE, turns, build, (image,))
     with pytest.raises(NeedsApprovalError):
         await gate.gateway.release(outgoing, gate.registry)
     assert gate.egress.records == []
@@ -113,7 +113,7 @@ async def test_the_gateway_sends_no_image_without_approval(keys: KeyService) -> 
 async def test_the_gateway_refuses_an_original_picture(keys: KeyService) -> None:
     gate = make_gate(keys)
     turns = (Turn("user", "look", (RawImage(IMAGE.file_id, b"original", "image/png"),)),)
-    outgoing = await gate.gateway.prepare(ONE, SENSITIVE, turns, build)
+    outgoing = await gate.gateway.prepare(ORIGIN, SENSITIVE, turns, build)
     with pytest.raises(PolicyViolationError):
         await gate.gateway.release(outgoing, gate.registry)
     assert [record.status for record in gate.egress.records] == [EgressStatus.DENIED]

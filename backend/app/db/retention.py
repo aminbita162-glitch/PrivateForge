@@ -24,6 +24,7 @@ from app.db.models import metadata
 from app.services.audit import CHAIN_AUDIT_LOG, Action, AuditEvent
 from app.services.chat.states import TERMINAL
 from app.services.privacy.attestation import CHAIN_EGRESS
+from app.services.usage.periods import months_before
 
 EGRESS_AGE: Final = timedelta(days=90)
 AUDIT_AGE: Final = timedelta(days=400)
@@ -41,14 +42,6 @@ _SESSIONS: Final = metadata.tables["sessions"]
 _MESSAGES: Final = metadata.tables["messages"]
 _CHUNKS: Final = metadata.tables["message_chunks"]
 _IDEMPOTENCY: Final = metadata.tables["idempotency_keys"]
-_MONTHS: Final = 12
-
-
-def months_before(moment: datetime, months: int) -> datetime:
-    """The first moment of the month that lies `months` before."""
-    index = moment.year * _MONTHS + moment.month - 1 - months
-    start = moment.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return start.replace(year=index // _MONTHS, month=index % _MONTHS + 1)
 
 
 @dataclass(frozen=True)

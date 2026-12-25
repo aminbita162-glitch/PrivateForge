@@ -29,6 +29,7 @@ from app.api.v1.files import router as files_router
 from app.api.v1.health import router as health_router
 from app.api.v1.memory import router as memory_router
 from app.api.v1.projects import router as projects_router
+from app.api.v1.settings import router as settings_router
 from app.api.v1.usage import router as usage_router
 from app.api.v1.voice import router as voice_router
 from app.core.bodylimit import BodyLimitMiddleware
@@ -94,6 +95,7 @@ from app.services.selftest import SelfTest, database_uses_tls, proxy_reachable
 from app.services.temporary.service import TemporaryChats, TemporaryParts
 from app.services.temporary.worker import SocketFileWorker
 from app.services.usage.budget import BudgetService, BudgetStore
+from app.services.usersettings import UserSettingsService
 from app.services.voice.client import VoiceClient, build_voice_client
 from app.services.voice.glossary import Glossary
 from app.services.voice.service import VoiceService
@@ -108,6 +110,7 @@ ROUTERS: Final = (
     approvals_router,
     memory_router,
     projects_router,
+    settings_router,
     usage_router,
     voice_router,
     admin_router,
@@ -216,6 +219,7 @@ def build_chat_stores(
                 sensitivities=chat,
                 external_ready=state.selftest.external_ready,
                 approvals=ApprovalService(SqlApprovalStore(engine), clock, new_id),
+                settings=UserSettingsService(SqlSettingsStore(engine, clock), keys),
                 ruleset_hash=bytes.fromhex(default_ruleset().ruleset_hash),
             )
         )
@@ -250,6 +254,7 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
     """Put the chat services on app.state; without storage the routes answer 503."""
     app.state.chat = app.state.budget = app.state.profiles = app.state.egress = None
     app.state.index = app.state.memory = app.state.temporary = None
+    app.state.user_settings = None
     keys: KeyService | None = app.state.key_manager.keys
     if stores is None or keys is None:
         return
@@ -259,6 +264,7 @@ def install_chat(app: FastAPI, settings: Settings, clock: Clock, stores: ChatSto
         log.warning("chat.unavailable", reason="PRIVACY_GATEWAY_UNUSABLE")
         return
     app.state.egress = stores.egress(keys)
+    app.state.user_settings = gateway.settings
     budget = BudgetService(stores.budget, clock, settings.monthly_budget_usd)
     app.state.profiles = stores.profiles
     app.state.budget = budget

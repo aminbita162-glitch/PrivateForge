@@ -1645,6 +1645,46 @@
         "title": "PasswordBody",
         "type": "object"
       },
+      "PeriodItem": {
+        "properties": {
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "model_profile_id": {
+            "format": "uuid",
+            "title": "Model Profile Id",
+            "type": "string"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model_profile_id",
+          "requests",
+          "tokens_in",
+          "tokens_out",
+          "cost_usd",
+          "start"
+        ],
+        "title": "PeriodItem",
+        "type": "object"
+      },
       "PreviewTurn": {
         "properties": {
           "content": {
@@ -1854,6 +1894,32 @@
           "conversation_id"
         ],
         "title": "PurgeBody",
+        "type": "object"
+      },
+      "QuotaBody": {
+        "additionalProperties": false,
+        "properties": {
+          "monthly_usd": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Usd"
+          }
+        },
+        "required": [
+          "monthly_usd"
+        ],
+        "title": "QuotaBody",
         "type": "object"
       },
       "ReauthBody": {
@@ -2208,20 +2274,99 @@
             "title": "Circuit Open",
             "type": "array"
           },
+          "limit_usd": {
+            "title": "Limit Usd",
+            "type": "string"
+          },
           "month": {
             "items": {
               "$ref": "#/components/schemas/TotalItem"
             },
             "title": "Month",
             "type": "array"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "quota_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota Usd"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodItem"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
           }
         },
         "required": [
           "budget",
+          "limit_usd",
+          "quota_usd",
           "circuit_open",
-          "month"
+          "month",
+          "period",
+          "since",
+          "series"
         ],
         "title": "UsageReply",
+        "type": "object"
+      },
+      "UserSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "default_sensitivity": {
+            "default": "SENSITIVE",
+            "enum": [
+              "PUBLIC",
+              "SENSITIVE",
+              "LOCAL_ONLY"
+            ],
+            "title": "Default Sensitivity",
+            "type": "string"
+          },
+          "glossary": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Glossary",
+            "type": "array"
+          },
+          "watchlist": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/WatchItem"
+            },
+            "maxItems": 200,
+            "title": "Watchlist",
+            "type": "array"
+          }
+        },
+        "title": "UserSettings",
         "type": "object"
       },
       "ValidationError": {
@@ -2262,6 +2407,28 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WatchItem": {
+        "additionalProperties": false,
+        "properties": {
+          "is_regex": {
+            "default": false,
+            "title": "Is Regex",
+            "type": "boolean"
+          },
+          "text": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "WatchItem",
         "type": "object"
       },
       "WindowItem": {
@@ -3929,9 +4096,74 @@
         "summary": "Search"
       }
     },
+    "/api/v1/settings": {
+      "get": {
+        "operationId": "read_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Settings"
+      },
+      "put": {
+        "description": "Replaces all of them. Fewer terms or a lower default weaken the protection (reauth).",
+        "operationId": "write_settings_api_v1_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Settings"
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "operationId": "usage_api_v1_usage_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3942,9 +4174,51 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Usage"
+      }
+    },
+    "/api/v1/usage/budget/quota": {
+      "put": {
+        "description": "A monthly budget below the limit of the host; it counts for the next request on.",
+        "operationId": "set_quota_api_v1_usage_budget_quota_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Quota"
       }
     },
     "/api/v1/usage/budget/reset": {

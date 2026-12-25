@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
@@ -12,7 +12,8 @@ from decimal import Decimal
 
 from app.services.audit import AuditEvent
 from app.services.providers.registry import ModelProfile
-from app.services.usage.budget import Amounts, ProfileTotal, UsageRow
+from app.services.usage.budget import Amounts, PeriodTotal, ProfileTotal, UsageRow
+from app.services.usage.periods import Period, period_start
 
 FAST = ModelProfile(
     id=uuid.UUID(int=1),
@@ -37,6 +38,15 @@ LOCAL = ModelProfile(
 )
 
 
+def _sums(rows: Sequence[UsageRow]) -> tuple[int, int, int, Decimal]:
+    return (
+        len(rows),
+        sum(row.tokens_in for row in rows),
+        sum(row.tokens_out for row in rows),
+        sum((row.cost_usd for row in rows), Decimal(0)),
+    )
+
+
 class MemoryBudgetStore:
     """Store and transaction in one object; a lock makes transactions serial."""
 
@@ -44,6 +54,7 @@ class MemoryBudgetStore:
         self.rows: dict[tuple[str, datetime], Amounts] = {}
         self.open: dict[str, datetime] = {}
         self.reset_at: datetime | None = None
+        self.quota_usd: Decimal | None = None
         self.ledger: list[UsageRow] = []
         self.events: list[AuditEvent] = []
         self._lock = asyncio.Lock()
@@ -77,6 +88,12 @@ class MemoryBudgetStore:
     async def last_reset(self) -> datetime | None:
         return self.reset_at
 
+    async def quota(self) -> Decimal | None:
+        return self.quota_usd
+
+    async def set_quota(self, monthly_usd: Decimal | None) -> None:
+        self.quota_usd = monthly_usd
+
     async def spent_since(self, start: datetime) -> Decimal:
         return sum((row.cost_usd for row in self.ledger if row.ts > start), Decimal(0))
 
@@ -84,19 +101,24 @@ class MemoryBudgetStore:
         self.ledger.append(row)
 
     async def totals_since(self, user_id: uuid.UUID, start: datetime) -> list[ProfileTotal]:
-        totals: dict[uuid.UUID, ProfileTotal] = {}
+        rows = [row for row in self.ledger if row.user_id == user_id and row.ts >= start]
+        return [
+            ProfileTotal(profile, *_sums([row for row in rows if row.model_profile_id == profile]))
+            for profile in dict.fromkeys(row.model_profile_id for row in rows)
+        ]
+
+    async def totals_by_period(
+        self, user_id: uuid.UUID, start: datetime, period: Period
+    ) -> list[PeriodTotal]:
+        groups: dict[tuple[datetime, uuid.UUID], list[UsageRow]] = {}
         for row in self.ledger:
             if row.user_id == user_id and row.ts >= start:
-                key = row.model_profile_id
-                old = totals.get(key, ProfileTotal(key, 0, 0, 0, Decimal(0)))
-                totals[key] = ProfileTotal(
-                    key,
-                    old.requests + 1,
-                    old.tokens_in + row.tokens_in,
-                    old.tokens_out + row.tokens_out,
-                    old.cost_usd + row.cost_usd,
-                )
-        return list(totals.values())
+                key = period_start(row.ts, period), row.model_profile_id
+                groups.setdefault(key, []).append(row)
+        return [
+            PeriodTotal(profile, *_sums(rows), begin)
+            for (begin, profile), rows in sorted(groups.items())
+        ]
 
     async def clear_reserved(self) -> None:
         self.rows = {key: Amounts(row.spent) for key, row in self.rows.items()}

@@ -65,7 +65,7 @@ from app.services.files.validate import IMAGE_MIMES
 from app.services.observability.metrics import AppMetrics
 from app.services.privacy.approvals import Binding
 from app.services.privacy.depseudonymizer import Lookup
-from app.services.privacy.gateway import PrivacyGateway
+from app.services.privacy.gateway import Origin, PrivacyGateway
 from app.services.privacy.redaction import Redactor, Report
 from app.services.providers.base import (
     ErrorCode,
@@ -231,6 +231,7 @@ class ChatService:
                 clock=parts.clock,
                 new_id=parts.new_id,
                 index=None if parts.retriever is None else parts.retriever.index,
+                settings=parts.gateway.settings,
             )
         )
         self._stream_parts = StreamParts(
@@ -617,7 +618,8 @@ class ChatService:
                 Binding(prompt.answer_id, image.file_id, image.digest())
                 for image in question.images
             )
-        outgoing = await gateway.prepare(conversation.id, decision, context.turns, fitted, images)
+        origin = Origin(conversation.id, conversation.user_id)
+        outgoing = await gateway.prepare(origin, decision, context.turns, fitted, images)
         return _Ready(
             decision=outgoing.decision,
             payload=outgoing.payload,

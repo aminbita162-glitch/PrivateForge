@@ -4,6 +4,9 @@ Caps: hourly 10 %, daily 20 % and monthly 100 % of PF_MONTHLY_BUDGET_USD. A requ
 its worst case in every window before anything is sent and settles with the real cost. The
 breaker trips on burn rate and on loops; it stays open, also across restarts, until the
 owner resets it. Local profiles never come here.
+
+PF_MONTHLY_BUDGET_USD can only be changed on the host. Inside of it the owner may set a lower
+quota in the application (Phase 15 D4), which then takes its place.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from app.core.clock import Clock
 from app.core.errors import ApiError
 from app.services.audit import Action, AuditEvent
 from app.services.providers.registry import ModelProfile
+from app.services.usage.periods import Period, report_start
 
 #: Window name => percent of the monthly cap.
 WINDOW_PERCENT: Final = {"daily": 20, "hourly": 10, "monthly": 100}
@@ -66,6 +70,13 @@ class ProfileTotal:
 
 
 @dataclass(frozen=True)
+class PeriodTotal(ProfileTotal):
+    """What one profile used in one day, week or month."""
+
+    start: datetime
+
+
+@dataclass(frozen=True)
 class Reservation:
     """What one request holds in the windows that were current when it started."""
 
@@ -93,6 +104,10 @@ class BudgetStatus:
     windows: list[WindowStatus]
     #: Reasons of an open circuit; empty = closed.
     trips: list[str]
+    #: PF_MONTHLY_BUDGET_USD.
+    limit_usd: Decimal = Decimal(0)
+    #: Set in the application; None = the limit counts.
+    quota_usd: Decimal | None = None
 
 
 class BudgetTx(Protocol):
@@ -116,11 +131,21 @@ class BudgetTx(Protocol):
 
     async def last_reset(self) -> datetime | None: ...
 
+    async def quota(self) -> Decimal | None: ...
+
+    async def set_quota(self, monthly_usd: Decimal | None) -> None: ...
+
     async def spent_since(self, start: datetime) -> Decimal: ...
 
     async def insert_usage(self, row: UsageRow) -> None: ...
 
     async def totals_since(self, user_id: uuid.UUID, start: datetime) -> list[ProfileTotal]: ...
+
+    async def totals_by_period(
+        self, user_id: uuid.UUID, start: datetime, period: Period
+    ) -> list[PeriodTotal]:
+        """In the order of time, then of profiles; periods without a request are missing."""
+        ...
 
     async def clear_reserved(self) -> None: ...
 
@@ -158,8 +183,11 @@ class BudgetService:
     monthly_usd: Decimal
     _recent: dict[bytes, deque[datetime]] = field(default_factory=dict)
 
-    def cap(self, window: str) -> Decimal:
-        return self.monthly_usd * WINDOW_PERCENT[window] / 100
+    async def _caps(self, tx: BudgetTx) -> dict[str, Decimal]:
+        """Cap of every window, from the quota but never above the limit of the host."""
+        quota = await tx.quota()
+        monthly = self.monthly_usd if quota is None else min(quota, self.monthly_usd)
+        return {name: monthly * percent / 100 for name, percent in WINDOW_PERCENT.items()}
 
     async def reserve(self, request: BudgetRequest) -> Reservation | None:
         """Hold the worst-case cost; None for local profiles.
@@ -181,7 +209,7 @@ class BudgetService:
                 await self._trip(tx, TRIP_LOOP, now)
                 trips = [TRIP_LOOP]
             if not trips and not request.override:
-                exceeded = self._exceeded(held, amount)
+                exceeded = self._exceeded(held, amount, await self._caps(tx))
             if not trips and exceeded is None:
                 for name, start in windows.items():
                     await tx.add(name, start, Amounts(reserved=amount))
@@ -210,11 +238,27 @@ class BudgetService:
         async with self.store.begin() as tx:
             held = await tx.lock_windows(windows)
             trips = await tx.trips()
+            caps, quota = await self._caps(tx), await tx.quota()
         rows = [
-            WindowStatus(name, start, self.cap(name), held[name].spent, held[name].reserved)
+            WindowStatus(name, start, caps[name], held[name].spent, held[name].reserved)
             for name, start in windows.items()
         ]
-        return BudgetStatus(rows, trips)
+        return BudgetStatus(rows, trips, self.monthly_usd, quota)
+
+    async def set_quota(self, actor: uuid.UUID, monthly_usd: Decimal | None) -> None:
+        """A lower monthly budget; None goes back to the limit of the host."""
+        if monthly_usd is not None and monthly_usd > self.monthly_usd:
+            raise ApiError(422, "QUOTA_ABOVE_LIMIT", details={"limit_usd": str(self.monthly_usd)})
+        async with self.store.begin() as tx:
+            await tx.set_quota(monthly_usd)
+            tx.audit(AuditEvent(Action.POLICY_CHANGE, actor=actor, target="budget_quota"))
+        log.warning("budget.quota_changed", removed=monthly_usd is None)
+
+    async def report(self, user_id: uuid.UUID, period: Period) -> list[PeriodTotal]:
+        """Usage by profile for the last days, weeks or months (periods.SPAN)."""
+        start = report_start(self.clock.now(), period)
+        async with self.store.begin() as tx:
+            return await tx.totals_by_period(user_id, start, period)
 
     async def month_totals(self, user_id: uuid.UUID) -> list[ProfileTotal]:
         async with self.store.begin() as tx:
@@ -234,9 +278,12 @@ class BudgetService:
         async with self.store.begin() as tx:
             await tx.clear_reserved()
 
-    def _exceeded(self, held: Mapping[str, Amounts], amount: Decimal) -> str | None:
+    @staticmethod
+    def _exceeded(
+        held: Mapping[str, Amounts], amount: Decimal, caps: Mapping[str, Decimal]
+    ) -> str | None:
         for name, current in held.items():
-            if current.spent + current.reserved + amount > self.cap(name):
+            if current.spent + current.reserved + amount > caps[name]:
                 return name
         return None
 
@@ -261,7 +308,8 @@ class BudgetService:
         now = self.clock.now()
         reset = await tx.last_reset()
         start = now - BURN_WINDOW if reset is None else max(now - BURN_WINDOW, reset)
-        if await tx.spent_since(start) > self.cap("daily") * BURN_PERCENT_OF_DAILY / 100:
+        daily = (await self._caps(tx))["daily"]
+        if await tx.spent_since(start) > daily * BURN_PERCENT_OF_DAILY / 100:
             await self._trip(tx, TRIP_BURN_RATE, now)
 
     async def open_circuit(self, reason: str) -> None:
@@ -282,7 +330,9 @@ def describe(status: BudgetStatus) -> Sequence[str]:
         f" reserved {row.reserved_usd:.6f} USD"
         for row in status.windows
     ]
+    quota = "none" if status.quota_usd is None else f"{status.quota_usd:.6f} USD"
     return [
         *lines,
+        f"monthly limit {status.limit_usd:.6f} USD, quota set in the application: {quota}",
         "circuit: " + (f"OPEN ({', '.join(status.trips)})" if status.trips else "closed"),
     ]
