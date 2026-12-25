@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # E2E driver (Phase 8 D7/D8): the CORE stack with PF_ENV=test and the mock provider
 # behind the real Caddy headers, then Playwright in the pinned browser image on the
-# compose network. The frontend dist must be built first (scripts/frontend.sh build).
-# Usage: scripts/e2e.sh up|bootstrap|test|down
+# compose network. stt and tts are the scripted ones (Phase 14 D6). The frontend dist must be built first (scripts/frontend.sh build).
+# Usage: scripts/e2e.sh up|bootstrap|test|scan|down
 #   up         secrets/certs when absent (via sudo on Linux), build, compose up --wait
 #   bootstrap  migrate, init-keys, owner, two mock model profiles, backend restart
 #   test       run the suite (extra arguments go to playwright)
+#   scan       no sound of the suite is left anywhere (scripts/audio_scan.sh)
 #   down       remove the stack and its volumes (only one started by this checkout)
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
@@ -20,7 +21,8 @@ state="$root/.cache/ci/e2e"
 owner_email="owner@example.test"
 
 compose() {
-  docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.e2e.yml --profile core "$@"
+  docker compose --env-file /dev/null -f docker-compose.yml -f docker-compose.e2e.yml \
+    -f docker-compose.voice-fake.yml --profile core --profile voice "$@"
 }
 pfctl() {
   compose exec -T backend python -m app.cli.main "$@" </dev/null
@@ -73,6 +75,9 @@ case "$cmd" in
       -v "$root:/work" -w /work "$(pf_image playwright)" \
       node frontend/node_modules/@playwright/test/cli.js test -c tests/e2e "$@"
     ;;
+  scan)
+    scripts/audio_scan.sh
+    ;;
   down)
     if foreign_stack; then
       echo "FAIL: the 'pf' stack belongs to another checkout; not touching it" >&2
@@ -87,7 +92,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 up|bootstrap|test|down" >&2
+    echo "usage: $0 up|bootstrap|test|scan|down" >&2
     exit 2
     ;;
 esac

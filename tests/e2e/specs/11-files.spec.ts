@@ -1,6 +1,12 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { newChat, send, settled } from "../helpers/chat.js";
-import { env, freshCode, useEnglish, useOwnerSession } from "../helpers/session.js";
+import {
+  env,
+  freshCode,
+  updateState,
+  useEnglish,
+  useOwnerSession,
+} from "../helpers/session.js";
 import { expect, test } from "../helpers/test.js";
 
 // The worker looks for new jobs every few seconds and reads a picture four times.
@@ -117,7 +123,7 @@ test("a program with the name of a picture is refused", async ({ page }) => {
   await expect(page.locator(".composer button[type=submit]")).toBeEnabled();
 });
 
-test("a conversation is deleted for good after a re-authentication", async ({ page }) => {
+test("a conversation is deleted for good after a re-authentication", async ({ context, page }) => {
   await send(page, "Forget this");
   await settled(page, 1);
   const address = page.url();
@@ -127,6 +133,8 @@ test("a conversation is deleted for good after a re-authentication", async ({ pa
   await form.locator("input[name=reauth_code]").fill(await freshCode());
   await form.getByRole("button", { name: "Confirm" }).click();
   await expect(page).toHaveURL(/\/chat$/);
+  // The confirmation rotates the token; the old one is only valid for 30 seconds more.
+  updateState({ owner: await context.cookies() });
   const id = address.split("/").at(-1) ?? "";
   const reply = await page.request.get(`${env().baseUrl}/api/v1/conversations/${id}`);
   expect(reply.status()).toBe(404);

@@ -104,6 +104,7 @@ run_step e2e-tools scripts/net.sh tools
 run_step e2e-up scripts/e2e.sh up
 run_step e2e-bootstrap scripts/e2e.sh bootstrap
 run_step e2e-test scripts/e2e.sh test
+run_step e2e-scan scripts/e2e.sh scan
 run_step e2e-down scripts/e2e.sh down
 
 # job: local-only
