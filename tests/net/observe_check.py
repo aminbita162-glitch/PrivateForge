@@ -85,7 +85,8 @@ def panels(source: str, expression: str) -> object:
     if status != http.client.OK:
         return status, body
     frames = body["results"]["A"]["frames"]
-    return bool(frames and frames[0]["data"]["values"][0]) or body
+    # Right after the start a frame has no columns yet.
+    return any(column for frame in frames for column in frame["data"]["values"]) or body
 
 
 def main() -> None:
