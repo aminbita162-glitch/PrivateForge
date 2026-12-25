@@ -59,6 +59,17 @@ templates), typing-extensions 4.16.0 (PSF-2.0, already present). greenlet
 3.5.6 is pinned directly (KG-016): the lock gate requires exact pins, so the
 sqlalchemy `[asyncio]` extra is expressed as an explicit companion pin.
 
+## Voice services (infra/voice/requirements-{stt,tts}.in, Phase 14)
+
+Each service has an image and a lock file of its own; nothing of them is in the backend image.
+
+| Name | Version | Purpose | License | Phase added |
+| --- | --- | --- | --- | --- |
+| faster-whisper | 1.2.1 | speech to text (brings ctranslate2 MIT, onnxruntime MIT, tokenizers Apache-2.0, huggingface_hub Apache-2.0, offline) | MIT | 14 |
+| av | 19.0.2 | decodes the recordings (WebM, MP4); the wheel holds FFmpeg libraries (LGPL/GPL, in the pf-stt container only) | BSD-3-Clause | 14 |
+| numpy | 2.5.5 | samples for the recognizer | BSD-3-Clause | 14 |
+| piper-tts | 1.9.0 | text to speech with espeak-ng; a separate service in the pf-tts container, never imported by the application (R-071) | GPL-3.0-or-later | 14 |
+
 ## Backend development (backend/requirements-dev.in)
 
 | Name | Version | Purpose | License | Phase added |
@@ -148,7 +159,7 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | ollama (official image) | 0.40.22 (release 2026-12-05) | base of the local model server image, FULL profile (Phase 11 D1) | MIT | 11 |
 | pgvector/pgvector | 0.8.7-pg16-trixie (PostgreSQL 16.16; 1.0.0 is younger than 14 days) | database (B5, C2) | PostgreSQL License (permissive) | 3 |
 | debian | trixie-20261123-slim | base of the egress-gateway and unbound images | DFSG (per package) | 3 |
-| python | 3.12.16-slim-trixie (Phase 2 pin) | base of the backend and worker images | PSF-2.0 | 3 |
+| python | 3.12.16-slim-trixie (Phase 2 pin) | base of the backend, worker and voice images | PSF-2.0 | 3 |
 
 ## Debian packages in own images (Phase 3, KG-007)
 
@@ -178,5 +189,7 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | tessdata_fast eng, fas | 4.1.0 | language data of OCR engine 1, `/opt/tessdata` in the worker image | Apache-2.0 | 12 |
 | bge-m3 int8 (ONNX) | Xenova/bge-m3 commit `4de13258303883538bd53b696b452bf8099f0858` | embedding model and tokenizer of BAAI/bge-m3 (ADR-030); mounted into the worker, in no image | MIT | 13 |
 | multilingual-e5-large int8 (ONNX) | Xenova/multilingual-e5-large commit `00fc3aeb3dbb95842de2ac1961d33c6319acf57b` | alternative embedding model and tokenizer of intfloat/multilingual-e5-large (ADR-030); in no image | MIT | 13 |
+| faster-whisper-small, faster-whisper-large-v3-turbo | commits `536b0662742c02347bc0e980a01041f333bce120`, `0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf` | recognition models, one of them is used (ADR-031); mounted into stt, in no image | MIT | 14 |
+| Piper voices en_US-ljspeech-medium, fa_IR-amir-medium | commit `6f75de497640247e030d7607ac2a5fe335b6f8e9` | voices (ADR-031); mounted into tts, in no image | MIT; recordings public domain and CC0 | 14 |
 | DejaVu Sans Mono | 2.37 | renders the synthetic OCR corpus (`scripts/fetch_fonts.sh`); in no image | Bitstream Vera (permissive) | 12 |
 | Vazirmatn Regular | 33.003 | renders the Persian part of the OCR corpus; in no image | SIL OFL 1.1 (KG-042) | 12 |

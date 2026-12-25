@@ -14,7 +14,8 @@ if [[ -f .env ]]; then
   # Only the non-secret compose settings of .env.example are read here.
   while IFS='=' read -r key value; do
     case "$key" in
-      PF_VPN_BIND_IP | PF_DOMAIN | PF_VPN_IFACE | PF_MONTHLY_BUDGET_USD | PF_EMBEDDING_MODEL)
+      PF_VPN_BIND_IP | PF_DOMAIN | PF_VPN_IFACE | PF_MONTHLY_BUDGET_USD | PF_EMBEDDING_MODEL | \
+        PF_STT_MODEL | PF_PERSIAN_VOICE)
         if [[ -z "${!key:-}" ]]; then export "$key=$value"; fi
         ;;
     esac

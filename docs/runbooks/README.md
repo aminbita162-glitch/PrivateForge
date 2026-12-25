@@ -16,4 +16,4 @@ Bodies are written in the phases that implement them.
 | RB-10 | Escrow/break-glass drill |
 | RB-11 | Budget breaker trip ([runbook](rb-11-budget-breaker.md), Phase 7) |
 | RB-12 | Audit/WORM mismatch |
-| RB-13 | STT/TTS failure |
+| RB-13 | STT/TTS failure ([runbook](rb-13-voice-failure.md), Phase 14) |

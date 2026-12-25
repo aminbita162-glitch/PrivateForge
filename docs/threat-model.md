@@ -13,6 +13,8 @@ in logs, errors, URLs, metrics or log backups.
 | Information disclosure | Secrets sent to the provider | Irreversible masking of Class S at API ingress before storage/logging/preview (C7) |
 | Information disclosure | PII sent to the provider | Reversible pseudonyms <KIND_n>, mapping encrypted per conversation (C7) |
 | Information disclosure | LOCAL_ONLY content leaving the host | Provider not constructed for LOCAL_ONLY; network egress allowlist (C7, B8) |
+| Information disclosure | Recordings or read text reach a third party or stay behind | Local services without egress; browser speech recognition fails the build; only voices marked as local; sound in memory and tmpfs only, checked by a scan (ADR-015, G37) |
+| Information disclosure | A spoken secret is stored | The transcript passes the masking of Class S before it is shown (C7, Phase 14 D2) |
 | Information disclosure | Data at rest readable | Local encrypted storage, envelope encryption, crypto-shred (C3) |
 | Information disclosure | Sensitive values in logs/errors | Scrubbed structured logs; errors never echo input (R-063, R-066) |
 | Denial of service | Redactor hang or overload | 2 s timeout in a warm pool; timeout => deny external send (C7 fail-closed table) |

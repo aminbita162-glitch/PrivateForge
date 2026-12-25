@@ -144,3 +144,11 @@ Maps each requirement / gate to its implementation and its test or check.
 | D9 pages for memory, documents, projects; citations and diffs | 13 | frontend/src/features/library/, components/CodeBlock.tsx, lib/citations.ts | frontend/tests/library.test.tsx, e2e 06-a11y, 12-library | |
 | A9 injection_50 through retrieval | 13 | backend/app/services/rag/retrieval.py (ground), app/services/files/attachments.py (wrap) | backend/tests/chat/{test_injection,test_grounding}.py | |
 | G33 purge of index and vectors; G03 with projects and documents | 13 | backend/app/services/rag/index.py, tests/crypto/canary_run.py | tests/chat/test_rag_sql.py, scripts/canary_scan.sh | |
+| D1 services stt and tts, profile voice (ADR-031) | 14 | infra/voice/, docker-compose.yml, scripts/fetch_models.sh, infra/models.lock | tests/infra/test_voice_profile_policy.py, tests/net/{test_voice_services,voice_image_check}.py; CI net-voice | |
+| D2 POST /voice/transcribe and /voice/speak, masking | 14 | backend/app/services/voice/, app/api/v1/voice.py | backend/tests/voice/, tests/chat/test_voice_sql.py | |
+| D3 glossary as prompt, language auto/fa | 14 | backend/app/services/voice/glossary.py, app/db/settingsstore.py | backend/tests/voice/test_routes.py, tests/chat/test_voice_sql.py | editor: Phase 15 (KG-047) |
+| D4 dictation and read-aloud in the chat, local voices only | 14 | frontend/src/lib/voice/, hooks/useDictation.ts, features/chat/{DictationButton,ReadAloudButton}.tsx | frontend/tests/voice.test.ts, e2e 13-voice | own browsers: V10 |
+| D4 no browser speech recognition in the bundle | 14 | scripts/check_bundle_speech.mjs | frontend/tests/bundle-speech.test.ts; CI bundle-test | |
+| D5 benchmarks | 14 | scripts/{bench_stt.py,voice_eval.sh} | tests/net/test_bench_stt.py (plumbing); nightly.yml job voice | V-A1, V-A2 |
+| G37, V-A4 no sound is stored | 14 | scripts/audio_scan.sh, tests/net/audio_scan.py | tests/net/test_audio_scan.py; CI e2e-scan | |
+| E16 for stt and tts | 14 | docker-compose.yml (net_voice) | tests/net/egress_test.sh --require-voice; CI net-egress | |

@@ -22,7 +22,7 @@ README.md  Makefile  .gitignore  .gitattributes  .editorconfig
 docs/                   baseline, progress, verify, ADRs, runbooks, registers
 docker-compose.yml      CORE stack (caddy, backend, worker, postgres, egress-gateway, unbound)
 .env.example            non-secret compose settings (PF_VPN_BIND_IP, PF_DOMAIN, PF_VPN_IFACE)
-infra/                  IMAGES.lock; caddy/, egress/ (squid), unbound/, postgres/, nft/
+infra/                  IMAGES.lock; caddy/, egress/ (squid), unbound/, postgres/, nft/, voice/
 scripts/                hygiene checks, ci_local.sh, git-hooks/
 tests/hygiene/          self-tests of the hygiene checks
 tests/infra/            compose policy tests, infrastructure script self-tests
@@ -94,6 +94,9 @@ docker compose --profile core down
 
 Secrets are generated into `run/secrets/` and certificates into `run/certs/`
 (both ignored by git, never printed). The internal CA is `run/certs/ca.pem`.
+
+Dictation and reading aloud need the profile `voice`, which works without any network; see
+`docs/runbooks/rb-13-voice-failure.md` section 1.
 
 ## Author
 
