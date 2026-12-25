@@ -7,6 +7,7 @@ import {
   localStore,
   readPrefs,
   writePrefs,
+  type DictationLanguage,
   type Prefs,
   type Sensitivity,
   type Theme,
@@ -37,6 +38,7 @@ interface PrefsState {
   setTheme: (theme: Theme) => void;
   setDefaultSensitivity: (sensitivity: Sensitivity) => void;
   setSystemPrompt: (prompt: string) => void;
+  setDictationLanguage: (language: DictationLanguage) => void;
 }
 
 function persistPrefs(prefs: Prefs): void {
@@ -65,6 +67,11 @@ export const usePrefs = create<PrefsState>()((set, get) => ({
   },
   setSystemPrompt: (systemPrompt) => {
     const prefs = { ...get().prefs, systemPrompt };
+    persistPrefs(prefs);
+    set({ prefs });
+  },
+  setDictationLanguage: (dictationLanguage) => {
+    const prefs = { ...get().prefs, dictationLanguage };
     persistPrefs(prefs);
     set({ prefs });
   },

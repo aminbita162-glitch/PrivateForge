@@ -8,7 +8,7 @@ import { ReauthForm } from "../../components/ReauthForm.js";
 import * as api from "../../lib/api/endpoints.js";
 import { useAuth, usePrefs } from "../../app/stores.js";
 import { navigate } from "../../lib/router.js";
-import type { Sensitivity, Theme, UiLanguage } from "../../lib/storage.js";
+import type { DictationLanguage, Sensitivity, Theme, UiLanguage } from "../../lib/storage.js";
 import { setLanguage } from "../../i18n/index.js";
 
 const SENSITIVITIES: Sensitivity[] = ["PUBLIC", "SENSITIVE", "LOCAL_ONLY"];
@@ -16,8 +16,14 @@ const SENSITIVITIES: Sensitivity[] = ["PUBLIC", "SENSITIVE", "LOCAL_ONLY"];
 export function SettingsPage(): JSX.Element {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const { prefs, setTheme, setLanguage: setPrefLanguage, setDefaultSensitivity, setSystemPrompt } =
-    usePrefs();
+  const {
+    prefs,
+    setTheme,
+    setLanguage: setPrefLanguage,
+    setDefaultSensitivity,
+    setSystemPrompt,
+    setDictationLanguage,
+  } = usePrefs();
   const { theme } = prefs;
   const me = useAuth((state) => state.me);
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.sessions });
@@ -125,6 +131,22 @@ export function SettingsPage(): JSX.Element {
                 )}
               </option>
             ))}
+          </select>
+        </div>
+      </section>
+      <section>
+        <h2 id="dictation-language-title">{t("settings.dictationLanguage")}</h2>
+        <div>
+          <select
+            aria-labelledby="dictation-language-title"
+            data-testid="dictation-language"
+            value={prefs.dictationLanguage}
+            onChange={(event) => {
+              setDictationLanguage(event.target.value as DictationLanguage);
+            }}
+          >
+            <option value="auto">{t("settings.dictationAuto")}</option>
+            <option value="fa">{t("settings.languageFa")}</option>
           </select>
         </div>
       </section>

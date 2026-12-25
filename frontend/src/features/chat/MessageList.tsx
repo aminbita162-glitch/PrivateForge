@@ -7,6 +7,7 @@ import type { MessageItem } from "../../lib/api/schema.js";
 import { siblingsOf } from "../../lib/branches.js";
 import { Markdown } from "../../components/Markdown.js";
 import { AnswerText } from "./AnswerText.js";
+import { ReadAloudButton } from "./ReadAloudButton.js";
 
 export interface MessageListProps {
   /** The active path. */
@@ -145,6 +146,7 @@ export function MessageList({
                 {t("chat.regenerate")}
               </button>
             )}
+            {message.content.length > 0 && !isEditing && <ReadAloudButton message={message} />}
             {usage !== null && <footer className="usage">{usage}</footer>}
           </article>
         );

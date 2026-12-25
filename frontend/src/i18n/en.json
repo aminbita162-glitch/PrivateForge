@@ -160,7 +160,9 @@
     "defaultSensitivity": "Default sensitivity of new chats",
     "systemPrompt": "Default system prompt",
     "systemPromptHint": "Kept on this device until the server side arrives.",
-    "logout": "Sign out"
+    "logout": "Sign out",
+    "dictationLanguage": "Language of dictation",
+    "dictationAuto": "Recognize automatically"
   },
   "reauth": {
     "title": "Confirm with your password and a new authenticator code",
@@ -223,6 +225,14 @@
     "empty": "Nothing is remembered.",
     "enabled": "In use"
   },
+  "voice": {
+    "dictate": "Dictate",
+    "stopDictation": "Stop and insert",
+    "transcribing": "Writing down…",
+    "hint": "Click to start and stop, or hold while you speak. The recording is read on this server only and never stored.",
+    "read": "Read aloud",
+    "stopReading": "Stop reading"
+  },
   "errors": {
     "other": "Not possible ({{code}})",
     "NETWORK": "The server cannot be reached.",
@@ -240,6 +250,20 @@
     "REPO_TOO_DEEP": "Refused: more than 12 levels of directories.",
     "REPO_DECOMPRESSION_BOMB": "Refused: the archive unpacks to far more than it should.",
     "REPO_UNREADABLE": "The archive cannot be read.",
-    "REPO_EMPTY": "The archive holds no text files."
+    "REPO_EMPTY": "The archive holds no text files.",
+    "MIC_DENIED": "The browser has no permission for the microphone.",
+    "MIC_MISSING": "No microphone was found.",
+    "MIC_UNSUPPORTED": "This browser cannot record sound.",
+    "NOTHING_HEARD": "No words were heard.",
+    "AUDIO_TOO_LONG": "The recording is longer than 10 minutes.",
+    "AUDIO_TYPE_REJECTED": "The server does not accept this kind of recording.",
+    "AUDIO_UNREADABLE": "The recording cannot be read.",
+    "PAYLOAD_TOO_LARGE": "The recording is too large.",
+    "VOICE_UNAVAILABLE": "The voice service of the server is not running.",
+    "VOICE_BUSY": "The voice service is busy; try again in a moment.",
+    "VOICE_TOO_SLOW": "The recording took too long to process; try a shorter one.",
+    "VOICE_LANGUAGE_OFF": "Reading Persian text aloud is switched off.",
+    "VOICE_NOT_ON_DEVICE": "Neither the server nor this device has a local voice for this text.",
+    "NOTHING_TO_READ": "There is nothing to read aloud here."
   }
 }

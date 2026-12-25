@@ -18,7 +18,10 @@ case "$cmd" in
   test) pf_container node none frontend npm run --silent test -- --coverage ;;
   build) pf_container node none frontend npm run --silent build ;;
   dist-csp) pf_container node none frontend node /work/scripts/check_dist_csp.mjs dist ;;
-  bundle-test) pf_container node none frontend node /work/scripts/check_bundle_storage.mjs dist ;;
+  bundle-test)
+    pf_container node none frontend node /work/scripts/check_bundle_storage.mjs dist
+    pf_container node none frontend node /work/scripts/check_bundle_speech.mjs dist
+    ;;
   audit) pf_container node bridge frontend npm audit --omit=dev --audit-level=high ;;
   *)
     echo "usage: $0 install|lint|typecheck|test|build|dist-csp|bundle-test|audit" >&2

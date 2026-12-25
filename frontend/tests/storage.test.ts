@@ -46,6 +46,7 @@ describe("parsePrefs", () => {
         theme: "neon",
         defaultSensitivity: "SECRET",
         systemPrompt: 9,
+        dictationLanguage: "de",
       }),
     );
     expect(prefs).toEqual(DEFAULT_PREFS);
@@ -57,6 +58,7 @@ describe("parsePrefs", () => {
       theme: "dark",
       defaultSensitivity: "LOCAL_ONLY",
       systemPrompt: "be terse",
+      dictationLanguage: "fa",
     };
     expect(parsePrefs(JSON.stringify(valid))).toEqual(valid);
   });
@@ -70,6 +72,7 @@ describe("readPrefs/writePrefs", () => {
       theme: "dark",
       defaultSensitivity: "SENSITIVE",
       systemPrompt: "",
+      dictationLanguage: "auto",
     };
     writePrefs(prefs, like);
     expect(store.size).toBe(1);

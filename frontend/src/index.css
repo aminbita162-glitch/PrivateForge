@@ -463,6 +463,22 @@ select.badge {
   padding: 0.5rem;
 }
 
+.dictation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 14rem;
+}
+
+.dictation button {
+  touch-action: none;
+}
+
+.dictation button.recording {
+  outline: 2px solid currentcolor;
+  font-weight: 700;
+}
+
 .empty {
   text-align: center;
   color: var(--muted);

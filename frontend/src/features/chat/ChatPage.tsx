@@ -18,9 +18,11 @@ import { ACCEPTED } from "../../lib/files.js";
 import { navigate } from "../../lib/router.js";
 import { ApprovalCard } from "./ApprovalCard.js";
 import { allowedModes, Attachments, sendable, type ImageMode } from "./Attachments.js";
+import { DictationButton } from "./DictationButton.js";
 import { MessageList } from "./MessageList.js";
 import { PreviewDrawer } from "./PreviewDrawer.js";
 import { PrivacyBanner } from "./PrivacyBanner.js";
+import { useReadAloud } from "./readAloud.js";
 import { SensitivitySwitch, type Level } from "./SensitivitySwitch.js";
 import { endTemporary, useTemporary } from "./temporary.js";
 
@@ -120,6 +122,14 @@ export function ChatPage(): JSX.Element {
   const filesReady = sendable(attachments.items);
   const lastMessage = messages.at(-1);
   const report = stream.state.conversationId === conversationId ? stream.state.report : null;
+
+  // Another conversation, or none: nobody reads on in the background.
+  const stopReading = useReadAloud((state) => state.stop);
+  useEffect(() => stopReading, [conversationId, stopReading]);
+
+  const onDictated = (text: string): void => {
+    setDraft((before) => (before.trim().length === 0 ? text : `${before.trimEnd()} ${text}`));
+  };
 
   const run = async (body: Record<string, unknown>): Promise<void> => {
     if (conversationId === null || busy) {
@@ -385,6 +395,7 @@ export function ChatPage(): JSX.Element {
                 }
               }}
             />
+            <DictationButton key={conversationId} onText={onDictated} />
             {lastMessage !== undefined && !busy && (
               <button
                 type="button"

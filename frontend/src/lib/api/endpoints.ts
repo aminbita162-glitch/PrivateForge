@@ -1,7 +1,8 @@
 /** Typed wrappers over every C5 route the SPA calls (Phase 8 D1/D3).
  * Types come from the generated schema (ADD-17). */
 
-import { apiFetch, type Void } from "./client.js";
+import { ApiError, apiFetch, apiRequest, type Void } from "./client.js";
+import type { DictationLanguage } from "../storage.js";
 import type {
   ApprovalReply,
   CancelReply,
@@ -24,6 +25,7 @@ import type {
   RecoveryCodesReply,
   SearchReply,
   SessionsReply,
+  TranscriptReply,
   TreeReply,
   UsageReply,
 } from "./schema.js";
@@ -246,4 +248,36 @@ export function deleteProject(projectId: string, documents: "keep" | "delete"): 
   return apiFetch<Void>(`${BASE}/projects/${projectId}?documents=${documents}`, {
     method: "DELETE",
   });
+}
+
+/** The words of a recording (Phase 14 D2). The name of the part says nothing about its type. */
+export function transcribe(
+  audio: Blob,
+  language: DictationLanguage,
+  signal: AbortSignal,
+): Promise<TranscriptReply> {
+  const form = new FormData();
+  form.append("language", language);
+  form.append("upload", audio, "speech");
+  return apiFetch<TranscriptReply>(`${BASE}/voice/transcribe`, {
+    method: "POST",
+    body: form,
+    signal,
+  });
+}
+
+/** A message as a WAV stream that arrives while it is made. */
+export async function speak(
+  messageId: string,
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
+  const response = await apiRequest(`${BASE}/voice/speak`, {
+    method: "POST",
+    body: { message_id: messageId },
+    signal,
+  });
+  if (response.body === null) {
+    throw new ApiError(0, "NETWORK", "", "");
+  }
+  return response.body;
 }

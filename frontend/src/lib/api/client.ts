@@ -58,11 +58,11 @@ function toApiError(status: number, text: string): ApiError {
   return new ApiError(status, code, message, requestId);
 }
 
-/** Fetch one JSON route. 204 answers resolve to undefined. */
-export async function apiFetch<T>(
+/** Send one request; every answer other than 2xx is thrown as an ApiError. */
+export async function apiRequest(
   path: string,
   options: ApiRequestOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const method = options.method ?? (options.body !== undefined ? "POST" : "GET");
   const headers: Record<string, string> = {
@@ -94,12 +94,20 @@ export async function apiFetch<T>(
     init.signal = options.signal;
   }
   const response = await fetchImpl(path, init);
+  if (!response.ok) {
+    throw toApiError(response.status, await response.text());
+  }
+  return response;
+}
+
+/** Fetch one JSON route. 204 answers resolve to undefined. */
+export async function apiFetch<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<T> {
+  const response = await apiRequest(path, options);
   if (response.status === 204) {
     return undefined as T;
   }
-  const text = await response.text();
-  if (!response.ok) {
-    throw toApiError(response.status, text);
-  }
-  return JSON.parse(text) as T;
+  return JSON.parse(await response.text()) as T;
 }
