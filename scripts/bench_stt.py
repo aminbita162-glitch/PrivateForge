@@ -138,8 +138,9 @@ def post(address: str, path: str, body: bytes, headers: dict[str, str]) -> bytes
         connection.close()
 
 
-def speak(address: str, text: str, language: str) -> bytes:
-    body = json.dumps({"segments": [{"text": text, "language": language}]}).encode()
+def speak(address: str, texts: Sequence[str], language: str) -> bytes:
+    segments = [{"text": text, "language": language} for text in texts]
+    body = json.dumps({"segments": segments}).encode()
     return post(address, "/synthesize", body, {"Content-Type": "application/json"})
 
 
@@ -160,15 +161,14 @@ def listen_to(address: str, sample: Sample, prompt: str) -> Result:
 
 
 def synthetic(tts: str) -> Iterator[Sample]:
+    """One recording per language: the recognizer always works on windows of 30 seconds, so
+    the time for single sentences would say nothing about a dictation."""
     for language, sentences in (("en", ENGLISH), ("fa", PERSIAN)):
-        audio_s = took_s = 0.0
-        for text in sentences:
-            started = time.perf_counter()
-            audio = speak(tts, text, language)
-            took_s += time.perf_counter() - started
-            audio_s += wav_seconds(audio)
-            yield Sample(audio, language, text)
+        started = time.perf_counter()
+        audio = speak(tts, sentences, language)
+        took_s, audio_s = time.perf_counter() - started, wav_seconds(audio)
         say({"speech": language, "audio_s": audio_s, "rtf": took_s / audio_s})
+        yield Sample(audio, language, " ".join(sentences))
 
 
 def recordings(directory: Path) -> Iterator[Sample]:
@@ -189,7 +189,7 @@ def write_listening_test(tts: str, directory: Path) -> None:
     form = _RATING
     for number, text in enumerate(PERSIAN, 1):
         name = f"fa-{number}.wav"
-        (directory / name).write_bytes(speak(tts, text, "fa"))
+        (directory / name).write_bytes(speak(tts, [text], "fa"))
         form += f"| {name} | | | |\n"
     (directory / "rating.md").write_text(form, encoding="utf-8")
     sys.stdout.write(f"wrote {len(PERSIAN)} files and rating.md\n")

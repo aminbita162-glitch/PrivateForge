@@ -1,8 +1,9 @@
 name: Nightly
 
 # Long checks outside the push pipeline: mutation testing of the privacy package
-# (ADD-19, scripts/mutation.sh), required from Phase 17, the whole OCR corpus (Phase 12) and the
-# real embedding model (Phase 13), which the push pipeline replaces by a small fake.
+# (ADD-19, scripts/mutation.sh), required from Phase 17, the whole OCR corpus (Phase 12), the
+# real embedding model (Phase 13) and the real voice models (Phase 14), which the push pipeline
+# replaces by small fakes.
 
 on:
   schedule:
@@ -65,3 +66,27 @@ jobs:
           key: embedding-${{ hashFiles('infra/models.lock', 'backend/app/workers/splitmodel.py') }}
       - name: Memory of the worker and Recall@6 with the real model (C9)
         run: scripts/rag_eval.sh
+
+  voice:
+    name: voice
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PF_VPN_BIND_IP: 127.0.0.1
+      # Bounds against a broken model or setup; the runner is shared and slow (V-A1 has the target).
+      PF_VOICE_MAX_WER: "0.6"
+      PF_VOICE_MAX_RTF: "1.5"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Images of the two voice services
+        run: docker compose --profile voice build stt tts
+      - name: Cache the voice models by the hash of their lock file
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/models/voice
+          key: voice-${{ hashFiles('infra/models.lock') }}
+      - name: Word error rate and real time factor with the real models
+        run: scripts/voice_eval.sh

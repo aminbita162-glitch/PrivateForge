@@ -19,6 +19,7 @@ select = [
 known-first-party = [
   "app", "tests", "probe", "reconcile", "chat_env", "nightly_canary", "audio_scan",
   "voice_http", "stt_server", "stt_engine", "tts_server", "tts_engine", "fake_stt", "fake_tts",
+  "test_voice_services",
 ]
 
 [tool.ruff.lint.per-file-ignores]
