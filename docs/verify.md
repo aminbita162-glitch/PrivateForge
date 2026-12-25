@@ -75,7 +75,7 @@ run by the owner from the provided scripts; [M] manual owner verification.
 | No way out for stt and tts (E16) | `tests/net/egress_test.sh --require-voice`: no DNS answer, no direct connection, no proxy, for both services; job `net`. A service that does not run fails the test. |
 | No sound is stored (G37, V-A4) | `scripts/audio_scan.sh` after the whole browser suite: dump, volumes, logs of all services and the tmpfs of backend, stt and tts hold no WebM, MP4, WAV, Ogg or Opus data; 8 of 8 planted samples are found in each place first. Job `e2e`. |
 | Spoken secrets | A synthetic transcript with every secret format of the test set reaches the browser masked (`backend/tests/voice/test_routes.py`), also through the real HTTP layers (`tests/chat/test_voice_sql.py`) and in the browser (`13-voice.spec.ts`). |
-| Real models on synthetic speech | `scripts/voice_eval.sh`, 2026-12-25, limits of the services, Linux arm64 container, model `small`: English word error rate 0.017 and real time factor 0.16, Persian 0.645 and 0.26. Every night from now on. |
+| Real models on synthetic speech | `scripts/voice_eval.sh`, 2026-12-25, limits of the services, Linux arm64 container, model `small`: English word error rate 0.017 and real time factor 0.16, Persian 0.645 and 0.26. Every night from now on. Since the speech of the benchmark is repeatable (ADR-031): Persian 0.548 in each of three runs, English 0.017. |
 | Browser speech recognition | `scripts/check_bundle_speech.mjs` in the step `bundle-test`: no occurrence in 16 files. |
 
 ## Host-class gates ([L] / [M])

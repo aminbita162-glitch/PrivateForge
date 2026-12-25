@@ -58,9 +58,14 @@ common=(--detach --read-only --tmpfs /tmp:size=64m --cap-drop ALL --pids-limit 1
 stt="$(docker run "${common[@]}" --network none --user 10004:10004 --memory 4g --cpus 4 \
   -e PF_STT_MODEL="$model" -v "$root/.cache/models/voice/stt:/models:ro" pf-stt:local)"
 started+=("$stt")
+# Piper varies its speech at random: the word error rate of one and the same build moved between
+# 0.53 and 0.74. The benchmark therefore speaks without variation; people hear the normal voice.
+variation=(-e PF_TTS_REPEATABLE=1)
+if [[ "${1:-}" == --listen ]]; then variation=(-e PF_TTS_REPEATABLE=0); fi
 # One loopback interface for all three containers and nothing else.
 tts="$(docker run "${common[@]}" --network "container:$stt" --user 10005:10005 --memory 1g --cpus 2 \
   -e PF_TTS_VOICE_EN=en_US-ljspeech-medium -e PF_TTS_VOICE_FA=fa_IR-amir-medium \
+  "${variation[@]}" \
   -v "$root/.cache/models/voice/tts:/models:ro" pf-tts:local)"
 started+=("$tts")
 for probe in "$stt:9000" "$tts:9001"; do

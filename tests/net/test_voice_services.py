@@ -7,10 +7,12 @@ import http.client
 import json
 import os
 import struct
+import sys
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -20,6 +22,7 @@ from fake_stt import WORDS, FakeEngine
 from fake_tts import RATE, ToneEngine
 from stt_engine import usable_cpus
 from stt_server import Job, Transcript, sniff
+from tts_engine import PiperEngine
 from voice_http import RefusalError, VoiceServer
 
 WEBM = b"\x1a\x45\xdf\xa3" + bytes(60)
@@ -182,6 +185,31 @@ def test_synthesize_streams_one_wav(tts: int) -> None:
     assert struct.unpack("<HHI", body[20:28]) == (1, 1, RATE)
     seconds = (len(body) - 44) / 2 / RATE
     assert seconds == pytest.approx(3 * 0.1 + 2 * tts_server.PAUSE_S, abs=0.01)
+
+
+@pytest.mark.parametrize("repeatable", [True, False])
+def test_the_benchmark_can_switch_the_random_variation_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repeatable: bool
+) -> None:
+    """With random speech one build had a word error rate between 0.53 and 0.74 (ADR-031)."""
+    used: list[object] = []
+
+    class Voice:
+        config = SimpleNamespace(sample_rate=RATE)
+
+        def synthesize(self, _text: str, variation: object) -> list[SimpleNamespace]:
+            used.append(variation)
+            return [SimpleNamespace(audio_int16_bytes=b"\x00\x00")]
+
+    piper = ModuleType("piper_tts")
+    monkeypatch.setattr(piper, "SynthesisConfig", dict, raising=False)
+    loader = SimpleNamespace(load=lambda _path, download_dir: Voice())
+    monkeypatch.setattr(piper, "PiperVoice", loader, raising=False)
+    monkeypatch.setitem(sys.modules, "piper_tts", piper)
+    (tmp_path / "voice.onnx").touch()
+    engine = PiperEngine(tmp_path, {"en": "voice"}, repeatable=repeatable)
+    assert b"".join(engine.speak("one", "en")) == b"\x00\x00"
+    assert used == [{"noise_scale": 0.0, "noise_w_scale": 0.0} if repeatable else None]
 
 
 @pytest.mark.parametrize(

@@ -21,6 +21,14 @@ spoken by Piper, so they say little about real recordings; the owner's own are m
 | Real time factor, Persian, 21 s | 0.26 | 0.31 |
 | Peak memory (limit 4 GB) | 1.1 GB | 3.4 GB |
 
+Piper varies tone and timing at random. With the same build the Persian word error rate of `small` moved
+between 0.53 and 0.74 (mean 0.63, 30 recordings), so a single run says little and the bound of the nightly
+job (0.6) failed by chance. The benchmark therefore speaks without the variation (`PF_TTS_REPEATABLE=1`, set
+by `scripts/voice_eval.sh` only): the same build now always gives the same numbers (0.017 and 0.548), and the
+nightly job shows a change of the engines or models. It does not say that `small` is good at Persian: with
+the voice that people hear, about six of ten Persian words have an error, against about four with
+`large-v3-turbo`. V-A1 decides about the model.
+
 The model works on windows of 30 seconds, so a recording of 3 seconds takes nearly as long as one of 25.
 The number of threads follows the CPU limit of the container: with one thread per core of the host the
 same work took about four times longer.

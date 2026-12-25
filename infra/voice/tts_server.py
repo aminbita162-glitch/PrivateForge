@@ -122,7 +122,9 @@ def create_server(engine: Engine, address: tuple[str, int]) -> VoiceServer:
 
 def main() -> None:
     voices = {"en": os.environ["PF_TTS_VOICE_EN"], "fa": os.environ["PF_TTS_VOICE_FA"]}
-    engine: Engine = importlib.import_module("tts_engine").PiperEngine(Path("/models"), voices)
+    engine: Engine = importlib.import_module("tts_engine").PiperEngine(
+        Path("/models"), voices, repeatable=os.environ.get("PF_TTS_REPEATABLE") == "1"
+    )
     create_server(engine, (os.environ["PF_VOICE_HOST"], PORT)).serve_forever()
 
 
