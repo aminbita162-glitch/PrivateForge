@@ -268,7 +268,15 @@
     "WATCHLIST_INVALID": "A watchlist entry is not a usable pattern, or it takes too long.",
     "SETTINGS_HAVE_SECRET": "An entry holds a password or key, so nothing was stored.",
     "QUOTA_ABOVE_LIMIT": "The quota is above the limit of the server.",
-    "FORBIDDEN": "Only the owner or an administrator may do this."
+    "FORBIDDEN": "Only the owner or an administrator may do this.",
+    "CONFIRMATION_WRONG": "The typed phrase is not right.",
+    "OFFLINE_KEY_MISSING": "No offline key is registered (pfctl operations set-key).",
+    "OPERATION_OPEN": "Such an operation is open already.",
+    "OPERATION_STATE": "The operation is not in the right state any more.",
+    "COOLDOWN_ACTIVE": "The 24 hours are not over yet.",
+    "SIGNATURE_INVALID": "The signature does not fit this operation.",
+    "PARAMS_MISMATCH": "These are not the values that were requested.",
+    "PARAMS_INVALID": "The values cannot be used."
   },
   "policy": {
     "watchlist": "Watchlist",
@@ -308,7 +316,9 @@
       "CIRCUIT_OPEN": "External sends are stopped",
       "KEY_USES_HIGH": "A key is close to its limit",
       "KEYS_CHANGED": "The keys were locked or unlocked",
-      "SOURCE_UNAVAILABLE": "Something could not be checked"
+      "SOURCE_UNAVAILABLE": "Something could not be checked",
+      "OPERATION_WAITING": "A protected operation is waiting; cancel it if it is not yours",
+      "BREAK_GLASS": "Break-glass was used on the server"
     },
     "health": "Health",
     "check": {
@@ -364,5 +374,49 @@
     "from": "From (UTC)",
     "profile": "Model",
     "empty": "Nothing was used in this time."
+  },
+  "escrow": {
+    "title": "Escrow",
+    "hint": "The backup password and the KEK passphrase, on paper and on a USB stick, away from this server (RB-04).",
+    "confirm": "Both copies exist and were checked",
+    "warning": "The escrow is not confirmed: without it, a lost disk is the loss of everything.",
+    "open": "Settings"
+  },
+  "operations": {
+    "title": "Protected operations",
+    "hint": "Request, wait 24 hours, sign with the offline key, execute. Until then it can be cancelled.",
+    "noKey": "No offline key is registered: run pfctl operations set-key on the server (RB-10).",
+    "key": "Offline key: {{id}}",
+    "kind": "Operation",
+    "type": "Type: {{phrase}}",
+    "request": "Request",
+    "execute": "Execute",
+    "cancel": "Cancel operation",
+    "signHint": "Write this line with a line feed into a file, sign the file with minisign on the offline device and paste the .minisig file.",
+    "signature": "Signature",
+    "breakGlass": "Break-glass",
+    "from": "Possible from {{time}} UTC",
+    "name": {
+      "global_purge": "Delete all content",
+      "kek_rotation": "Rotate the KEK",
+      "full_export": "Export everything",
+      "escrow_regeneration": "Regenerate the escrow",
+      "backup_policy": "Change the backup policy",
+      "totp_disable": "Disable two-factor login"
+    },
+    "state": {
+      "PENDING": "Waiting",
+      "CANCELLED": "Cancelled",
+      "AUTHORIZED": "Authorized",
+      "EXECUTED": "Executed",
+      "EXPIRED": "Expired"
+    },
+    "param": {
+      "recipient": "Public age key of the recipient",
+      "keep_daily": "Daily backups",
+      "keep_weekly": "Weekly backups",
+      "keep_monthly": "Monthly backups",
+      "offsite": "Offsite repository (empty: none)"
+    }
   }
 }

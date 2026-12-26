@@ -21,6 +21,7 @@ import { MemoryPage } from "../features/library/MemoryPage.js";
 import { ProjectsPage } from "../features/library/ProjectsPage.js";
 import { EgressAuditPage } from "../features/egress/EgressAuditPage.js";
 import { AlertBanner } from "../features/system/AlertBanner.js";
+import { EscrowWarning } from "../features/system/EscrowWarning.js";
 import { SystemPage } from "../features/system/SystemPage.js";
 import { UsagePage } from "../features/usage/UsagePage.js";
 
@@ -162,6 +163,7 @@ function Shell(): JSX.Element {
           ))}
       </nav>
       {authed !== null && isAdmin(authed) && <AlertBanner path={pathForRoute(route)} />}
+      {authed?.role === "owner" && <EscrowWarning />}
       {page}
     </div>
   );

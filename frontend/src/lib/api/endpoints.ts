@@ -12,18 +12,23 @@ import type {
   EgressAuditReply,
   EgressPreviewReply,
   EnrollReply,
+  ExecuteBody,
+  ExecuteReply,
   FileReply,
   LoginReply,
   MeReply,
   MemoryItem,
   MemoryReply,
   ModelsReply,
+  OperationItem,
+  OperationsReply,
   ProjectItem,
   ProjectPatch,
   ProjectsReply,
   ReauthReply,
   ReauthScope,
   RecoveryCodesReply,
+  RequestBody,
   SearchReply,
   SessionsReply,
   TranscriptReply,
@@ -205,6 +210,27 @@ export function settings(): Promise<UserSettings> {
 /** Replaces all settings. Scope "policy_change". */
 export function saveSettings(body: UserSettings): Promise<Void> {
   return apiFetch<Void>(`${BASE}/settings`, { method: "PUT", body: { ...body } });
+}
+
+export function operations(): Promise<OperationsReply> {
+  return apiFetch<OperationsReply>(`${BASE}/admin/operations`);
+}
+
+/** Starts the cooldown of a protected operation. Scope "dual_control". */
+export function requestOperation(body: RequestBody): Promise<OperationItem> {
+  return apiFetch<OperationItem>(`${BASE}/admin/operations`, { method: "POST", body: { ...body } });
+}
+
+export function cancelOperation(operationId: string): Promise<Void> {
+  return apiFetch<Void>(`${BASE}/admin/operations/${operationId}/cancel`, { method: "POST" });
+}
+
+/** Needs the signature of the offline key. Scope "dual_control". */
+export function executeOperation(operationId: string, body: ExecuteBody): Promise<ExecuteReply> {
+  return apiFetch<ExecuteReply>(`${BASE}/admin/operations/${operationId}/execute`, {
+    method: "POST",
+    body: { ...body },
+  });
 }
 
 export function getFile(fileId: string): Promise<FileReply> {

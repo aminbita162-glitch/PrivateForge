@@ -1,4 +1,4 @@
-/** Watchlist, glossary and default sensitivity (Phase 15 D6). The server keeps them encrypted
+/** Watchlist, glossary, default sensitivity (Phase 15 D6) and the escrow flag (Phase 16 D2). The server keeps them encrypted
  * and applies them; a change can weaken the protection, so it needs a re-authentication. */
 
 import { useState, type JSX } from "react";
@@ -32,6 +32,7 @@ export function PolicyForm({ saved }: { saved: UserSettings }): JSX.Element {
   const [level, setLevel] = useState<Sensitivity>(saved.default_sensitivity ?? "SENSITIVE");
   const [watchlist, setWatchlist] = useState<WatchItem[]>(saved.watchlist ?? []);
   const [glossary, setGlossary] = useState((saved.glossary ?? []).join("\n"));
+  const [escrow, setEscrow] = useState(saved.escrow_confirmed ?? false);
   const [state, setState] = useState<"edit" | "confirm" | "saved">("edit");
 
   const edited = (): void => {
@@ -46,6 +47,7 @@ export function PolicyForm({ saved }: { saved: UserSettings }): JSX.Element {
       default_sensitivity: level,
       watchlist: watchlist.filter(({ text }) => text.trim().length > 0),
       glossary: lines(glossary),
+      escrow_confirmed: escrow,
     });
     await queryClient.invalidateQueries({ queryKey: SETTINGS });
     setState("saved");
@@ -137,6 +139,22 @@ export function PolicyForm({ saved }: { saved: UserSettings }): JSX.Element {
             edited();
           }}
         />
+      </section>
+      <section>
+        <h2>{t("escrow.title")}</h2>
+        <p className="hint">{t("escrow.hint")}</p>
+        <label>
+          <input
+            type="checkbox"
+            name="escrow_confirmed"
+            checked={escrow}
+            onChange={(event) => {
+              setEscrow(event.target.checked);
+              edited();
+            }}
+          />
+          {t("escrow.confirm")}
+        </label>
       </section>
       <section>
         {state === "confirm" ? (

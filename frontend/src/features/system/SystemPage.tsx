@@ -2,10 +2,12 @@
 
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../../app/stores.js";
 import { SessionList } from "../../components/SessionList.js";
 import type { AdminHealthReply, AlertsReply, KeysReply } from "../../lib/api/schema.js";
 import { errorText } from "../../lib/errors.js";
 import { SEVERITY_CLASS, useHealth } from "./health.js";
+import { Operations } from "./Operations.js";
 
 const CHECK_CLASS: Record<string, string> = { ok: "green", failed: "red" };
 
@@ -113,6 +115,7 @@ function Keys({ keys }: { keys: KeysReply }): JSX.Element {
 export function SystemPage(): JSX.Element {
   const { t } = useTranslation();
   const health = useHealth();
+  const owner = useAuth((state) => state.me?.role === "owner");
   return (
     <main className="library-page">
       <h1>{t("system.title")}</h1>
@@ -129,6 +132,7 @@ export function SystemPage(): JSX.Element {
           <Keys keys={health.data.keys} />
         </>
       )}
+      {owner && <Operations />}
       <SessionList />
     </main>
   );

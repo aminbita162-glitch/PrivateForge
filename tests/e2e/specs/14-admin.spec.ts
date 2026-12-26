@@ -91,3 +91,27 @@ test("an alert is on every page and in the list", async ({ page }) => {
   await expect(page.getByTestId("alert").first()).toContainText("91% used");
   await expectAccessible(page);
 });
+
+test("the owner is warned until the escrow is confirmed", async ({ page }) => {
+  await page.goto("/settings");
+  const warning = page.getByTestId("escrow-warning");
+  await expect(warning).toBeVisible();
+  await page.getByLabel("Both copies exist and were checked").check();
+  await page.getByRole("button", { name: "Save privacy settings" }).click();
+  await confirmReauth(page);
+  await expect(warning).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel("Both copies exist and were checked")).toBeChecked();
+  await expect(warning).toHaveCount(0);
+});
+
+test("protected operations need the offline key first", async ({ page }) => {
+  await page.goto("/system");
+  const section = page.getByTestId("operations");
+  await expect(section).toContainText("No offline key is registered");
+  await section.locator("input[name=confirmation]").fill("PURGE EVERYTHING");
+  await expect(section.getByRole("button", { name: "Request" })).toBeDisabled();
+  await section.getByRole("combobox").selectOption("backup_policy");
+  await expect(section.locator("input[name=keep_daily]")).toHaveValue("14");
+  await expectAccessible(page);
+});

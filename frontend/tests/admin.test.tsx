@@ -8,10 +8,12 @@ import { isAdmin } from "../src/app/stores";
 import i18n from "../src/i18n/index";
 import { lines, PolicyForm } from "../src/features/settings/PolicySettings";
 import { BannerView } from "../src/features/system/AlertBanner";
+import { EscrowView } from "../src/features/system/EscrowWarning";
+import { OperationsView, paramsOf } from "../src/features/system/Operations";
 import { bars, type Measure } from "../src/features/usage/series";
 import { UsageChart } from "../src/features/usage/UsageChart";
 import { BudgetView, share } from "../src/features/usage/UsagePage";
-import type { AlertsReply, MeReply, PeriodItem, UsageReply } from "../src/lib/api/schema";
+import type { AlertsReply, MeReply, OperationItem, PeriodItem, UsageReply } from "../src/lib/api/schema";
 
 function render(element: JSX.Element): string {
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}>{element}</I18nextProvider>);
@@ -122,6 +124,7 @@ describe("privacy settings", () => {
             default_sensitivity: "LOCAL_ONLY",
             watchlist: [{ text: "Falcon", is_regex: true }],
             glossary: ["one", "two"],
+            escrow_confirmed: true,
           }}
         />
       </QueryClientProvider>,
@@ -129,11 +132,65 @@ describe("privacy settings", () => {
     expect(html).toContain('value="Falcon"');
     expect(html).toContain("one\ntwo");
     expect(html).toMatch(/<option value="LOCAL_ONLY" selected/);
+    expect(html).toMatch(/name="escrow_confirmed" checked/);
     expect(html).not.toContain("reauth_password");
   });
 
   it("reads one term per line", () => {
     expect(lines(" one \n\n two\n")).toEqual(["one", "two"]);
+  });
+});
+
+describe("protected operations", () => {
+  const operation = (state: OperationItem["state"], break_glass = false): OperationItem => ({
+    id: state,
+    kind: "global_purge",
+    state,
+    requested_at: "2026-03-01T00:00:00Z",
+    executes_at: "2026-03-02T00:00:00Z",
+    expires_at: "2026-03-09T00:00:00Z",
+    line: "privateforge-operation-v1 synthetic",
+    break_glass,
+  });
+  const view = (items: OperationItem[], offline_key: string | null): string =>
+    render(
+      <OperationsView
+        reply={{ offline_key, items, kinds: [{ kind: "global_purge", phrase: "PURGE" }] }}
+        done={() => Promise.resolve()}
+        cancel={() => undefined}
+      />,
+    );
+
+  it("offers only what the state allows", () => {
+    const waiting = view([operation("PENDING")], "AB");
+    expect(waiting).toContain("privateforge-operation-v1 synthetic");
+    expect(waiting).toContain(i18n.t("operations.cancel"));
+    const allowed = view([operation("AUTHORIZED", true)], "AB");
+    expect(allowed).toContain(i18n.t("operations.cancel"));
+    expect(allowed).toContain(i18n.t("operations.breakGlass"));
+    expect(allowed).not.toContain("privateforge-operation-v1");
+    expect(view([operation("EXECUTED")], "AB")).not.toContain(i18n.t("operations.cancel"));
+  });
+
+  it("says that a key is missing", () => {
+    expect(view([], null)).toContain("set-key");
+    expect(view([], "AB")).toContain(i18n.t("operations.key", { id: "AB" }));
+  });
+
+  it("sends the parameters of the kind and nothing else", () => {
+    expect(paramsOf("global_purge", { recipient: "x" })).toEqual({});
+    expect(paramsOf("full_export", { recipient: " age1x " })).toEqual({ recipient: "age1x" });
+    expect(paramsOf("backup_policy", { keep_daily: "3" })).toEqual({
+      keep_daily: 3,
+      keep_weekly: 8,
+      keep_monthly: 12,
+      offsite: "",
+    });
+  });
+
+  it("warns until the escrow is confirmed", () => {
+    expect(render(<EscrowView confirmed={false} />)).toContain("escrow-warning");
+    expect(render(<EscrowView confirmed />)).toBe("");
   });
 });
 
