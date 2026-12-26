@@ -43,7 +43,8 @@ from app.cli.operations import OPERATION_COMMANDS, add_operation_commands
 from app.cli.ops import OPS_COMMANDS, OpsContext, add_ops_commands, run_ops_command
 from app.cli.privacy import PRIVACY_COMMANDS, add_privacy_commands, run_privacy_command
 from app.cli.purge import PURGE_COMMANDS, PurgeContext, add_purge_commands, run_purge_command
-from app.cli.recovery import claim_kek_rotation, cmd_export, cmd_operations
+from app.cli.recovery import claim_kek_rotation, cmd_export, cmd_operations, cmd_restore_check
+from app.cli.restore import RESTORE_COMMANDS, add_restore_commands
 from app.cli.retention import (
     RETENTION_COMMANDS,
     RetentionContext,
@@ -107,6 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_alert_commands(subparsers)
     add_operation_commands(subparsers)
     add_export_commands(subparsers)
+    add_restore_commands(subparsers)
     return parser
 
 
@@ -384,6 +386,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
         (ALERT_COMMANDS, cmd_alerts),
         (OPERATION_COMMANDS, cmd_operations),
         (EXPORT_COMMANDS, cmd_export),
+        (RESTORE_COMMANDS, cmd_restore_check),
     )
     for commands, run in groups:
         if args.command in commands:

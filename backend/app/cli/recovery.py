@@ -16,6 +16,7 @@ from app.cli.admin import AdminError
 from app.cli.export import ExportContext, run_export_command
 from app.cli.keys import CommandError, KeyContext, current_kek
 from app.cli.operations import OperationContext, run_operation_command
+from app.cli.restore import run_restore_command
 from app.core.clock import Clock, SystemClock
 from app.core.config import Settings
 from app.core.crypto.aead import CryptoError
@@ -23,11 +24,14 @@ from app.core.crypto.registry import KeyService
 from app.core.logging import configure_logging
 from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
+from app.db.chatstore import SqlChatStore
 from app.db.engine import create_db_engine
 from app.db.exportstore import export_parts
 from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.operationstore import SqlOperationStore
+from app.db.ragstore import SqlRagStore
+from app.db.samplestore import SqlSampleStore
 from app.db.settingsstore import SqlSettingsStore
 from app.db.uuid7 import new_id
 from app.services.audit import Action, AuditEvent
@@ -38,9 +42,11 @@ from app.services.export.service import Exporter
 from app.services.files.detect import detect_mime
 from app.services.files.jobs import JobSender
 from app.services.files.service import FileParts, FileService
+from app.services.files.vault import Vault
 from app.services.operations.model import Kind, NoParams
 from app.services.operations.service import DualControl
 from app.services.operations.work import ContentPurger
+from app.services.restorecheck import RestoreCheck
 from app.services.usersettings import UserSettingsService
 
 
@@ -151,6 +157,17 @@ async def _export(args: argparse.Namespace, host: Host) -> int:
     return await run_export_command(args, ctx)
 
 
+async def _restore_check(args: argparse.Namespace, host: Host) -> int:
+    check = RestoreCheck(
+        samples=SqlSampleStore(host.engine),
+        chat=SqlChatStore(host.engine, host.engine),
+        index=SqlRagStore(host.engine),
+        keys=host.keys,
+        vault=Vault(host.settings.files_dir, host.keys),
+    )
+    return await run_restore_command(args, check)
+
+
 async def cmd_operations(args: argparse.Namespace, settings: Settings) -> int:
     return await _unlocked(args, settings, _operations, sys.stdout)
 
@@ -158,6 +175,10 @@ async def cmd_operations(args: argparse.Namespace, settings: Settings) -> int:
 async def cmd_export(args: argparse.Namespace, settings: Settings) -> int:
     """stdout belongs to the archive."""
     return await _unlocked(args, settings, _export, sys.stderr)
+
+
+async def cmd_restore_check(args: argparse.Namespace, settings: Settings) -> int:
+    return await _unlocked(args, settings, _restore_check, sys.stdout)
 
 
 type Command = Callable[[argparse.Namespace, Host], Awaitable[int]]
