@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.crypto.columns import Sealed
 from app.db.advisory import session_unlock, try_session_lock
 from app.db.models import metadata
-from app.services.chat.states import Status
+from app.services.chat.states import TERMINAL, Status
 from app.services.chat.store import (
     ConversationRecord,
     Exchange,
@@ -200,6 +200,13 @@ class SqlChatStore:
                 .values(**values, status=new.value)
             )
             return result.rowcount == 1
+
+    async def unfinished(self, before: datetime) -> list[MessageRecord]:
+        final = [status.value for status in TERMINAL]
+        query = _MESSAGE_ROWS.where(
+            _MESSAGES.c.status.not_in(final), _MESSAGES.c.created_at < before
+        ).order_by(_MESSAGES.c.created_at, _MESSAGES.c.id)
+        return [MessageRecord(**row) for row in await self._all(query)]
 
     async def insert_chunk(self, message_id: uuid.UUID, seq: int, delta: Sealed) -> None:
         async with self._engine.begin() as conn:

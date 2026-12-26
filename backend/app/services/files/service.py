@@ -38,7 +38,7 @@ from app.services.files.store import (
     FileStore,
     JobSink,
 )
-from app.services.files.vault import Vault
+from app.services.files.vault import Vault, VaultFullError, VaultUnavailableError
 
 #: A file that a message still references cannot be deleted (C2 attachments FK).
 FILE_IN_USE: Final = "FILE_IN_USE"
@@ -146,7 +146,12 @@ class FileService:
             scope = SCOPE_USER_GLOBAL
             dek_id = parts.keys.active_global(KIND_DEK_GLOBAL)
         file_id = upload.file_id or parts.new_id()
-        object_key, sha256, size = parts.vault.write(file_id, dek_id, [upload.content])
+        try:
+            object_key, sha256, size = parts.vault.write(file_id, dek_id, [upload.content])
+        except VaultFullError:
+            raise ApiError(507, "INSUFFICIENT_STORAGE") from None
+        except VaultUnavailableError:
+            raise ApiError(503, "SERVICE_UNAVAILABLE") from None
         sealed_name = await EncryptedText.seal(
             parts.keys,
             ColumnRef("files", "original_name_enc", file_id, dek_id),

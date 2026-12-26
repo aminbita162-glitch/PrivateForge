@@ -8,7 +8,7 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Final
 
 import structlog
@@ -96,6 +96,8 @@ from app.services.usage.budget import BudgetRequest, BudgetService, Reservation
 
 MAX_STREAMS: Final = 4
 RETRY_AFTER_S: Final = 5
+#: Wait for the keys, or for a database that comes back, before the recovery after a start.
+RECOVERY_RETRY_S: Final = 5.0
 IDEMPOTENCY_TTL: Final = timedelta(hours=24)
 #: Tokens of the wrapper around one excerpt.
 SOURCE_OVERHEAD: Final = 40
@@ -109,6 +111,7 @@ class StreamSlots:
     """Running answers of the process; temporary chats count as well (C6)."""
 
     used: int = 0
+    limit: int = MAX_STREAMS
 
 
 @dataclass(frozen=True)
@@ -345,7 +348,7 @@ class ChatService:
         return profile
 
     async def _start(self, plan: _Plan) -> EventSource:
-        if self._slots.used >= MAX_STREAMS:
+        if self._slots.used >= self._slots.limit:
             raise ApiError(429, "TOO_MANY_STREAMS", headers={"Retry-After": str(RETRY_AFTER_S)})
         self._slots.used += 1
         unlock: Release | None = None
@@ -827,6 +830,30 @@ class ChatService:
             # Finished by its stream or by a parallel request in the meantime.
             return
         log.warning("stream.orphan_settled", message_id=str(row.id), status=target.value)
+
+    async def recover(self, started: datetime) -> int:
+        """Finish the answers that a crash of the last process left open (CH-11).
+
+        One process (DEV-5): what is older than the start has no stream any more.
+        """
+        rows = await self._store.unfinished(started)
+        for row in rows:
+            if row.id not in self._live:
+                await self.settle_orphan(row)
+        return len(rows)
+
+    async def run_recovery(self, unlocked: Callable[[], bool], started: datetime) -> None:
+        """Once per process, as soon as the keys and the database are there."""
+        while True:
+            if unlocked():
+                try:
+                    count = await self.recover(started)
+                except STORE_ERRORS as exc:
+                    log.warning("stream.recovery_failed", error_type=type(exc).__name__)
+                else:
+                    log.info("stream.recovered", count=count)
+                    return
+            await self._parts.sleep(RECOVERY_RETRY_S)
 
     # -- end of a conversation or of the process -------------------------------
 

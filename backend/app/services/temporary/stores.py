@@ -16,7 +16,7 @@ from typing import Any, Final
 
 from app.core.crypto.columns import Sealed
 from app.core.crypto.registry import ConversationKeyRow, KeyService, RegistryRow
-from app.services.chat.states import Status
+from app.services.chat.states import TERMINAL, Status
 from app.services.chat.store import (
     ConversationRecord,
     Exchange,
@@ -198,6 +198,9 @@ class RamChatStore:
         changes: dict[str, Any] = dict(values)
         self.message_rows[message_id] = replace(row, status=new.value, **changes)
         return True
+
+    async def unfinished(self, before: datetime) -> list[MessageRecord]:
+        return [m for m in self._all() if m.state not in TERMINAL and m.created_at < before]
 
     async def insert_chunk(self, message_id: uuid.UUID, seq: int, delta: Sealed) -> None:
         self.chunk_rows[message_id, seq] = delta

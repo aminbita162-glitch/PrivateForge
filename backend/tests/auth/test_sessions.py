@@ -66,6 +66,21 @@ async def test_idle_expiry(ready: World, login: Login) -> None:
     assert await status(browser) == 401
 
 
+async def test_a_clock_that_goes_back_ends_the_session(ready: World, login: Login) -> None:
+    """CH-9: otherwise both expiry times would lie further away than allowed."""
+    browser = await login()
+    ready.clock.drift(-60)
+    assert await status(browser) == 200, "a correction of seconds is normal"
+    ready.clock.drift(-3600)
+    assert await status(browser) == 401
+
+
+async def test_a_clock_that_jumps_ahead_ends_the_session(ready: World, login: Login) -> None:
+    browser = await login()
+    ready.clock.drift(31 * 60)
+    assert await status(browser) == 401
+
+
 async def test_absolute_expiry(ready: World, login: Login) -> None:
     browser = await login()
     elapsed = 30

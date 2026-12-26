@@ -11,11 +11,14 @@ import uuid
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Protocol
+from datetime import datetime, timedelta
+from typing import Final, Protocol
 
 from app.core.crypto.columns import Sealed
 from app.services.audit import AuditEvent
+
+#: How far the clock may go back before a session counts as one from the future.
+CLOCK_TOLERANCE: Final = timedelta(minutes=2)
 
 
 @dataclass(frozen=True)
@@ -53,7 +56,13 @@ class SessionRecord:
     reauth_scope: str | None = None
 
     def active(self, now: datetime) -> bool:
-        return self.revoked_at is None and now < self.idle_expires_at and now < self.abs_expires_at
+        """Not revoked, not expired, and not from the future.
+
+        After the clock was set back, both expiry times would lie further away than C4 allows,
+        so such a session ends (CH-9).
+        """
+        in_time = self.last_seen_at - CLOCK_TOLERANCE <= now < self.idle_expires_at
+        return self.revoked_at is None and in_time and now < self.abs_expires_at
 
 
 @dataclass(frozen=True)

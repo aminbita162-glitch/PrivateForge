@@ -10,13 +10,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from app.core.clock import FrozenClock
 from app.core.crypto.columns import JSONValue
 from app.core.crypto.registry import KeyService
 from app.services.files.jobs import JobSender
-from app.services.files.store import JOB_PROCESS, JOB_PURGE, JobQueue
-from app.services.files.vault import Vault
+from app.services.files.store import JOB_PROCESS, JOB_PURGE, JobQueue, JobRecord
+from app.services.files.vault import Vault, VaultUnavailableError
 from app.workers.purge import build_handlers
 from app.workers.queue import Handler, JobContext, RetryableJobError, WorkerLoop
 from tests.core.crypto.fakes import MemoryKeyStore
@@ -179,3 +180,68 @@ async def test_stale_lock_is_reclaimed(keys: KeyService) -> None:
     assert second.attempts == 2
     fresh = await queue.claim(kinds=(JOB_PURGE,), worker="worker-3", now=later, stale_after_s=300.0)
     assert fresh is None, "a locked running job must not be double-claimed inside the window"
+
+
+class FlakyQueue(MemoryJobQueue):
+    """A database that is gone for some calls of one method."""
+
+    def __init__(self, method: str, failures: int) -> None:
+        super().__init__()
+        self.method = method
+        self.failures = failures
+
+    def fail_now(self, method: str) -> None:
+        if method == self.method and self.failures:
+            self.failures -= 1
+            raise OperationalError("statement", {}, Exception("synthetic"))
+
+    async def claim(
+        self, *, kinds: tuple[str, ...], worker: str, now: datetime, stale_after_s: float = 300.0
+    ) -> JobRecord | None:
+        self.fail_now("claim")
+        return await super().claim(kinds=kinds, worker=worker, now=now, stale_after_s=stale_after_s)
+
+    async def finish(self, job_id: uuid.UUID, *, state: str, attempts: int) -> bool:
+        self.fail_now("finish")
+        return await super().finish(job_id, state=state, attempts=attempts)
+
+
+@pytest.mark.parametrize(("method", "runs"), [("claim", 1), ("finish", 2)])
+async def test_the_loop_outlives_the_database_and_loses_no_job(
+    keys: KeyService, clock: FrozenClock, method: str, runs: int
+) -> None:
+    """CH-4: a job whose end could not be stored is claimed again after the stale window."""
+    queue = FlakyQueue(method, failures=1 if method == "finish" else 3)
+    await enqueue(queue, keys, JOB_PROCESS, {"file_id": "x"})
+    stop = asyncio.Event()
+    calls: list[int] = []
+
+    async def handler(context: JobContext) -> None:
+        calls.append(context.job_id.int)
+        if len(calls) == runs:
+            stop.set()
+
+    await make_loop(queue, MemoryFileStore(), keys, clock, {JOB_PROCESS: handler}).run(stop)
+    assert (len(calls), queue.failures) == (runs, 0)
+    assert [job.state for job in queue.jobs.values()] == ["DONE"]
+
+
+async def test_a_failing_volume_is_tried_again_with_backoff(
+    keys: KeyService, clock: FrozenClock
+) -> None:
+    queue = MemoryJobQueue()
+    await enqueue(queue, keys, JOB_PROCESS, {"file_id": "x"})
+    stop = asyncio.Event()
+    times: list[float] = []
+
+    async def handler(context: JobContext) -> None:
+        times.append(clock.monotonic())
+        if len(times) < 3:
+            raise VaultUnavailableError("synthetic")
+        stop.set()
+
+    await make_loop(queue, MemoryFileStore(), keys, clock, {JOB_PROCESS: handler}).run(stop)
+    first, second, third = times
+    assert second - first >= 30
+    assert third - second >= 60
+    assert [job.state for job in queue.jobs.values()] == ["DONE"]

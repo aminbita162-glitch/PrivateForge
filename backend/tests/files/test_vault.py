@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import io
 import os
@@ -15,7 +16,13 @@ from PIL import Image
 
 from app.core.crypto.aead import DecryptionError
 from app.core.crypto.registry import KeyService
-from app.services.files.vault import Vault, VaultError, new_object_key
+from app.services.files.vault import (
+    Vault,
+    VaultError,
+    VaultFullError,
+    VaultUnavailableError,
+    new_object_key,
+)
 from tests.core.crypto.fakes import MemoryKeyStore
 
 
@@ -146,3 +153,23 @@ async def test_missing_object_is_an_error(tmp_path: Path, keys: KeyService) -> N
     vault = Vault(tmp_path, keys)
     with pytest.raises(VaultError):
         vault.read_bytes(uuid.uuid4(), "q/" + "0" * 32)
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"), [(errno.ENOSPC, VaultFullError), (errno.EIO, VaultUnavailableError)]
+)
+async def test_a_failing_volume_is_told_apart_and_leaves_nothing(
+    tmp_path: Path, keys: KeyService, monkeypatch: pytest.MonkeyPatch, code: int, expected: type
+) -> None:
+    vault = Vault(tmp_path, keys)
+    kept, _, _ = vault.write(uuid.uuid4(), keys.active_global(), [b"kept"])
+
+    def broken(_: int) -> None:
+        raise OSError(code, "synthetic")
+
+    monkeypatch.setattr("app.services.files.vault.os.fsync", broken)
+    with pytest.raises(expected):
+        vault.write(uuid.uuid4(), keys.active_global(), [b"lost"])
+    with pytest.raises(expected):
+        vault.promote(kept)
+    assert [path.name for path in sorted(tmp_path.rglob("*")) if path.is_file()] == [kept[2:]]

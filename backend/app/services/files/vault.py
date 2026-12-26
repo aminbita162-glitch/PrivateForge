@@ -21,6 +21,7 @@ from typing import Final
 
 from app.core.crypto import aead, stream
 from app.core.crypto.registry import KeyService
+from app.core.errors import is_storage_full
 from app.services.files.store import CLEAN_PREFIX, QUARANTINE_PREFIX
 
 #: Random part of an object name (C8: random names; never the owner's).
@@ -32,6 +33,18 @@ BYTES_COLUMN: Final = "bytes"
 
 class VaultError(Exception):
     """Every vault failure is fail-closed and carries no content."""
+
+
+class VaultUnavailableError(VaultError):
+    """The volume failed, not the object: the same call may work later."""
+
+
+class VaultFullError(VaultUnavailableError):
+    """No space left on the volume."""
+
+
+def _volume_error(message: str, exc: OSError) -> VaultUnavailableError:
+    return VaultFullError(message) if is_storage_full(exc) else VaultUnavailableError(message)
 
 
 def new_object_key(prefix: str = QUARANTINE_PREFIX) -> str:
@@ -108,9 +121,9 @@ class Vault:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(tmp, target)
-        except OSError:
+        except OSError as exc:
             tmp.unlink(missing_ok=True)
-            raise VaultError("write failed") from None
+            raise _volume_error("write failed", exc) from None
         return key, digest.digest(), size
 
     def read(self, file_id: uuid.UUID, object_key: str) -> Iterator[bytes]:
@@ -122,14 +135,17 @@ class Vault:
         path = _path(self._root, object_key)
         if not path.is_file():
             raise VaultError("object missing")
-        with path.open("rb") as handle:
-            header = handle.read(aead.HEADER_BYTES)
-            dek_id = stream.stream_dek_id(header)
-            handle.seek(0)
-            key_bytes = self._dek(dek_id)
-            yield from stream.decrypt_stream(
-                key_bytes, location=self._location(file_id), read=handle.read
-            )
+        try:
+            with path.open("rb") as handle:
+                header = handle.read(aead.HEADER_BYTES)
+                dek_id = stream.stream_dek_id(header)
+                handle.seek(0)
+                key_bytes = self._dek(dek_id)
+                yield from stream.decrypt_stream(
+                    key_bytes, location=self._location(file_id), read=handle.read
+                )
+        except OSError as exc:
+            raise _volume_error("read failed", exc) from None
 
     def read_bytes(self, file_id: uuid.UUID, object_key: str) -> bytes:
         """The whole decrypted object (caps keep this bounded)."""
@@ -160,9 +176,9 @@ class Vault:
                     tmp.unlink(missing_ok=True)
                     raise VaultError("copy mismatch")
             os.replace(tmp, target)
-        except OSError:
+        except OSError as exc:
             tmp.unlink(missing_ok=True)
-            raise VaultError("promotion failed") from None
+            raise _volume_error("promotion failed", exc) from None
         return new_key
 
     def remove(self, object_key: str) -> bool:

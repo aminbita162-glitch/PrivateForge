@@ -236,6 +236,8 @@
   "errors": {
     "other": "Not possible ({{code}})",
     "NETWORK": "The server cannot be reached.",
+    "SERVICE_UNAVAILABLE": "The server is not ready; try again in a moment.",
+    "INSUFFICIENT_STORAGE": "The disk of the server is full, so the file was not stored.",
     "RATE_LIMITED": "Too many requests; wait a moment.",
     "FILE_TOO_LARGE": "The file is too large.",
     "FILE_TYPE_REJECTED": "This type of file is not accepted here.",

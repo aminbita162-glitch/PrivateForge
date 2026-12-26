@@ -325,6 +325,11 @@ def start_background(app: FastAPI) -> list[asyncio.Task[None]]:
     """The tasks that live as long as the process."""
     # In the background: without a route the probe may need its whole timeout.
     tasks = [asyncio.create_task(app.state.selftest.boot())]
+    chat: ChatService | None = app.state.chat
+    if chat is not None:
+        started = app.state.clock.now()
+        recovery = chat.run_recovery(app.state.key_manager.is_unlocked, started)
+        tasks.append(asyncio.create_task(recovery))
     index: IndexKeeper | None = app.state.index
     if index is not None:
         keeping = index.run(app.state.key_manager.is_unlocked, asyncio.sleep)

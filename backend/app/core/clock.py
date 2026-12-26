@@ -47,3 +47,7 @@ class FrozenClock:
             raise ValueError(msg)
         self._now += timedelta(seconds=seconds)
         self._monotonic += seconds
+
+    def drift(self, seconds: float) -> None:
+        """Somebody sets the wall clock, in either direction; durations are not affected."""
+        self._now += timedelta(seconds=seconds)

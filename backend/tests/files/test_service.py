@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import errno
 import io
 import os
 import uuid
@@ -207,3 +208,24 @@ async def test_delete_of_another_user_is_not_found(parts: FileParts) -> None:
     with pytest.raises(ApiError) as caught:
         await service.delete(uuid.uuid4(), view.id)
     assert caught.value.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "name"),
+    [(errno.ENOSPC, 507, "INSUFFICIENT_STORAGE"), (errno.EIO, 503, "SERVICE_UNAVAILABLE")],
+)
+async def test_an_upload_to_a_failing_volume_leaves_no_row_and_no_job(
+    parts: FileParts, monkeypatch: pytest.MonkeyPatch, code: int, status: int, name: str
+) -> None:
+    def broken(_: int) -> None:
+        raise OSError(code, "synthetic")
+
+    monkeypatch.setattr("app.services.files.vault.os.fsync", broken)
+    with pytest.raises(ApiError) as caught:
+        await FileService(parts).upload(
+            user_id=USER, conversation_id=None, original_name="a.png", content=png_bytes()
+        )
+    assert (caught.value.status_code, caught.value.code) == (status, name)
+    assert isinstance(parts.store, MemoryFileStore)
+    assert isinstance(parts.queue, MemoryJobQueue)
+    assert (parts.store.rows, parts.queue.jobs) == ({}, {})

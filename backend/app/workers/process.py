@@ -43,7 +43,7 @@ from app.services.files.store import (
     DocumentStore,
     FileRecord,
 )
-from app.services.files.vault import Vault
+from app.services.files.vault import Vault, VaultUnavailableError
 from app.services.privacy.detectors.base import SpanClass
 from app.services.privacy.pseudonyms import PseudonymBook
 from app.services.privacy.redaction import PrivacyError, Redactor
@@ -100,7 +100,7 @@ class FileProcessor:
             if row.scan_status not in (SCAN_PENDING, SCAN_CLEAN):
                 return
             await self._process(context, row, first_page)
-        except (SQLAlchemyError, PrivacyError, ConnectionError) as exc:
+        except (SQLAlchemyError, PrivacyError, ConnectionError, VaultUnavailableError) as exc:
             # The environment, not the file: try again later.
             raise RetryableJobError from exc
         except Exception:

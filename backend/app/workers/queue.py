@@ -5,7 +5,8 @@ refreshed (heartbeat), and a claim whose lock is older than the stale window
 is reclaimed, so a crashed worker never blocks the queue. Handlers are
 idempotent: a re-run of a finished job is a no-op (compare-and-set guards on
 the files rows). Retries back off exponentially; a non-retryable error sends
-the job to ERROR, never a silent skip.
+the job to ERROR, never a silent skip. Without a database the loop waits: a job that
+was running keeps its row and is claimed again after the stale window (CH-4).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import Final, Protocol
 from uuid import UUID
 
 import structlog
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.clock import Clock
 from app.core.crypto.columns import EncryptedJSON, JSONValue
@@ -36,6 +38,7 @@ from app.services.files.store import (
     JobQueue,
     JobRecord,
 )
+from app.services.files.vault import VaultUnavailableError
 
 #: Stale claim window (D2: lock timeout 5 minutes).
 STALE_AFTER_S: Final = 300.0
@@ -55,6 +58,10 @@ BACKOFF_BASE_S: Final = 30.0
 
 class RetryableJobError(Exception):
     """A job failure that may succeed later; carries no user content."""
+
+
+#: Failures of the environment, not of the job.
+ENVIRONMENT_ERRORS: Final = (SQLAlchemyError, ConnectionError, VaultUnavailableError)
 
 
 @dataclass(frozen=True)
@@ -103,29 +110,38 @@ class WorkerLoop:
         log = structlog.get_logger("worker.queue")
         log.info("worker.queue_started", jobs=list(self.handlers))
         while not stop.is_set():
-            await self._schedule()
-            job = await self.queue.claim(
-                kinds=tuple(self.handlers),
-                worker=self.worker_name,
-                now=self.clock.now(),
-                stale_after_s=self.stale_after_s,
-            )
-            if job is None:
+            try:
+                idle = not await self._step()
+            except (SQLAlchemyError, OSError) as exc:
+                log.warning("worker.queue_unavailable", error=type(exc).__name__)
+                idle = True
+            if idle:
                 await within(self.poll_s, stop, self.sleep)
-                continue
-            await self._execute(job)
         log.info("worker.queue_stopped", processed=self.processed)
         return self.processed
+
+    async def _step(self) -> bool:
+        """Claim and run one job; False when nothing is due."""
+        await self._schedule()
+        job = await self.queue.claim(
+            kinds=tuple(self.handlers),
+            worker=self.worker_name,
+            now=self.clock.now(),
+            stale_after_s=self.stale_after_s,
+        )
+        if job is not None:
+            await self._execute(job)
+        return job is not None
 
     async def _schedule(self) -> None:
         """Queue the periodic jobs at the start and then once per interval (C8 D3)."""
         now = self.clock.monotonic()
         if now < self._next_reconcile:
             return
-        self._next_reconcile = now + self.reconcile_s
         for kind in PERIODIC:
             if kind in self.handlers and await self.queue.queue_depth((kind,)) == 0:
                 await JobSender(self.queue, self.keys, self.clock, self.new_id).send(kind, {})
+        self._next_reconcile = now + self.reconcile_s
 
     async def _execute(self, job: JobRecord) -> None:
         log = structlog.get_logger("worker.queue")
@@ -147,7 +163,7 @@ class WorkerLoop:
                     new_id=self.new_id,
                 )
             )
-        except RetryableJobError as exc:
+        except (RetryableJobError, *ENVIRONMENT_ERRORS) as exc:
             if job.attempts >= self.max_attempts:
                 await self._crash(job, exc)
                 return
@@ -198,4 +214,9 @@ class WorkerLoop:
     async def _beat(self, job: JobRecord) -> None:
         while True:
             await self.sleep(self.heartbeat_s)
-            await self.queue.heartbeat(job.id, self.worker_name)
+            try:
+                await self.queue.heartbeat(job.id, self.worker_name)
+            except (SQLAlchemyError, OSError) as exc:
+                structlog.get_logger("worker.queue").warning(
+                    "worker.heartbeat_failed", job=str(job.id), error=type(exc).__name__
+                )

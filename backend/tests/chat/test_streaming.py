@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -281,6 +282,60 @@ async def test_an_orphan_of_a_crash_is_settled_on_resume(chat: Chat, state: str)
     events = await read_all(await chat.service.resume(USER, row.id, 0))
     assert (text_of(events), status_of(events)) == (REPLY, "PARTIAL")
     assert events[-2].data["code"] == "STREAM_INTERRUPTED"
+
+
+@pytest.mark.parametrize(
+    ("state", "with_text", "expected"),
+    [
+        ("STREAMING", True, "PARTIAL"),
+        ("STREAMING", False, "FAILED"),
+        ("CREATED", False, "FAILED"),
+        ("AWAITING_APPROVAL", False, "FAILED"),
+        ("COMPLETED", True, "COMPLETED"),
+    ],
+)
+async def test_the_start_finishes_what_a_crash_left_open(
+    chat: Chat, state: str, with_text: bool, expected: str
+) -> None:
+    """CH-11: nobody has to open the conversation; the keys may come later than the start."""
+    await chat.ask(await chat.conversation())
+    row = chat.answer()
+    chat.store.message_rows[row.id] = replace(row, status=state)
+    if not with_text:
+        chat.store.chunk_rows.clear()
+    unlocked: list[bool] = []
+    task = asyncio.create_task(
+        chat.service.run_recovery(lambda: bool(unlocked), row.created_at + timedelta(seconds=1))
+    )
+    await chat.time.pass_time(20)
+    assert chat.answer().status == state
+    unlocked.append(True)
+    await chat.time.pass_time(6)
+    assert task.done()
+    assert chat.answer().status == expected
+    if expected == "PARTIAL":
+        assert (chat.content(chat.answer()), chat.answer().error_code) == (
+            REPLY,
+            "STREAM_INTERRUPTED",
+        )
+
+
+async def test_the_recovery_waits_for_the_database_and_leaves_new_answers_alone(
+    chat: Chat,
+) -> None:
+    await chat.ask(await chat.conversation())
+    row = chat.answer()
+    chat.store.message_rows[row.id] = replace(row, status="STREAMING")
+    assert await chat.service.recover(row.created_at) == 0
+    chat.store.finish_error = OSError("synthetic")
+    started = row.created_at + timedelta(seconds=1)
+    task = asyncio.create_task(chat.service.run_recovery(lambda: True, started))
+    await chat.time.pass_time(12)
+    assert not task.done()
+    chat.store.finish_error = None
+    await chat.time.pass_time(6)
+    assert task.done()
+    assert chat.answer().status == "PARTIAL"
 
 
 async def test_replay_after_the_chunks_were_removed(chat: Chat) -> None:

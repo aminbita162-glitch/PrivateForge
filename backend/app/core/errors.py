@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import errno
 import re
+import socket
 from http import HTTPStatus
 from typing import Any, Final
 
@@ -10,6 +12,8 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = structlog.get_logger("app.errors")
@@ -28,7 +32,13 @@ STATUS_CODES: Final[dict[int, str]] = {
     429: "RATE_LIMITED",
     500: "INTERNAL_ERROR",
     503: "SERVICE_UNAVAILABLE",
+    507: "INSUFFICIENT_STORAGE",
 }
+#: Seconds after which a client may try again when a dependency is gone.
+RETRY_AFTER_S: Final = 5
+_TRY_LATER: Final = 503
+_NO_SPACE: Final = frozenset({errno.ENOSPC, errno.EDQUOT})
+_UNREACHABLE: Final = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH})
 
 
 class ApiError(StarletteHTTPException):
@@ -125,6 +135,39 @@ async def _validation_exception_handler(request: Request, exc: Exception) -> JSO
     return JSONResponse(body, status_code=422)
 
 
+def is_storage_full(exc: OSError) -> bool:
+    return exc.errno in _NO_SPACE
+
+
+def environment_status(exc: Exception) -> int | None:
+    """503: database or service gone, 507: volume full, None: a bug (CH-2, CH-3)."""
+    if isinstance(exc, OSError):
+        if is_storage_full(exc):
+            return 507
+        # TimeoutError and the resolver errors of a stopped container are OSErrors as well.
+        unreachable = isinstance(exc, ConnectionError | TimeoutError | socket.gaierror)
+        return 503 if unreachable or exc.errno in _UNREACHABLE else None
+    if isinstance(exc, OperationalError | InterfaceError | PoolTimeoutError):
+        return 503
+    return 503 if isinstance(exc, DBAPIError) and exc.connection_invalidated else None
+
+
+async def _environment_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Fail fast with a status that says what to do; the text of the error stays here."""
+    status = environment_status(exc)
+    if status is None:
+        return await _unhandled_exception_handler(request, exc)
+    log.error(
+        "request.dependency_failed",
+        error_type=type(exc).__name__,
+        status=status,
+        request_id=request_id_of(request),
+    )
+    body = error_body(code_for_status(status), HTTPStatus(status).phrase, request_id_of(request))
+    headers = {"Retry-After": str(RETRY_AFTER_S)} if status == _TRY_LATER else None
+    return JSONResponse(body, status_code=status, headers=headers)
+
+
 async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     log.error(
         "request.unhandled_error",
@@ -138,4 +181,6 @@ async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSON
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)
+    app.add_exception_handler(SQLAlchemyError, _environment_exception_handler)
+    app.add_exception_handler(OSError, _environment_exception_handler)
     app.add_exception_handler(Exception, _unhandled_exception_handler)
