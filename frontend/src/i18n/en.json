@@ -377,7 +377,7 @@
   },
   "escrow": {
     "title": "Escrow",
-    "hint": "The backup password and the KEK passphrase, on paper and on a USB stick, away from this server (RB-04).",
+    "hint": "The backup password and the KEK passphrase, on paper and on a USB stick, away from this server (RB-10).",
     "confirm": "Both copies exist and were checked",
     "warning": "The escrow is not confirmed: without it, a lost disk is the loss of everything.",
     "open": "Settings"
