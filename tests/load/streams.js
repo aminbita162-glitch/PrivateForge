@@ -40,6 +40,7 @@ const words = (number) => [...String(number)].map((digit) => "abcdefghij"[digit]
 let headers = null;
 let conversation = null;
 let turns = 0;
+let reported = 0;
 
 function call(path, body, extra) {
   const reply = http.post(`${base}${path}`, JSON.stringify(body), {
@@ -83,6 +84,11 @@ export default function () {
       r.status === 200 && r.body.includes('"status":"COMPLETED"') && r.body.includes("token499 "),
   });
   failures.add(!complete);
+  if (!complete && reported < 3) {
+    reported += 1;
+    const end = reply.body ? reply.body.slice(-300) : reply.error;
+    console.error(`user ${__VU} turn ${__ITER}: status ${reply.status}: ${end}`);
+  }
   overhead.add(reply.timings.waiting);
 }
 
