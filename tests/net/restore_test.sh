@@ -42,7 +42,7 @@ refuses() { # refuses <expected text> <command...>
 }
 cleanup() {
   local rc=$?
-  if [[ $rc -ne 0 ]]; then compose logs --no-color --tail 40 postgres || true; fi
+  if [[ $rc -ne 0 ]]; then compose logs --no-color --tail 40 postgres backend || true; fi
   if [[ -f "$pf_marker" ]] && ! foreign_stack; then
     compose down --volumes --remove-orphans --timeout 20 || true
     rm -f "$pf_marker"
@@ -163,6 +163,36 @@ host scripts/backup/escrow.sh regenerate --operation "$operation"
 refuses "not the current one" host scripts/backup/escrow.sh verify "$escrow"
 refuses "OPERATION_STATE" host scripts/backup/escrow.sh regenerate --operation "$operation"
 echo "PASS: restore_test: new escrow, the old one is void"
+
+# -- new KEK (G11) -------------------------------------------------------------------
+keys_unlocked() { # the running backend has opened the keys with the key file it was started with
+  for _ in {1..30}; do
+    if compose exec -T backend python -c 'import http.client, json
+c = http.client.HTTPConnection("127.0.0.1", 8000, timeout=3)
+c.request("GET", "/api/v1/health")
+raise SystemExit(json.load(c.getresponse()) != {"status": "ok", "db": "ok", "keys": "unlocked"})' \
+      </dev/null 2>/dev/null; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+compose up --detach --wait --wait-timeout 240 --no-deps backend
+keys_unlocked || fail "the backend does not open the keys before the rotation"
+rm -rf "$work/stick2" && mkdir "$work/stick2"
+host scripts/backup/escrow.sh usb "$work/stick2" >/dev/null
+second="$work/stick2/privateforge-escrow.txt"
+host scripts/backup/escrow.sh verify "$second" >/dev/null
+refuses "nothing was changed" host scripts/rotate_kek.sh --operation 00000000-0000-0000-0000-000000000001
+host scripts/backup/escrow.sh verify "$second" >/dev/null || fail "a refused rotation changed the key"
+before="$(compose ps -q backend)"
+operation="$(granted kek_rotation "ROTATE THE KEK" "{}")"
+host scripts/rotate_kek.sh --operation "$operation"
+[[ "$(compose ps -q backend)" != "$before" ]] || fail "the backend was not started again"
+keys_unlocked || fail "the backend does not open the keys after the rotation"
+refuses "the KEK is not the current one" host scripts/backup/escrow.sh verify "$second"
+pfctl restore-check | tail -n 1 | jq -e '.conversations == 10 and .index_entries == 39' >/dev/null ||
+  fail "the content cannot be read with the new KEK"
+echo "PASS: restore_test: new KEK, the escrow has to be written again"
 
 # -- a damaged repository ------------------------------------------------------------
 pack="$(as_root find "$PF_BACKUP_DIR/data" -type f | sort | head -n 1)"
