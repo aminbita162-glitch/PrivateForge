@@ -1,0 +1,64 @@
+# Gate matrix (PART E), read by scripts/check_all.py. One line per gate and class.
+# id | class | title | evidence
+#   class D: the evidence are steps of the CI pipeline ("# parity:<id>"); all of them must pass.
+#   class L or M: the evidence are rows of docs/verify.md, filled in by the owner.
+G01 | D | Data-boundary statement in README and banner | docs e2e-test
+G02 | D | No third-party service (egress and CSP) | net-egress e2e-test frontend-dist-csp
+G03 | D | Local encrypted storage (canary scan, A4) | net-canary
+G04 | D | Three-level policy, fail-closed | backend-test
+G05 | D | LOCAL_ONLY never reaches the external provider (code and capture, A3) | backend-test local-only-capture
+G05 | L | The same capture on the real host | L-06
+G06 | D | store=false on every call | backend-test
+G07 | D | Egress allowlist E1-E17 (A2) | net-egress
+G07 | L | Firewall after a reboot of the real host | L-03 L-07
+G08 | D | Envelope encryption | backend-test net-db net-canary
+G08 | L | Disk encryption of the real host | L-04
+G09 | D | AES-GCM, AAD, tamper | backend-test
+G10 | D | No secrets in git, images and logs (A6) | gitleaks semgrep supply-chain-trivy net-logs e2e-scan
+G11 | D | Rotation and escrow | restore-drill-test net-db
+G11 | M | Escrow and rotation with the real key | M-04
+G12 | D | Argon2id, TOTP, lockout | backend-test net-db
+G12 | L | Time of a password check on the real host | L-05
+G13 | D | Cookies, CSRF, Origin | backend-test e2e-test
+G14 | D | CSP and XSS (browser and ZAP) | e2e-test e2e-zap
+G15 | D | Rate limits, upload limits, bombs | backend-test fuzz
+G16 | D | Re-authentication | backend-test
+G17 | D | Redaction recall and precision (A8) | backend-redact-eval
+G18 | D | Persian identifiers | backend-redact-eval
+G19 | D | Exact preview equals payload | backend-test e2e-test
+G20 | D | Image sanitizing, hash-bound approval, OCR (A9) | backend-test net-ocr e2e-test
+G20 | M | Secrets in own screenshots | V11
+G21 | D | Egress audit without content | backend-test net-db
+G22 | D | Container hardening | net-hardening net-compose-lint
+G23 | D | Healthchecks and restart behavior | net-up net-smoke chaos-suite
+G24 | D | Backup and restore drill (A7) | restore-drill-test
+G24 | M | Restore on different hardware | V14
+G25 | D | Log scrubbing | backend-test e2e-scan
+G26 | D | Alerts | backend-test net-db
+G27 | D | Coverage and all tests green (A5) | backend-coverage backend-test frontend-test selftest
+G28 | D | Chaos CH-1 to CH-11 | chaos-suite
+G29 | D | Load with the bounds of CI (A1) | net-load net-db
+G29 | M | Load, soak and overhead with the release bounds | M-02 M-05 M-06
+G30 | D | Documentation complete | docs
+G31 | D | Proxy authentication and reconciliation | net-egress net-db
+G32 | D | DDL integrity and drift | net-db backend-openapi
+G33 | D | Crypto-shred of files and messages | backend-test net-db
+G34 | D | Streaming de-pseudonymization property test | backend-test
+G35 | D | COEP, CORP, CSP, Permissions in the browser | e2e-test net-smoke
+G36 | D | Compose lint, smoke, VPN bind | net-compose-lint net-smoke net-egress
+G37 | D | Voice privacy | e2e-scan net-egress frontend-bundle-storage
+G38 | D | Proof of redaction and external digest | net-db
+G38 | L | External digest on the real host | L-08
+G39 | D | Budget circuit breaker | backend-test net-db
+G40 | D | Quarantine vault | backend-test net-db
+G41 | D | Coding-profile redaction | backend-redact-eval backend-test
+G42 | D | Dual control lite | backend-test net-db e2e-test
+G42 | M | Dual control with the own offline key | M-04
+G43 | D | Build and deploy attestation | supply-chain-prepare supply-chain-deploy-test verify-images
+GX1 | D | Trace scan | traces
+GX2 | D | Case collisions | case-collisions
+GX3 | D | Workflow parity | parity
+GX4 | D | actionlint | actionlint
+GX5 | D | gitleaks over the history | gitleaks
+GX6 | D | shellcheck | shellcheck
+GX7 | D | Baseline document | docs

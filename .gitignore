@@ -38,6 +38,9 @@ run/
 !tests/fixtures/**/*.pem
 !tests/fixtures/**/*.key
 
+# Release statement (scripts/attest.sh)
+release/
+
 # Models and volumes
 models/
 volumes/
