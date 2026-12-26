@@ -203,3 +203,13 @@ def test_the_sandbox_task_writes_a_result(
     result = json.loads((tmp_path / "repository.json").read_text(encoding="utf-8"))
     assert result["refused"] == ("REPO_UNSAFE_PATH" if hostile else None)
     assert bool(result["chunks"]) is not hostile
+
+
+def test_a_damaged_archive_is_refused_with_a_reason() -> None:
+    """Found by fuzzing: the standard library raises more than BadZipFile."""
+    content = archive({"src/app.py": CODE * 20})
+    start = content.index(b"src/app.py") + len(b"src/app.py")
+    assert refused(content[:start] + b"\xff" * 8 + content[start + 8 :]) == "REPO_UNREADABLE"
+    # The directory says that the member starts before the file does.
+    directory = content.index(b"PK\x01\x02")
+    assert refused(content[:20] + content[directory:]) == "REPO_UNREADABLE"

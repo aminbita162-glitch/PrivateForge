@@ -35,6 +35,9 @@ def test_each_signature_is_found(rule_id: str, template: str) -> None:
         ("password: Pa(ss)1.", "Pa(ss)1"),
         ("api_key='abcdef123'", "abcdef123"),
         ("client_secret => zz11yy22", "zz11yy22"),
+        # Found by fuzzing: the first label must not hide the second one with its value.
+        ("password: password: hunter22", "hunter22"),
+        ("password:\npassword: hunter22", "hunter22"),
     ],
 )
 def test_contextual_signatures_return_only_the_value(text: str, value: str) -> None:

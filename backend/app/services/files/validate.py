@@ -6,7 +6,9 @@ in the worker before parsing (fail-closed twice).
 
 from __future__ import annotations
 
+import lzma
 import zipfile
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
@@ -57,6 +59,17 @@ ALLOWED_MIMES: Final = IMAGE_MIMES | DOCUMENT_MIMES
 ZIP_MAX_RATIO: Final = 100
 ZIP_MAX_ENTRIES: Final = 10_000
 ZIP_MAX_NESTING: Final = 3
+#: What the standard library raises for a damaged or encrypted archive.
+DAMAGED_ARCHIVE: Final = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    NotImplementedError,
+    EOFError,
+    RuntimeError,
+    ValueError,
+    OSError,
+)
 #: The part that holds the macros of an office file.
 MACRO_PART: Final = "vbaproject.bin"
 
@@ -109,7 +122,7 @@ def office_mime(content: bytes) -> str | None:
     try:
         with zipfile.ZipFile(BytesIO(content)) as archive:
             names = set(archive.namelist())
-    except (zipfile.BadZipFile, ValueError):
+    except DAMAGED_ARCHIVE:
         return None
     found = [mime for part, mime in OFFICE_PARTS.items() if part in names]
     return found[0] if len(found) == 1 else None
@@ -132,7 +145,7 @@ def check_zip_container(content: bytes) -> None:
     """Guards for the zip-based office formats (C8: bombs and nesting)."""
     try:
         archive = zipfile.ZipFile(BytesIO(content))
-    except zipfile.BadZipFile:
+    except DAMAGED_ARCHIVE:
         raise _reject("FILE_TYPE_REJECTED") from None
     with archive:
         infos = archive.infolist()
@@ -159,7 +172,7 @@ def _zip_depth(content: bytes, depth: int = 0) -> int:
     best = depth
     try:
         archive = zipfile.ZipFile(BytesIO(content))
-    except zipfile.BadZipFile:
+    except DAMAGED_ARCHIVE:
         return depth
     with archive:
         for info in archive.infolist():
@@ -167,7 +180,7 @@ def _zip_depth(content: bytes, depth: int = 0) -> int:
                 continue
             try:
                 member = archive.read(info)
-            except (zipfile.BadZipFile, KeyError, RuntimeError):
+            except (KeyError, *DAMAGED_ARCHIVE):
                 raise _reject("ZIP_DECOMPRESSION_BOMB") from None
             if member.startswith(b"PK\x03\x04"):
                 best = max(best, _zip_depth(member, depth + 1))

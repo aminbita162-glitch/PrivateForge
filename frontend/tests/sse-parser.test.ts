@@ -50,6 +50,14 @@ describe("createFrameParser", () => {
     expect(cr).toEqual([{ event: "b", data: "2", id: null }]);
   });
 
+  it("takes a CRLF that the network cut in two as one line end", () => {
+    const feed = createFrameParser();
+    expect(feed("event: a\r")).toEqual([]);
+    expect(feed("\ndata: 1\r")).toEqual([]);
+    expect(feed("\n\r")).toEqual([{ event: "a", data: "1", id: null }]);
+    expect(feed("\ndata: 2\n\n")).toEqual([{ event: "message", data: "2", id: null }]);
+  });
+
   it("keeps the last id across frames and ignores the field value space", () => {
     const feed = createFrameParser();
     feed("id: 5\ndata: x\n\n");

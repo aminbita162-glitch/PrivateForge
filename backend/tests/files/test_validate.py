@@ -123,3 +123,16 @@ def test_deeply_nested_zips_are_refused() -> None:
 
 def test_valid_office_container_passes() -> None:
     validate.check_zip_container(fake_zip())
+
+
+def test_a_container_with_damaged_data_is_refused() -> None:
+    """Found by fuzzing: a broken deflate stream is a rejected upload, not a server error."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", b"<w:document/>" * 20)
+    content = bytearray(buffer.getvalue())
+    start = content.index(b"word/document.xml") + len(b"word/document.xml")
+    content[start : start + 8] = b"\xff" * 8
+    with pytest.raises(ApiError) as caught:
+        validate.check_zip_container(bytes(content))
+    assert caught.value.status_code == 422

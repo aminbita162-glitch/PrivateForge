@@ -29,6 +29,20 @@ def _view_text(view: NormalizedText, item: CompiledRule) -> str:
     return views[item.rule.view]
 
 
+def _checked(pattern: regex.Pattern[str], check: Check, text: str) -> Iterator[Finding]:
+    """The findings of one rule.
+
+    A value that the check refuses may be the label of the real one ("password: password: x"),
+    so the search goes on at the start of that value and not behind it.
+    """
+    position = 0
+    while (match := pattern.search(text, position, timeout=MATCH_TIMEOUT_SECONDS)) is not None:
+        findings = list(check(match))
+        yield from findings
+        following = match.end() if findings else value_span(match)[0]
+        position = max(following, match.start() + 1)
+
+
 def run_rules(
     rules: Iterable[CompiledRule], checks: Mapping[str, Check], view: NormalizedText
 ) -> Iterator[Detection]:
@@ -36,13 +50,12 @@ def run_rules(
     for item in rules:
         check = _plain if item.rule.check is None else checks[item.rule.check]
         text = _view_text(view, item)
-        for match in item.pattern.finditer(text, timeout=MATCH_TIMEOUT_SECONDS):
-            for start, end, canonical in check(match):
-                yield Detection(
-                    start=start,
-                    end=end,
-                    kind=item.rule.kind,
-                    span_class=SpanClass(item.rule.span_class),
-                    detector=item.rule.id,
-                    value=view.text[start:end] if canonical is None else canonical,
-                )
+        for start, end, canonical in _checked(item.pattern, check, text):
+            yield Detection(
+                start=start,
+                end=end,
+                kind=item.rule.kind,
+                span_class=SpanClass(item.rule.span_class),
+                detector=item.rule.id,
+                value=view.text[start:end] if canonical is None else canonical,
+            )

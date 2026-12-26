@@ -23,6 +23,8 @@ export function createFrameParser(): FeedFrames {
   let eventName = "";
   let dataLines: string[] = [];
   let lastId: string | null = null;
+  // The last chunk ended with a CR: an LF at the start of the next one belongs to it.
+  let afterCr = false;
 
   const dispatch = (): SseFrame | null => {
     if (dataLines.length === 0) {
@@ -40,7 +42,11 @@ export function createFrameParser(): FeedFrames {
   };
 
   return (chunk: string): SseFrame[] => {
-    buffer += chunk;
+    if (chunk.length === 0) {
+      return [];
+    }
+    buffer += afterCr && chunk.startsWith("\n") ? chunk.slice(1) : chunk;
+    afterCr = chunk.endsWith("\r");
     const frames: SseFrame[] = [];
     for (;;) {
       // Lines end at LF, or at CR (consuming a following LF: CRLF).

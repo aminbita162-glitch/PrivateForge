@@ -18,3 +18,9 @@ prometheus    prom/prometheus:v3.17.0              sha256:a6f2ddb4d32d78318cb4b1
 loki          grafana/loki:3.7.11                  sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e  2026-12-25  Logs over time, FULL profile (Phase 15 D2); runs as 10001:10001
 grafana       grafana/grafana:13.4.1               sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7  2026-12-25  Dashboard of both, FULL profile (Phase 15 D2); security release; runs as 472:472
 restic        restic/restic:0.20.0                 sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a  2026-12-26  Encrypted backup repository, one-off containers without a network (Phase 16 D1); runs as 999:10100
+cosign        ghcr.io/sigstore/cosign/cosign:v3.1.6  sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769  2026-12-26  Signatures of images, SBOMs and reports with the key of the owner (Phase 17 D5)
+syft          anchore/syft:v1.57.2                 sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a  2026-12-26  Software bill of materials of the own images (Phase 17 D5)
+grype         anchore/grype:v0.122.1               sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c  2026-12-26  Vulnerabilities of the SBOMs (Phase 17 D1)
+semgrep       semgrep/semgrep:1.189.0              sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40  2026-12-26  Static analysis with the rules of infra/semgrep, without a network (Phase 17 D1)
+zap           zaproxy/zap-stable:2.17.1            sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c  2026-12-26  Baseline scan of the browser stack (Phase 17 D1)
+k6            grafana/k6:2.4.0                     sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276  2026-12-26  Load and soak test (Phase 17 D3)

@@ -35,6 +35,7 @@ from app.services.files.chunking import (
     chunk_code,
     chunk_lines,
 )
+from app.services.files.validate import DAMAGED_ARCHIVE
 
 MAX_FILES: Final = 5000
 MAX_BYTES: Final = 50 * 1024 * 1024
@@ -160,7 +161,7 @@ def parse(content: bytes) -> Repository:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             for path, data in _texts(archive, found):
                 _add(found, path, data)
-    except (zipfile.BadZipFile, NotImplementedError, EOFError, RuntimeError) as exc:
+    except DAMAGED_ARCHIVE as exc:
         raise RepositoryRefusedError("REPO_UNREADABLE") from exc
     except DocumentLimitError as exc:
         raise RepositoryRefusedError("REPO_TOO_LARGE") from exc
