@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import CancelledError, Future, ProcessPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass
-from threading import Barrier, Lock
+from threading import Barrier, BoundedSemaphore, Lock
 from typing import Final
 
 from app.services.privacy.coding_profile import Profile
@@ -15,6 +15,8 @@ from app.services.privacy.engine import PrivacyEngine, Span
 
 POOL_SIZE: Final = 2
 CALL_TIMEOUT_SECONDS: Final = 2.0
+#: Wait for a free worker; a call that gets none is refused, and the workers stay.
+QUEUE_TIMEOUT_SECONDS: Final = 2.0
 WARMUP_TIMEOUT_SECONDS: Final = 120.0
 
 type EngineFactory = Callable[[], PrivacyEngine]
@@ -56,11 +58,23 @@ def _analyze(text: str, profile: Profile, watchlist: tuple[WatchTerm, ...]) -> l
 
 
 class RedactorPool:
-    """Two warm processes with a hard time limit per call."""
+    """Two warm processes with a hard time limit per call.
 
-    def __init__(self, factory: EngineFactory, timeout: float = CALL_TIMEOUT_SECONDS) -> None:
+    The limit counts from the moment a worker is free. Counted from the call, many questions at
+    once would look like a stuck worker, and killing the workers would refuse everything until
+    new ones have loaded their models.
+    """
+
+    def __init__(
+        self,
+        factory: EngineFactory,
+        timeout: float = CALL_TIMEOUT_SECONDS,
+        queue_timeout: float = QUEUE_TIMEOUT_SECONDS,
+    ) -> None:
         self._factory = factory
         self._timeout = timeout
+        self._queue_timeout = queue_timeout
+        self._free = BoundedSemaphore(POOL_SIZE)
         self._lock = Lock()
         self._executor, self._warming = self._launch()
 
@@ -95,12 +109,20 @@ class RedactorPool:
         self, text: str, profile: Profile | None = None, watchlist: Sequence[WatchTerm] = ()
     ) -> list[Span]:
         """Return the spans of a text or raise RedactorUnavailableError."""
+        if not self._free.acquire(timeout=self._queue_timeout):
+            raise RedactorUnavailableError
+        try:
+            return self._analyze(text, profile or Profile(), tuple(watchlist))
+        finally:
+            self._free.release()
+
+    def _analyze(self, text: str, profile: Profile, watchlist: tuple[WatchTerm, ...]) -> list[Span]:
         with self._lock:
             executor, warming = self._executor, self._warming
         if not all(future.done() for future in warming):
             raise RedactorUnavailableError
         try:
-            future = executor.submit(_analyze, text, profile or Profile(), tuple(watchlist))
+            future = executor.submit(_analyze, text, profile, watchlist)
         except RuntimeError:
             self._recycle(executor)
             raise RedactorUnavailableError from None

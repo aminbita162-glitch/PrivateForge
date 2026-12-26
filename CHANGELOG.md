@@ -40,6 +40,8 @@ First release candidate. Every automated gate is PASS; the gates of the owner ar
 - A session from the future ends after the clock was set back.
 - A long conversation got slower with every question, because the redactor read all earlier turns
   again. Each turn is now read once, and an answer right after its end.
+- Many questions at once looked like a stuck redactor: both of its processes were ended, and every
+  question was refused until new ones had started. The time limit now starts with the work.
 - The web server became unhealthy after 20 minutes: its health check left processes behind until the
   limit was reached.
 - The external provider can be switched on in `.env` instead of in a tracked file.

@@ -18,8 +18,8 @@ from app.services.privacy.engine import Span
 from app.services.privacy.masker import mask
 from app.services.privacy.pseudonyms import PseudonymBook
 
-#: The pool gives up after 2 s and recycles its worker; this is the second line.
-REDACTOR_LIMIT_S: Final = 3.0
+#: The pool waits 2 s for a free worker and gives that one 2 s; this is the second line.
+REDACTOR_LIMIT_S: Final = 5.0
 
 
 class PrivacyError(ApiError):

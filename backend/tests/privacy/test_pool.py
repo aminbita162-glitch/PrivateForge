@@ -5,13 +5,14 @@ import multiprocessing
 import time
 import weakref
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from app.services.privacy.detectors.base import Detection
 from app.services.privacy.engine import PrivacyEngine
 from app.services.privacy.normalize import NormalizedText
-from app.services.privacy.pool import RedactorPool, RedactorUnavailableError
+from app.services.privacy.pool import POOL_SIZE, RedactorPool, RedactorUnavailableError
 from app.services.privacy.ruleset import default_ruleset
 
 
@@ -21,6 +22,8 @@ class ScriptedDetector:
     def detect(self, view: NormalizedText) -> list[Detection]:
         if "SLOW" in view.text:
             time.sleep(60)
+        if "BUSY" in view.text:
+            time.sleep(0.4)
         if "FAIL" in view.text:
             raise RuntimeError(view.text)
         return []
@@ -64,6 +67,37 @@ def test_timeout_fails_closed_and_recycles_the_pool(pool: RedactorPool) -> None:
     assert time.monotonic() - started < 30
     pool.wait_ready()
     assert [span.kind for span in pool.analyze("password: hunter22")] == ["password"]
+
+
+def test_many_calls_at_once_are_no_stuck_worker() -> None:
+    """Eight calls of 0.4 s take 1.6 s on two workers; each one alone is within its limit."""
+    busy = RedactorPool(build_engine, timeout=1.2, queue_timeout=20)
+    try:
+        busy.wait_ready()
+        workers = busy._executor
+        with ThreadPoolExecutor(8) as threads:
+            found = list(threads.map(busy.analyze, ["BUSY password: hunter22"] * 8))
+        assert [[span.kind for span in spans] for spans in found] == [["password"]] * 8
+        assert busy._executor is workers
+    finally:
+        busy.close()
+
+
+def test_a_call_without_a_free_worker_is_refused_and_the_workers_stay(pool: RedactorPool) -> None:
+    pool.wait_ready()
+    workers = pool._executor
+    impatient = pytest.MonkeyPatch()
+    impatient.setattr(pool, "_queue_timeout", 0.01)
+    held = [pool._free.acquire() for _ in range(POOL_SIZE)]
+    try:
+        with pytest.raises(RedactorUnavailableError):
+            pool.analyze("text")
+    finally:
+        for _ in held:
+            pool._free.release()
+        impatient.undo()
+    assert pool._executor is workers
+    assert pool.analyze("text") == []
 
 
 def test_calls_fail_closed_while_workers_are_warming_up() -> None:
