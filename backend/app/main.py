@@ -25,6 +25,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.approvals import router as approvals_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
+from app.api.v1.export import router as export_router
 from app.api.v1.files import router as files_router
 from app.api.v1.health import router as health_router
 from app.api.v1.memory import router as memory_router
@@ -50,6 +51,7 @@ from app.db.budgetstore import SqlBudgetStore
 from app.db.chatstore import SqlChatStore
 from app.db.egressaudit import SqlEgressAudit
 from app.db.engine import create_db_engine
+from app.db.exportstore import export_parts
 from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
 from app.db.operationstore import SqlOperationStore
@@ -66,6 +68,8 @@ from app.services.auth.store import AuthStore
 from app.services.auth.tokens import Fingerprinter
 from app.services.chat.service import ChatParts, ChatService
 from app.services.chat.store import ChatStore
+from app.services.export.age import Age
+from app.services.export.service import Exporter
 from app.services.files.attachments import AttachmentService
 from app.services.files.detect import detect_mime
 from app.services.files.jobs import JobSender
@@ -119,6 +123,7 @@ ROUTERS: Final = (
     voice_router,
     admin_router,
     operations_router,
+    export_router,
     metrics_router,
 )
 
@@ -403,9 +408,11 @@ def install_projects(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -> 
     )
 
 
-def install_operations(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -> None:
+def install_operations(
+    app: FastAPI, settings: Settings, clock: Clock, engine: AsyncEngine | None
+) -> None:
     """Dual control (ADR-017) and what it guards (Phase 16)."""
-    app.state.operations = app.state.content_purger = None
+    app.state.operations = app.state.content_purger = app.state.exporter = None
     keys: KeyService | None = app.state.key_manager.keys
     if engine is None or keys is None:
         return
@@ -419,6 +426,7 @@ def install_operations(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -
     )
     jobs = JobSender(SqlJobQueue(engine), keys, clock, new_id)
     app.state.content_purger = ContentPurger(store, jobs, keys)
+    app.state.exporter = Exporter(export_parts(engine, clock, keys, settings.files_dir), Age())
 
 
 def build_voice(
@@ -574,7 +582,7 @@ def create_app(
         db_engine,
         key_manager.keys,
     )
-    install_operations(app, resolved_clock, db_engine)
+    install_operations(app, resolved_settings, resolved_clock, db_engine)
     install_observability(app, resolved_clock, db_engine)
     _install_http(app, resolved_clock)
     return app

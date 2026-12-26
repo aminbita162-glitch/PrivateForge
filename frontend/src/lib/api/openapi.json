@@ -963,6 +963,26 @@
         "title": "ExecuteReply",
         "type": "object"
       },
+      "ExportBody": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "recipient": {
+            "title": "Recipient",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "recipient"
+        ],
+        "title": "ExportBody",
+        "type": "object"
+      },
       "FileItem": {
         "additionalProperties": false,
         "properties": {
@@ -2724,6 +2744,37 @@
           }
         },
         "summary": "Egress Audit"
+      }
+    },
+    "/api/v1/admin/export": {
+      "post": {
+        "operationId": "export_everything_api_v1_admin_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Everything"
       }
     },
     "/api/v1/admin/health": {

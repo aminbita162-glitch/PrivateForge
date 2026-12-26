@@ -172,6 +172,7 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | unbound | 1.26.3-0+deb13u1 | unbound | resolver, DNS over TLS (C1.2) | BSD-3-Clause | 3 |
 | ca-certificates | trixie | unbound | trust store for DoT upstream verification | MPL-2.0 / GPL-2.0+ (data) | 3 |
 | libmagic1t64 | trixie | backend, worker | file type by content (Phase 12 D1) | BSD-2-Clause | 12 |
+| age | trixie (1.2.1) | backend | encrypts and decrypts exports, run as a separate process (Phase 16 D4) | BSD-3-Clause | 16 |
 | tesseract-ocr | trixie (5.x) | worker | OCR engine 1, run as a separate process (Phase 12 D4) | Apache-2.0 | 12 |
 | libgl1, libglib2.0-0t64 | trixie | worker | system libraries that the opencv-python wheel needs | MIT / LGPL-2.1+ (dynamic system libraries) | 12 |
 

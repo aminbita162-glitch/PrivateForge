@@ -21,5 +21,6 @@ forbidden.
 | backend/tests/chat/test_attachments.py:60 | PLR0913 | the test helper describes one files row in one call | 12 |
 | backend/app/workers/queue.py:157 | BLE001 | fail-closed crash handler: every handler failure of any type sends the job to ERROR and keeps the queue alive | 12 |
 | backend/app/workers/rlimit.py:55 | S606 | the bootstrap execs the worker-built argv (constant task module or test code), never owner input | 12 |
+| backend/app/services/export/age.py:63 | S603 | age is started by its full path without a shell; the only variable argument is the path of the archive that the operator names | 16 |
 
 No blanket suppressions exist.

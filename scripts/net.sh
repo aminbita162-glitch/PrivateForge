@@ -230,6 +230,11 @@ case "$cmd" in
     # Phase 10 D6: honeytoken canary with the production redactor.
     db_run -e "PF_CHAT_TEST_DB=$chatdb" -e PYTHONPATH=/work/backend:/work/tests/chat \
       -w /work "$image" /work/.cache/ci/venv/bin/python tests/privacy/nightly_canary.py || rc=$?
+    # Phase 16 D4: the age program of the image, as export and import use it.
+    docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+      --label com.docker.compose.project= -e PYTHONPATH=/app \
+      -v "$root/tests/net/age_image_check.py:/check.py:ro" \
+      --entrypoint python pf-backend:local /check.py || rc=$?
     # Phase 15 D5: the maintenance container reaches the database and both chains.
     docker compose --profile maintenance run --rm --no-deps pfctl retention run --dry-run || rc=$?
     # Phase 10 D3: Squid tunnels against egress_audit.

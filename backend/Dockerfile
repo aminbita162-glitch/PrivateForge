@@ -56,6 +56,10 @@ RUN apt-get update \
  && install -d -o 10001 -g 10100 -m 2770 /var/lib/pf/files /var/lib/pf/files/q /var/lib/pf/files/c
 
 FROM files AS backend
+# Encrypts and decrypts exports (Phase 16 D4).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends age \
+ && rm -rf /var/lib/apt/lists/*
 COPY app ./app
 # pfctl migrate runs from this image.
 COPY alembic.ini ./

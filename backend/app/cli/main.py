@@ -30,6 +30,7 @@ from app.cli.admin import (
     run_admin_command,
 )
 from app.cli.alerts import ALERT_COMMANDS, AlertContext, add_alert_commands, run_alert_command
+from app.cli.export import EXPORT_COMMANDS, add_export_commands
 from app.cli.keys import (
     KEY_COMMANDS,
     CommandError,
@@ -42,7 +43,7 @@ from app.cli.operations import OPERATION_COMMANDS, add_operation_commands
 from app.cli.ops import OPS_COMMANDS, OpsContext, add_ops_commands, run_ops_command
 from app.cli.privacy import PRIVACY_COMMANDS, add_privacy_commands, run_privacy_command
 from app.cli.purge import PURGE_COMMANDS, PurgeContext, add_purge_commands, run_purge_command
-from app.cli.recovery import claim_kek_rotation, cmd_operations
+from app.cli.recovery import claim_kek_rotation, cmd_export, cmd_operations
 from app.cli.retention import (
     RETENTION_COMMANDS,
     RetentionContext,
@@ -104,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_retention_commands(subparsers)
     add_alert_commands(subparsers)
     add_operation_commands(subparsers)
+    add_export_commands(subparsers)
     return parser
 
 
@@ -379,6 +381,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
         (RETENTION_COMMANDS, cmd_retention),
         (ALERT_COMMANDS, cmd_alerts),
         (OPERATION_COMMANDS, cmd_operations),
+        (EXPORT_COMMANDS, cmd_export),
     )
     for commands, run in groups:
         if args.command in commands:

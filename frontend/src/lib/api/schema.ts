@@ -161,6 +161,11 @@ export interface ExecuteReply {
   state: State;
 }
 
+export interface ExportBody {
+  operation_id: string;
+  recipient: string;
+}
+
 export interface FileItem {
   created_at: string;
   id: string;
@@ -496,6 +501,7 @@ export interface WindowItem {
 
 export const ROUTE_PATHS = [
   "/api/v1/admin/egress-audit",
+  "/api/v1/admin/export",
   "/api/v1/admin/health",
   "/api/v1/admin/operations",
   "/api/v1/admin/operations/{operation_id}/cancel",

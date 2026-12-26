@@ -63,6 +63,8 @@ class Checked:
 
     content: bytes = field(repr=False)
     check: validate.UploadCheck
+    #: Only an import sets it, because messages refer to the file already.
+    file_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -143,7 +145,7 @@ class FileService:
         else:
             scope = SCOPE_USER_GLOBAL
             dek_id = parts.keys.active_global(KIND_DEK_GLOBAL)
-        file_id = parts.new_id()
+        file_id = upload.file_id or parts.new_id()
         object_key, sha256, size = parts.vault.write(file_id, dek_id, [upload.content])
         sealed_name = await EncryptedText.seal(
             parts.keys,
