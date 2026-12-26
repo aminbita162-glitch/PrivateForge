@@ -57,6 +57,7 @@ from app.core.crypto.registry import KeyService
 from app.core.logging import configure_logging
 from app.db import advisory
 from app.db.alertfacts import SqlAlertFacts
+from app.db.auditheads import SqlHeads
 from app.db.auditlog import SqlAuditLog
 from app.db.authstore import SqlAuthStore
 from app.db.budgetstore import SqlBudgetStore
@@ -297,6 +298,7 @@ async def cmd_admin(args: argparse.Namespace, settings: Settings) -> int:
             store=SqlAuthStore(engine, clock),
             audit=SqlAuditLog(engine, clock),
             egress=partial(_verify_egress, settings, engine),
+            heads=SqlHeads(engine, clock),
             clock=clock,
             prove_kek=partial(_prove_kek, settings, engine),
         )

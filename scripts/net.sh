@@ -241,6 +241,8 @@ case "$cmd" in
     tests/net/reconcile_test.sh || rc=$?
     # Phase 15 D3: alerts from real events (G26).
     tests/net/alerts_test.sh || rc=$?
+    # Phase 16 D6: the external digest of the audit chains (G38).
+    tests/net/worm_test.sh || rc=$?
     psql_root -c "DROP DATABASE IF EXISTS $scratch" || true
     psql_root -c "DROP DATABASE IF EXISTS $crypto" || true
     psql_root -c "DROP DATABASE IF EXISTS $authdb" || true

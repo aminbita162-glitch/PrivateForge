@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import secrets
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -22,10 +23,13 @@ from app.db.uuid7 import new_id
 from app.services.audit import Action, AuditEvent, ChainReport
 from app.services.auth.passwords import Hasher
 from app.services.auth.tokens import Fingerprinter
+from app.services.heads import Head, Heads, Stored
 from app.services.privacy.attestation import EgressReport
 from tests.auth.conftest import EMAIL, Login, World
 from tests.auth.fakes import MemoryAuthStore
 from tests.core.crypto.fakes import MemoryKeyStore
+
+START = datetime(2026, 1, 2, tzinfo=UTC)
 
 
 @dataclass
@@ -48,6 +52,20 @@ class FixedVerifier:
         return self.report
 
 
+@dataclass
+class FixedHeads:
+    """One row in the audit log, none in the other chain."""
+
+    hash: bytes = b"h" * 32
+
+    async def heads(self) -> Heads:
+        newest = Head(id=3, hash=self.hash.hex(), ts=START)
+        return Heads(at=START, audit_log=newest, egress_audit=None)
+
+    async def stored(self, chain: str, ids: Sequence[int]) -> Stored:
+        return Stored(dict.fromkeys(ids, self.hash), 0)
+
+
 def console(store: MemoryAuthStore, clock: FrozenClock, pepper: Path) -> Console:
     lines: list[str] = []
 
@@ -59,6 +77,7 @@ def console(store: MemoryAuthStore, clock: FrozenClock, pepper: Path) -> Console
         store=store,
         audit=FixedVerifier(ChainReport(3, None, from_checkpoint=False)),
         egress=intact,
+        heads=FixedHeads(),
         clock=clock,
         prove_kek=prove,
         out=lines.append,
@@ -168,6 +187,27 @@ async def test_audit_verify_exit_codes(admin: Console) -> None:
     admin.ctx.audit = FixedVerifier(ChainReport(2, 7, from_checkpoint=True))
     assert await admin.run("audit", "verify") == 1
     assert "FAILED at row 7" in admin.lines[-1]
+
+
+async def test_the_external_digest(admin: Console, tmp_path: Path) -> None:
+    assert await admin.run("audit", "head") == 0
+    line = admin.lines[-1]
+    digest = tmp_path / "heads.log"
+    digest.write_text(f"{line}\n{line}\n")
+    assert await admin.run("audit", "verify", "--heads", str(digest)) == 0
+    assert "external digest OK, 2 lines" in admin.lines[-2]
+    admin.ctx.read = lambda: line
+    assert await admin.run("audit", "verify", "--heads", "-") == 0
+    admin.ctx.heads = FixedHeads(b"x" * 32)
+    assert await admin.run("audit", "verify", "--heads", str(digest)) == 1
+    assert "FAILED: audit_log row 3 was altered (RB-12)" in admin.lines[-1]
+    digest.write_text(f"{line}\n{line[:-9]}\n")
+    assert await admin.run("audit", "verify", "--heads", str(digest)) == 1
+    assert admin.lines[-1].endswith("line 2 is damaged")
+    digest.write_text("\n")
+    assert await admin.run("audit", "verify", "--heads", str(digest)) == 1
+    assert await admin.run("audit", "verify", "--heads", str(tmp_path / "none")) == 1
+    assert admin.lines[-1].endswith("cannot be read")
 
 
 @dataclass
