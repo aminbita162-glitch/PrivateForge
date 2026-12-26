@@ -1,0 +1,2 @@
+# Alerts of the ZAP baseline above LOW that are accepted (Phase 17 D1), read by scripts/e2e.sh zap.
+# One per line: <plugin id> <reason>. Every line needs a reason; an unused line is an error.

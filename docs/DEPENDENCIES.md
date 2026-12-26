@@ -93,6 +93,7 @@ Each service has an image and a lock file of its own; nothing of them is in the 
 | --- | --- | --- | --- | --- |
 | uv | 0.13.13 | lock + hashed install (B5 tooling) | MIT OR Apache-2.0 | 2 |
 | pip-audit | 2.10.1 | Python advisory scan (Phase 2 D3) | Apache-2.0 | 2 |
+| bandit | 1.9.4 | static analysis of the Python code (Phase 17 D1; brings stevedore Apache-2.0) | Apache-2.0 | 17 |
 
 ## Frontend runtime (frontend/package.json dependencies)
 
@@ -142,7 +143,13 @@ Each service has an image and a lock file of its own; nothing of them is in the 
 | koalaman/shellcheck (container) | v0.12.0 | shell lint (GX6); separate tool, not linked | GPL-3.0 | 1 |
 | python (container) | 3.12.16-slim-trixie | backend toolchain | PSF (CPython) | 2 |
 | node (container) | 26.15.0-trixie-slim | frontend toolchain | MIT (Node.js) | 2 |
-| aquasec/trivy (container) | 0.77.0 | filesystem vulnerability scan | Apache-2.0 | 2 |
+| aquasec/trivy (container) | 0.77.0 | vulnerability scan of lock files and, since Phase 17, of the images | Apache-2.0 | 2 |
+| semgrep/semgrep (container) | 1.189.0 | static analysis with own rules, no network (Phase 17 D1); separate tool, not linked | LGPL-2.1 | 17 |
+| zaproxy/zap-stable (container) | 2.17.1 | baseline scan of the browser stack (Phase 17 D1) | Apache-2.0 | 17 |
+| anchore/syft (container) | 1.57.2 | SBOM of every own image (Phase 17 D5) | Apache-2.0 | 17 |
+| anchore/grype (container) | 0.122.1 | vulnerabilities of the SBOMs (Phase 17 D1) | Apache-2.0 | 17 |
+| cosign (container) | 3.1.6 | signatures with the offline key of the owner, no transparency log (Phase 17 D5) | Apache-2.0 | 17 |
+| grafana/k6 (container) | 2.4.0 | load and soak test (Phase 17 D3); separate tool, not linked | AGPL-3.0 | 17 |
 
 Container digests: `infra/IMAGES.lock`. Local tools installed with Homebrew
 (shellcheck, age, sops) are listed in `docs/BASELINE.md`.

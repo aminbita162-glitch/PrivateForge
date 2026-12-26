@@ -23,6 +23,10 @@ git checkout --quiet --detach "$rev"
 export LC_ALL=C.UTF-8 TZ=UTC
 export PF_VPN_BIND_IP=127.0.0.1 PF_VPN_IFACE=lo
 
+# One line per step, for the report of all gates (scripts/check_all.sh).
+export PF_CI_RESULTS="${PF_CI_RESULTS:-$tmp/results}"
+: >"$PF_CI_RESULTS"
+
 failed=()
 run_step() {
   local id="$1"
@@ -30,8 +34,10 @@ run_step() {
   echo "==> [$id] $*"
   if "$@"; then
     echo "<== [$id] PASS"
+    printf '%s\tPASS\n' "$id" >>"$PF_CI_RESULTS"
   else
     echo "<== [$id] FAIL"
+    printf '%s\tFAIL\n' "$id" >>"$PF_CI_RESULTS"
     failed+=("$id")
   fi
 }
@@ -49,12 +55,16 @@ run_step selftest tests/hygiene/test_checks.sh
 run_step shellcheck scripts/run_shellcheck.sh
 run_step actionlint scripts/run_actionlint.sh
 run_step gitleaks scripts/run_gitleaks.sh --history
+run_step semgrep scripts/run_semgrep.sh
+run_step docs scripts/check_docs.sh
 
 # job: backend
 run_step backend-install scripts/backend.sh install
 run_step backend-models scripts/fetch_models.sh
 run_step backend-lint scripts/backend.sh lint
 run_step backend-typecheck scripts/backend.sh typecheck
+run_step bandit scripts/backend.sh bandit
+run_step fuzz scripts/fuzz.sh smoke
 run_step backend-openapi scripts/gen_client.sh --check
 run_step backend-test scripts/backend.sh test
 run_step backend-coverage scripts/backend.sh coverage
@@ -93,6 +103,7 @@ run_step net-smoke scripts/net.sh smoke
 run_step net-observe scripts/net.sh observe
 run_step net-db scripts/net.sh db
 run_step net-ocr scripts/ocr_eval.sh --every 5
+run_step net-load scripts/load.sh ci
 run_step net-canary scripts/canary_scan.sh
 run_step net-hardening scripts/check_hardening.sh
 run_step net-logs scripts/net.sh logs
@@ -106,6 +117,7 @@ run_step e2e-up scripts/e2e.sh up
 run_step e2e-bootstrap scripts/e2e.sh bootstrap
 run_step e2e-test scripts/e2e.sh test
 run_step e2e-scan scripts/e2e.sh scan
+run_step e2e-zap scripts/e2e.sh zap
 run_step e2e-down scripts/e2e.sh down
 
 # job: local-only
@@ -115,6 +127,20 @@ run_step local-only-capture scripts/net.sh local-only
 # job: restore-drill
 run_step restore-drill-tools scripts/net.sh tools
 run_step restore-drill-test scripts/net.sh restore-drill
+
+# job: chaos
+run_step chaos-tools scripts/net.sh tools
+run_step chaos-suite scripts/net.sh chaos
+
+# job: supply-chain
+run_step supply-chain-build scripts/nightly_images.sh core
+run_step supply-chain-trivy scripts/run_trivy.sh images pf-backend pf-worker pf-egress-gateway pf-unbound
+run_step supply-chain-prepare scripts/attest.sh prepare core
+run_step supply-chain-grype scripts/attest.sh report --fixable
+run_step supply-chain-deploy-test tests/infra/deploy_test.sh
+
+# job: release-gate
+run_step release-gate scripts/check_all.sh --collect
 
 if [[ ${#failed[@]} -ne 0 ]]; then
   echo "ci_local: FAIL (${failed[*]})"

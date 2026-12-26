@@ -1,9 +1,10 @@
 name: Nightly
 
-# Long checks outside the push pipeline: mutation testing of the privacy package
-# (ADD-19, scripts/mutation.sh), required from Phase 17, the whole OCR corpus (Phase 12), the
-# real embedding model (Phase 13) and the real voice models (Phase 14), which the push pipeline
-# replaces by small fakes.
+# Long checks outside the push pipeline (Phase 17 D7): mutation testing of the privacy and the
+# crypto package (ADD-19), fuzzing with new inputs, the whole OCR corpus, the honeytoken canary with
+# the whole database suite (ADD-20), a soak test, reports about dependencies, images and builds,
+# and the real embedding and voice models, which the push pipeline replaces by small fakes.
+# Failures are not sent anywhere: the owner reads the status of the workflow (DEV-2).
 
 on:
   schedule:
@@ -29,8 +30,114 @@ jobs:
           persist-credentials: false
       - name: Install hashed requirements
         run: scripts/backend.sh install
-      - name: Mutation score of the privacy package
-        run: scripts/mutation.sh
+      - name: Mutation score of the privacy package (60 %)
+        run: scripts/mutation.sh privacy
+      - name: Mutation score of the crypto package (70 %)
+        if: always()
+        run: scripts/mutation.sh crypto
+
+  fuzz:
+    name: fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install hashed requirements
+        run: scripts/backend.sh install
+      - name: Install the frontend toolchain
+        run: scripts/frontend.sh install
+      - name: Five minutes of new inputs for every parser and the redactor
+        run: scripts/fuzz.sh nightly
+
+  canary:
+    name: canary
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PF_VPN_BIND_IP: 127.0.0.1
+      PF_VPN_IFACE: lo
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Host tools
+        run: scripts/net.sh tools
+      - name: Install the frontend toolchain
+        run: scripts/frontend.sh install
+      - name: vite build
+        run: scripts/frontend.sh build
+      - name: Install hashed requirements
+        run: scripts/backend.sh install
+      - name: CORE stack
+        run: scripts/net.sh up
+      - name: Honeytokens in outgoing requests, with the whole database suite (ADD-20)
+        run: scripts/net.sh db
+      - name: Tear down
+        if: always()
+        run: scripts/net.sh down
+
+  soak:
+    name: soak
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      PF_VPN_BIND_IP: 127.0.0.1
+      PF_VPN_IFACE: lo
+      # Reduced: the six hours of the directive are a run of the owner (M-06).
+      PF_SOAK_MINUTES: "60"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Host tools
+        run: scripts/net.sh tools
+      - name: Install the frontend toolchain
+        run: scripts/frontend.sh install
+      - name: vite build
+        run: scripts/frontend.sh build
+      - name: Install hashed requirements
+        run: scripts/backend.sh install
+      - name: CORE stack
+        run: scripts/net.sh up
+      - name: 20 answers at a time for an hour (G29)
+        run: scripts/load.sh soak
+      - name: Tear down
+        if: always()
+        run: scripts/net.sh down
+
+  reports:
+    name: reports
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install hashed requirements
+        run: scripts/backend.sh install
+      - name: Install the frontend toolchain
+        run: scripts/frontend.sh install
+      - name: Licenses and newer releases of the dependencies
+        run: scripts/deps_report.sh
+      - name: Digests of the pinned images that have moved
+        run: scripts/image_freshness.sh
+      - name: Two builds in a row and what differs (ADD-13)
+        run: scripts/repro_report.sh
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: .cache/ci/*-report.md
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
 
   ocr:
     name: ocr

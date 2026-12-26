@@ -2,12 +2,13 @@
 # E2E driver (Phase 8 D7/D8): the CORE stack with PF_ENV=test and the mock provider
 # behind the real Caddy headers, then Playwright in the pinned browser image on the
 # compose network. stt and tts are the scripted ones (Phase 14 D6). The frontend dist must be built first (scripts/frontend.sh build).
-# Usage: scripts/e2e.sh up|bootstrap|test|scan|down
+# Usage: scripts/e2e.sh up|bootstrap|test|scan|zap|down
 #   up         secrets/certs when absent (via sudo on Linux), build, compose up --wait
 #   bootstrap  migrate, init-keys, owner, two mock model profiles, backend restart
 #   test       run the suite (extra arguments go to playwright)
 #   scan       no value of the suite is in a log (scripts/log_canary.sh), no sound is left
 #              anywhere (scripts/audio_scan.sh)
+#   zap        OWASP ZAP baseline; no alert above LOW without a line in infra/zap/waivers.txt
 #   down       remove the stack and its volumes (only one started by this checkout)
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
@@ -80,6 +81,35 @@ case "$cmd" in
     scripts/log_canary.sh
     scripts/audio_scan.sh
     ;;
+  zap)
+    # Passive baseline of the real Caddy and application (Phase 17 D1, G14), without the internet:
+    # the compose network has no way out.
+    network="$(compose config --format json | jq -r '.networks.net_public.name')"
+    report="$root/.cache/ci/zap"
+    rm -rf "$report"
+    mkdir -p "$report"
+    chmod 0777 "$report"
+    rc=0
+    docker run --rm --network "$network" -v "$report:/zap/wrk" "$(pf_image zap)" \
+      zap-baseline.py -t https://caddy:8443 -J report.json -I -m 1 -z "-silent" || rc=$?
+    if [[ $rc -ne 0 || ! -s "$report/report.json" ]]; then
+      echo "FAIL: zap: no report (exit $rc)" >&2
+      exit 1
+    fi
+    if ! jq -e 'any(.site[]; ."@host" == "caddy")' "$report/report.json" >/dev/null; then
+      echo "FAIL: zap: the application was not read" >&2
+      exit 1
+    fi
+    waived="$(awk '!/^#/ && NF >= 2 { print $1 }' infra/zap/waivers.txt | jq -Rn '[inputs]')"
+    jq -r '.site[].alerts[] | "zap: \(.riskdesc)  \(.pluginid)  \(.alert) (\(.count))"' "$report/report.json"
+    jq -e --argjson waived "$waived" '
+      [.site[].alerts[] | select((.riskcode | tonumber) > 1) | .pluginid] | unique as $found
+      | ($found - $waived) as $new | ($waived - $found) as $unused
+      | if $new != [] then error("alerts above LOW without a waiver: \($new)")
+        elif $unused != [] then error("waivers that nothing needs: \($unused)") else true end' \
+      "$report/report.json" >/dev/null
+    echo "PASS: zap (no alert above LOW)"
+    ;;
   down)
     if foreign_stack; then
       echo "FAIL: the 'pf' stack belongs to another checkout; not touching it" >&2
@@ -94,7 +124,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 up|bootstrap|test|scan|down" >&2
+    echo "usage: $0 up|bootstrap|test|scan|zap|down" >&2
     exit 2
     ;;
 esac

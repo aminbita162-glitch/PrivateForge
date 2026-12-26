@@ -2,7 +2,7 @@
 # Backend toolchain steps, all inside the pinned python container (infra/IMAGES.lock).
 # Virtual environments live in .cache/ci/ (gitignored build output).
 # Network is enabled only for steps that need the package index.
-# Usage: scripts/backend.sh install-tools|install|lint|typecheck|test|coverage|redact-eval|audit
+# Usage: scripts/backend.sh install-tools|install|lint|typecheck|bandit|test|coverage|redact-eval|audit
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -52,6 +52,13 @@ case "$cmd" in
   typecheck)
     pf_container python none backend "$venv/bin/mypy"
     ;;
+  bandit)
+    # Medium and high findings. The rules "S" of ruff are the same ones and cover the low ones.
+    ensure_tools
+    pf_container python none . "$tools/bin/bandit" --quiet --recursive --severity-level medium \
+      backend/app backend/alembic infra scripts
+    echo "PASS: bandit"
+    ;;
   test)
     pf_container python none backend env COVERAGE_FILE=/tmp/.coverage \
       "$venv/bin/python" -m pytest --cov --cov-report=term-missing \
@@ -88,7 +95,7 @@ case "$cmd" in
     done
     ;;
   *)
-    echo "usage: $0 install-tools|install|lint|typecheck|test|coverage|redact-eval|audit" >&2
+    echo "usage: $0 install-tools|install|lint|typecheck|bandit|test|coverage|redact-eval|audit" >&2
     exit 2
     ;;
 esac

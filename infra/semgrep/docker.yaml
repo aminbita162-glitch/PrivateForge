@@ -1,0 +1,36 @@
+# Rules for the images and the compose files (Phase 17 D1); see python.yaml.
+rules:
+  - id: docker-base-without-digest
+    languages: [generic]
+    severity: ERROR
+    message: Pin the base image by digest (R-072).
+    pattern-regex: '(?m)^FROM\s+(?=\S*[:/])(?!\S*@sha256:[0-9a-f]{64})\S+'
+    paths:
+      include: ["**/Dockerfile"]
+  - id: docker-download-without-checksum
+    languages: [generic]
+    severity: ERROR
+    message: A download needs a checksum.
+    pattern-either:
+      - pattern-regex: '(?m)^ADD\s+https?://'
+      - pattern-regex: '(?:curl|wget)[^\n|]*\|\s*(?:ba|da)?sh\b'
+    paths:
+      include: ["**/Dockerfile"]
+  - id: docker-root
+    languages: [generic]
+    severity: ERROR
+    message: The service must not run as root.
+    pattern-regex: '(?m)^USER\s+(?:root|0)(?::\S*)?\s*$'
+    paths:
+      include: ["**/Dockerfile"]
+  - id: compose-more-rights
+    languages: [generic]
+    severity: ERROR
+    message: This setting gives a container rights on the host.
+    pattern-either:
+      - pattern-regex: '(?m)^\s*privileged:\s*true'
+      - pattern-regex: '(?m)^\s*(?:network_mode|pid|ipc|userns_mode):\s*["'']?host'
+      - pattern-regex: 'docker\.sock'
+      - pattern-regex: 'seccomp[:=]unconfined'
+    paths:
+      include: ["**/docker-compose*.yml"]

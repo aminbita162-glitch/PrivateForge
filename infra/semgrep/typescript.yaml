@@ -1,0 +1,45 @@
+# Rules for the browser code (Phase 17 D1); see python.yaml.
+rules:
+  - id: typescript-html-sink
+    languages: [typescript]
+    severity: ERROR
+    message: Text must not become HTML outside of the Markdown component.
+    pattern-either:
+      - pattern: $X.innerHTML = $Y
+      - pattern: $X.outerHTML = $Y
+      - pattern: $X.insertAdjacentHTML(...)
+      - pattern: document.write(...)
+      - pattern: <$T ... dangerouslySetInnerHTML={...} ... />
+    # Tests attack the page with such text on purpose.
+    paths:
+      include: ["**/frontend/src/**"]
+  - id: typescript-eval
+    languages: [typescript]
+    severity: ERROR
+    message: Text must never become code.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: typescript-post-message-anybody
+    languages: [typescript]
+    severity: ERROR
+    message: Name the origin that may read the message.
+    pattern: $W.postMessage($M, "*", ...)
+  - id: typescript-script-address
+    languages: [typescript]
+    severity: ERROR
+    message: An address with this scheme runs code.
+    pattern-regex: 'href=["{`]+\s*javascript:'
+    # Tests attack the page with such text on purpose.
+    paths:
+      include: ["**/frontend/src/**"]
+  - id: typescript-foreign-address
+    languages: [typescript]
+    severity: ERROR
+    message: The browser talks to its own server only (R-014).
+    pattern-either:
+      - pattern: fetch("=~/^https?:/", ...)
+      - pattern: new WebSocket("=~/^wss?:/", ...)
+      - pattern: new EventSource("=~/^https?:/", ...)
+    paths:
+      include: ["**/frontend/src/**"]

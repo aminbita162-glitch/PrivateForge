@@ -1,0 +1,93 @@
+# Rules for the Python code (Phase 17 D1), run by scripts/run_semgrep.sh without a network.
+# Every rule has an example in controls.json that it must find.
+rules:
+  - id: python-shell
+    languages: [python]
+    severity: ERROR
+    message: A command must be an argument list without a shell.
+    pattern-either:
+      - pattern: subprocess.$F(..., shell=True, ...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: asyncio.create_subprocess_shell(...)
+  - id: python-eval
+    languages: [python]
+    severity: ERROR
+    message: Text must never become code.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: python-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: These formats run code while they are read; use JSON or yaml.safe_load.
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: marshal.loads(...)
+      - pattern: shelve.open(...)
+      - pattern: yaml.load(...)
+      - pattern: yaml.unsafe_load(...)
+  - id: python-tls-off
+    languages: [python]
+    severity: ERROR
+    message: Certificates must be verified.
+    pattern-either:
+      - pattern: $F(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: $C.verify_mode = ssl.CERT_NONE
+      - pattern: $C.check_hostname = False
+  - id: python-sql-text
+    languages: [python]
+    severity: ERROR
+    message: Values belong into bind parameters and not into the text of a statement.
+    pattern-either:
+      - pattern: text(f"...{$X}...")
+      - pattern: text("..." % $X)
+      - pattern: text("...".format(...))
+      - pattern: $C.execute(f"...{$X}...", ...)
+      - pattern: $C.exec_driver_sql(f"...{$X}...", ...)
+    paths:
+      include: ["**/backend/app/**"]
+  - id: python-weak-hash
+    languages: [python]
+    severity: ERROR
+    message: MD5 and SHA-1 are not for anything that protects data.
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: hashlib.new("md5", ...)
+      - pattern: hashlib.new("sha1", ...)
+  - id: python-weak-random
+    languages: [python]
+    severity: ERROR
+    message: Use the module secrets; random can be predicted.
+    pattern-either:
+      - pattern: random.$F(...)
+      - pattern: uuid.uuid1(...)
+    paths:
+      include: ["**/backend/app/**"]
+  - id: python-archive-extract
+    languages: [python]
+    severity: ERROR
+    message: Members of an archive may leave the directory; read them one by one.
+    pattern-either:
+      - pattern: $A.extractall(...)
+      - pattern: shutil.unpack_archive(...)
+    paths:
+      include: ["**/backend/app/**"]
+  - id: python-temporary-name
+    languages: [python]
+    severity: ERROR
+    message: Somebody else can create this file first; use mkstemp or TemporaryDirectory.
+    pattern: tempfile.mktemp(...)
+  - id: python-direct-clock
+    languages: [python]
+    severity: ERROR
+    message: Take the time from the injected clock (ADD-21).
+    pattern-either:
+      - pattern: datetime.now(...)
+      - pattern: datetime.utcnow(...)
+      - pattern: time.time()
+    paths:
+      include: ["**/backend/app/api/**", "**/backend/app/services/**"]

@@ -1,0 +1,9 @@
+# What scripts/run_semgrep.sh does not read: build output, vendored code and the rules themselves.
+.cache/
+.git/
+run/
+node_modules/
+frontend/dist/
+frontend/vendor/
+frontend/src/lib/qr/qrcodegen.js
+infra/semgrep/
