@@ -11,10 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.db.models import metadata
 from app.services.audit import Action
 from app.services.observability.alerts import WINDOW, Events
+from app.services.operations.model import OPEN, VALID_FOR
 from app.services.providers.base import ErrorCode
 
 _AUDIT: Final = metadata.tables["audit_log"]
 _MESSAGES: Final = metadata.tables["messages"]
+_OPERATIONS: Final = metadata.tables["pending_operations"]
 
 
 async def _actions(conn: AsyncConnection, since: datetime, *actions: Action) -> int:
@@ -41,6 +43,14 @@ class SqlAlertFacts:
                 _MESSAGES.c.error_code == ErrorCode.PROVIDER_AUTH.value,
             )
         )
+        waiting = (
+            select(func.count())
+            .select_from(_OPERATIONS)
+            .where(
+                _OPERATIONS.c.state.in_([state.value for state in OPEN]),
+                _OPERATIONS.c.executes_at > now - VALID_FOR,
+            )
+        )
         async with self._engine.connect() as conn:
             return Events(
                 login_failures=await _actions(
@@ -50,4 +60,6 @@ class SqlAlertFacts:
                 policy_violations=await _actions(conn, start, Action.POLICY_VIOLATION),
                 provider_auth_errors=int((await conn.execute(refused)).scalar_one()),
                 unlocks=await _actions(conn, last_check or now, Action.KEYS_UNLOCKED),
+                operations_open=int((await conn.execute(waiting)).scalar_one()),
+                break_glass=await _actions(conn, start, Action.BREAK_GLASS_USED),
             )

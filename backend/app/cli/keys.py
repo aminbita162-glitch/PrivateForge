@@ -16,7 +16,7 @@ import getpass
 import os
 import sys
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -47,6 +47,7 @@ from app.core.crypto.registry import (
     KeyStore,
 )
 from app.core.crypto.unlock import kek_for_passphrase, send_passphrase
+from app.core.errors import ApiError
 from app.db.encrypted import PassReport, RekeyRequest, reencrypt, rekey
 from app.services.audit import Action, AuditEvent, AuditSink
 
@@ -84,7 +85,9 @@ def add_key_commands(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
     rotation = keys.add_subparsers(dest="keys_command", required=True)
     kek = rotation.add_parser("rotate-kek", help="re-wrap every DEK under a new KEK")
     kek.add_argument("--new-keyfile", help="unattended mode: file with the new raw 32-byte KEK")
+    kek.add_argument("--operation", type=uuid.UUID, help="authorized kek_rotation (RB-05, RB-10)")
     kek.add_argument("--dry-run", action="store_true")
+    rotation.add_parser("check", help="does the configured KEK open the key registry?")
     dek = rotation.add_parser("rotate-dek", help="new DEK generation and re-encryption")
     target = dek.add_mutually_exclusive_group(required=True)
     target.add_argument("--global", dest="global_dek", action="store_true")
@@ -103,6 +106,8 @@ class KeyContext:
     prompt: Prompt = getpass.getpass
     out: Out = write_line
     audit: AuditSink | None = None
+    #: Spends an authorization of dual control (ADR-017) or raises ApiError.
+    claim: Callable[[KeyService, uuid.UUID], Awaitable[None]] | None = None
 
     async def record(self, action: Action, target: str) -> None:
         """Audit a completed key change (actor NULL = host operator)."""
@@ -213,18 +218,42 @@ async def cmd_init_keys(ctx: KeyContext, *, dry_run: bool) -> int:
     return 0
 
 
-async def cmd_rotate_kek(ctx: KeyContext, *, new_keyfile: str | None, dry_run: bool) -> int:
+async def _claim(ctx: KeyContext, keys: KeyService, operation: uuid.UUID | None) -> None:
+    """The rotation of the KEK is an operation of class C2; break-glass gives an id as well."""
+    if operation is None or ctx.claim is None:
+        msg = "--operation is required (RB-05); nothing done"
+        raise CommandError(msg)
+    try:
+        await ctx.claim(keys, operation)
+    except ApiError as exc:
+        msg = f"the operation is not authorized: {exc.code}"
+        raise CommandError(msg) from None
+
+
+async def cmd_check_kek(ctx: KeyContext) -> int:
+    """pfctl keys check: proves a KEK, for example one that comes from the escrow."""
+    keys = await _unlocked_service(ctx)
+    ctx.out(f"pfctl keys check: OK, the KEK opens the key registry (kek_id {keys.ring.kek_id})")
+    keys.lock()
+    return 0
+
+
+async def cmd_rotate_kek(
+    ctx: KeyContext, *, new_keyfile: str | None, operation: uuid.UUID | None, dry_run: bool
+) -> int:
     """pfctl keys rotate-kek: re-wrap all DEKs; dry-run verifies with a throwaway KEK."""
     keys = await _unlocked_service(ctx)
     settings = ctx.settings
     try:
+        if not dry_run:
+            if settings.unlock_mode == "unattended" and new_keyfile is None:
+                msg = "--new-keyfile is required in unattended mode"
+                raise CommandError(msg)
+            await _claim(ctx, keys, operation)
         if dry_run:
             plan = await keys.rotate_kek(os.urandom(KEY_BYTES), dry_run=True)
         elif settings.unlock_mode == "unattended":
-            if new_keyfile is None:
-                msg = "--new-keyfile is required in unattended mode"
-                raise CommandError(msg)
-            new_kek = kek_from_keyfile(read_keyfile(Path(new_keyfile)))
+            new_kek = kek_from_keyfile(read_keyfile(Path(str(new_keyfile))))
             try:
                 plan = await keys.rotate_kek(bytes(new_kek))
             finally:
@@ -339,6 +368,25 @@ def _report(ctx: KeyContext, name: str, report: PassReport, *, dry_run: bool) ->
     )
 
 
+async def _keys_command(args: argparse.Namespace, ctx: KeyContext) -> int:
+    if args.keys_command == "check":
+        return await cmd_check_kek(ctx)
+    if args.keys_command == "rotate-kek":
+        return await cmd_rotate_kek(
+            ctx,
+            new_keyfile=args.new_keyfile,
+            operation=args.operation,
+            dry_run=args.dry_run,
+        )
+    kind = KIND_K_AUDIT if args.audit else KIND_DEK_GLOBAL
+    return await cmd_rotate_dek(
+        ctx,
+        kind=None if args.conversation else kind,
+        conversation=args.conversation,
+        dry_run=args.dry_run,
+    )
+
+
 async def run_key_command(args: argparse.Namespace, ctx: KeyContext) -> int:
     """Dispatch one key command; CommandError/CryptoError => exit 1 with a safe line."""
     try:
@@ -355,15 +403,7 @@ async def run_key_command(args: argparse.Namespace, ctx: KeyContext) -> int:
                 dry_run=args.dry_run,
             )
             return await cmd_rekey(ctx, request)
-        if args.keys_command == "rotate-kek":
-            return await cmd_rotate_kek(ctx, new_keyfile=args.new_keyfile, dry_run=args.dry_run)
-        kind = KIND_K_AUDIT if args.audit else KIND_DEK_GLOBAL
-        return await cmd_rotate_dek(
-            ctx,
-            kind=None if args.conversation else kind,
-            conversation=args.conversation,
-            dry_run=args.dry_run,
-        )
+        return await _keys_command(args, ctx)
     except (CommandError, CryptoError, ValueError) as exc:
         ctx.out(f"pfctl {args.command}: FAILED: {_safe(exc)}")
         return 1

@@ -18,7 +18,12 @@ from tests.privacy.samples import secret_samples
 from tests.usage.fakes import FAST, LOCAL
 from tests.voice.fakes import MemorySettings
 
-EMPTY = {"default_sensitivity": "SENSITIVE", "watchlist": [], "glossary": []}
+EMPTY = {
+    "default_sensitivity": "SENSITIVE",
+    "watchlist": [],
+    "glossary": [],
+    "escrow_confirmed": False,
+}
 CHANGED = {
     "default_sensitivity": "LOCAL_ONLY",
     "watchlist": [
@@ -26,6 +31,7 @@ CHANGED = {
         {"text": r"ACME-\d+", "is_regex": True},
     ],
     "glossary": ["PrivateForge"],
+    "escrow_confirmed": True,
 }
 
 

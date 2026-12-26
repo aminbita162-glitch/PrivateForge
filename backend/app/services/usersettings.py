@@ -1,4 +1,5 @@
-"""Settings of a user (C2 user_settings, Phase 15 D6): watchlist, glossary, default sensitivity.
+"""Settings of a user (C2 user_settings, Phase 15 D6): watchlist, glossary, default sensitivity,
+the escrow flag and the public offline key (Phase 16).
 
 The row is one encrypted JSON value. Whoever cannot read it must not send anything: the watchlist
 says what has to be hidden, so a missing row means "no terms", but a damaged one is an error.
@@ -47,10 +48,23 @@ class UserSettings(_Model):
     watchlist: tuple[WatchItem, ...] = Field(default=(), max_length=MAX_TERMS, repr=False)
     #: Technical terms that dictation should recognize.
     glossary: tuple[Term, ...] = Field(default=(), max_length=MAX_TERMS, repr=False)
+    #: The owner has the backup password and the KEK on paper and on USB (Phase 16 D2).
+    escrow_confirmed: bool = False
 
     @property
     def watch_terms(self) -> tuple[WatchTerm, ...]:
         return tuple(WatchTerm(item.text, item.is_regex) for item in self.watchlist)
+
+
+class StoredSettings(UserSettings):
+    """The row. What is only here can be neither read nor changed through the API."""
+
+    #: Public minisign key that authorizes operations of class C2 (ADR-017); set by pfctl.
+    offline_key: str | None = None
+
+    @property
+    def visible(self) -> UserSettings:
+        return UserSettings.model_validate(self.model_dump(exclude={"offline_key"}))
 
 
 class SettingsReader(Protocol):
@@ -84,13 +98,37 @@ class UserSettingsService:
     keys: KeyService
 
     async def get(self, user_id: uuid.UUID) -> UserSettings:
+        return (await self._stored(user_id)).visible
+
+    async def _stored(self, user_id: uuid.UUID) -> StoredSettings:
         sealed = await self.rows.user_settings(user_id)
         if sealed is None:
-            return UserSettings()
+            return StoredSettings()
         value = EncryptedJSON.open(
             self.keys, table=_TABLE, column=_COLUMN, row_id=user_id, sealed=sealed
         )
-        return UserSettings.model_validate(value)
+        return StoredSettings.model_validate(value)
+
+    async def _store(self, user_id: uuid.UUID, settings: StoredSettings, event: AuditEvent) -> None:
+        ref = ColumnRef(_TABLE, _COLUMN, user_id, self.keys.active_global())
+        sealed = await EncryptedJSON.seal(self.keys, ref, settings.model_dump(mode="json"))
+        await self.rows.save_settings(user_id, sealed, event)
+
+    async def offline_key(self, user_id: uuid.UUID) -> str | None:
+        return (await self._stored(user_id)).offline_key
+
+    async def set_offline_key(self, user_id: uuid.UUID, key: str) -> None:
+        """Only pfctl calls this, after the KEK was proven."""
+        stored = (await self._stored(user_id)).model_copy(update={"offline_key": key})
+        await self._store(user_id, stored, AuditEvent(Action.OFFLINE_KEY_SET, target=str(user_id)))
+
+    async def forget_escrow(self, user_id: uuid.UUID) -> None:
+        """The paper does not match any more, so the warning comes back."""
+        stored = await self._stored(user_id)
+        if stored.escrow_confirmed:
+            event = AuditEvent(Action.POLICY_CHANGE, target="escrow_confirmed")
+            changed = stored.model_copy(update={"escrow_confirmed": False})
+            await self._store(user_id, changed, event)
 
     async def save(self, user_id: uuid.UUID, settings: UserSettings, redactor: Redactor) -> None:
         index = await asyncio.to_thread(_unusable, settings.watchlist)
@@ -100,7 +138,7 @@ class UserSettingsService:
         texts = [*(item.text for item in settings.watchlist), *settings.glossary]
         if (await redactor.mask_secrets("\n".join(texts))).report.secrets_masked:
             raise ApiError(422, "SETTINGS_HAVE_SECRET")
-        ref = ColumnRef(_TABLE, _COLUMN, user_id, self.keys.active_global())
-        sealed = await EncryptedJSON.seal(self.keys, ref, settings.model_dump(mode="json"))
+        key = await self.offline_key(user_id)
+        stored = StoredSettings(**settings.model_dump(), offline_key=key)
         event = AuditEvent(Action.POLICY_CHANGE, actor=user_id, target="user_settings")
-        await self.rows.save_settings(user_id, sealed, event)
+        await self._store(user_id, stored, event)

@@ -28,6 +28,7 @@ from app.api.v1.chat import router as chat_router
 from app.api.v1.files import router as files_router
 from app.api.v1.health import router as health_router
 from app.api.v1.memory import router as memory_router
+from app.api.v1.operations import router as operations_router
 from app.api.v1.projects import router as projects_router
 from app.api.v1.settings import router as settings_router
 from app.api.v1.usage import router as usage_router
@@ -51,6 +52,7 @@ from app.db.egressaudit import SqlEgressAudit
 from app.db.engine import create_db_engine
 from app.db.filestore import SqlDocumentStore, SqlFileStore, SqlJobQueue
 from app.db.keystore import SqlKeyStore
+from app.db.operationstore import SqlOperationStore
 from app.db.profilestore import SqlProfileStore
 from app.db.projectstore import SqlProjectStore
 from app.db.pseudonymstore import SqlPseudonymStore
@@ -73,6 +75,8 @@ from app.services.files.store import FileStore, JobQueue
 from app.services.files.vault import Vault
 from app.services.observability.chainwatch import ChainWatch
 from app.services.observability.metrics import AppMetrics
+from app.services.operations.service import DualControl
+from app.services.operations.work import ContentPurger
 from app.services.privacy.approvals import ApprovalService
 from app.services.privacy.attestation import EgressReader
 from app.services.privacy.gateway import GatewayParts, PrivacyGateway
@@ -114,6 +118,7 @@ ROUTERS: Final = (
     usage_router,
     voice_router,
     admin_router,
+    operations_router,
     metrics_router,
 )
 
@@ -398,6 +403,24 @@ def install_projects(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -> 
     )
 
 
+def install_operations(app: FastAPI, clock: Clock, engine: AsyncEngine | None) -> None:
+    """Dual control (ADR-017) and what it guards (Phase 16)."""
+    app.state.operations = app.state.content_purger = None
+    keys: KeyService | None = app.state.key_manager.keys
+    if engine is None or keys is None:
+        return
+    store = SqlOperationStore(engine, clock)
+    app.state.operations = DualControl(
+        store=store,
+        settings=UserSettingsService(SqlSettingsStore(engine, clock), keys),
+        audit=SqlAuditLog(engine, clock),
+        clock=clock,
+        new_id=new_id,
+    )
+    jobs = JobSender(SqlJobQueue(engine), keys, clock, new_id)
+    app.state.content_purger = ContentPurger(store, jobs, keys)
+
+
 def build_voice(
     settings: Settings, engine: AsyncEngine | None, keys: KeyService | None
 ) -> VoiceService:
@@ -551,6 +574,7 @@ def create_app(
         db_engine,
         key_manager.keys,
     )
+    install_operations(app, resolved_clock, db_engine)
     install_observability(app, resolved_clock, db_engine)
     _install_http(app, resolved_clock)
     return app

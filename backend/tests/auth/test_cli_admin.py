@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import uuid
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -17,6 +18,7 @@ from app.core.config import Settings
 from app.core.crypto.keys import read_keyfile
 from app.core.crypto.registry import KeyService, WrongKekError
 from app.core.crypto.unlock import KeyManager
+from app.db.uuid7 import new_id
 from app.services.audit import Action, AuditEvent, ChainReport
 from app.services.auth.passwords import Hasher
 from app.services.auth.tokens import Fingerprinter
@@ -176,6 +178,10 @@ class Recorder:
         self.events.append(event)
 
 
+async def allow(_keys: KeyService, _operation: uuid.UUID) -> None:
+    """Dual control has its own tests."""
+
+
 async def test_key_changes_are_audited(tmp_path: Path) -> None:
     keyfile, new_keyfile = tmp_path / "kek", tmp_path / "kek2"
     for path in (keyfile, new_keyfile):
@@ -187,12 +193,13 @@ async def test_key_changes_are_audited(tmp_path: Path) -> None:
         engine=None,
         out=lambda _line: None,
         audit=sink,
+        claim=allow,
     )
     for argv in (
         ["init-keys", "--dry-run"],
         ["init-keys"],
         ["keys", "rotate-kek", "--dry-run"],
-        ["keys", "rotate-kek", "--new-keyfile", str(new_keyfile)],
+        ["keys", "rotate-kek", "--new-keyfile", str(new_keyfile), "--operation", str(new_id())],
     ):
         assert await run_key_command(build_parser().parse_args(argv), ctx) == 0
     assert [(e.action, e.target) for e in sink.events] == [

@@ -1,6 +1,6 @@
 """pfctl entry point: migrate, db-check (Phase 4), key commands (Phase 5), admin/audit (Phase 6),
 models/budget (Phase 7), redact-eval (Phase 9), purge-conversation (Phase 12),
-retention and alerts (Phase 15).
+retention and alerts (Phase 15), operations, export and import (Phase 16).
 
 argparse only (Typer is not allowed, D3). Migrations run as pf_owner guarded
 by a session-level advisory lock so only one pfctl migrate can run at a time.
@@ -38,9 +38,11 @@ from app.cli.keys import (
     current_kek,
     run_key_command,
 )
+from app.cli.operations import OPERATION_COMMANDS, add_operation_commands
 from app.cli.ops import OPS_COMMANDS, OpsContext, add_ops_commands, run_ops_command
 from app.cli.privacy import PRIVACY_COMMANDS, add_privacy_commands, run_privacy_command
 from app.cli.purge import PURGE_COMMANDS, PurgeContext, add_purge_commands, run_purge_command
+from app.cli.recovery import claim_kek_rotation, cmd_operations
 from app.cli.retention import (
     RETENTION_COMMANDS,
     RetentionContext,
@@ -101,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_purge_commands(subparsers)
     add_retention_commands(subparsers)
     add_alert_commands(subparsers)
+    add_operation_commands(subparsers)
     return parser
 
 
@@ -226,6 +229,7 @@ async def cmd_keys(args: argparse.Namespace, settings: Settings) -> int:
             store=SqlKeyStore(engine),
             engine=engine,
             audit=SqlAuditLog(engine, SystemClock()),
+            claim=partial(claim_kek_rotation, engine),
         )
         return await run_key_command(args, ctx)
     finally:
@@ -374,6 +378,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
         (PURGE_COMMANDS, cmd_purge),
         (RETENTION_COMMANDS, cmd_retention),
         (ALERT_COMMANDS, cmd_alerts),
+        (OPERATION_COMMANDS, cmd_operations),
     )
     for commands, run in groups:
         if args.command in commands:

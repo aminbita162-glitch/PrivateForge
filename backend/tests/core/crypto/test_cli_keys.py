@@ -20,6 +20,7 @@ from app.core.crypto.aead import KEY_BYTES
 from app.core.crypto.keys import derive_kek, read_kek_meta
 from app.core.crypto.registry import KeyService, WrongKekError
 from app.core.crypto.unlock import UnlockServer
+from app.core.errors import ApiError
 from tests.core.crypto.fakes import MemoryKeyStore
 
 Prompt = Callable[[str], str]
@@ -43,6 +44,22 @@ class Output:
 
     def __call__(self, line: str) -> None:
         self.lines.append(line)
+
+
+OPERATION = uuid.uuid4()
+
+
+@dataclass
+class Claims:
+    """Dual control as the command sees it."""
+
+    error: ApiError | None = None
+    spent: list[uuid.UUID] = field(default_factory=list)
+
+    async def __call__(self, _keys: KeyService, operation: uuid.UUID) -> None:
+        if self.error is not None:
+            raise self.error
+        self.spent.append(operation)
 
 
 def _args(argv: list[str]) -> argparse.Namespace:
@@ -215,7 +232,19 @@ async def test_rotate_kek_unattended_with_new_keyfile(tmp_path: Path) -> None:
     out = Output()
     context = _context(settings, store, Prompts([]), out)
     argv = ["keys", "rotate-kek", "--new-keyfile", str(new_file)]
+    # Class C2: without an authorized operation nothing happens.
+    assert await run_key_command(_args(argv), context) == 1
+    assert "--operation is required" in out.lines.pop()
+    claims = Claims()
+    context.claim = claims
+    argv += ["--operation", str(OPERATION)]
+    claims.error = ApiError(409, "COOLDOWN_ACTIVE")
+    assert await run_key_command(_args(argv), context) == 1
+    assert "not authorized: COOLDOWN_ACTIVE" in out.lines.pop()
+    assert [row.kek_id for row in await store.registry_rows()] == [1, 1, 1]
+    claims.error = None
     assert await run_key_command(_args(argv), context) == 0
+    assert claims.spent == [OPERATION]
     assert "kek_id 1 -> 2" in out.lines[0]
     rows = await store.registry_rows()
     assert [row.kek_id for row in rows if not row.retired] == [2, 2, 2]
@@ -255,7 +284,9 @@ async def test_rotate_kek_attended_rewrites_meta(tmp_path: Path) -> None:
     prompts_rotate = Prompts(["first secret", "second secret", "second secret"])
     out_rotate = Output()
     context_rotate = _context(settings, store, prompts_rotate, out_rotate)
-    assert await run_key_command(_args(["keys", "rotate-kek"]), context_rotate) == 0
+    context_rotate.claim = Claims()
+    argv = ["keys", "rotate-kek", "--operation", str(OPERATION)]
+    assert await run_key_command(_args(argv), context_rotate) == 0
     assert "kek_id 1 -> 2" in out_rotate.lines[0]
     assert settings.kek_meta_file is not None
     entries = read_kek_meta(settings.kek_meta_file, allow_test_params=True)
@@ -293,3 +324,18 @@ async def test_commands_without_a_store_fail_safely(tmp_path: Path) -> None:
     context = _context(settings, None, Prompts([]), out)
     assert await run_key_command(_args(["init-keys"]), context) == 1
     assert "database unavailable" in out.lines[0]
+
+
+async def test_check_proves_a_kek(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    kek = os.urandom(KEY_BYTES)
+    keyfile = _write_keyfile(tmp_path / "kek_keyfile", kek)
+    store = MemoryKeyStore()
+    await KeyService(store).initialize(kek)
+    out = Output()
+    context = _context(settings, store, Prompts([]), out)
+    assert await run_key_command(_args(["keys", "check"]), context) == 0
+    assert "opens the key registry (kek_id 1)" in out.lines[-1]
+    keyfile.write_bytes(os.urandom(KEY_BYTES))
+    assert await run_key_command(_args(["keys", "check"]), context) == 1
+    assert "WrongKekError" in out.lines[-1]

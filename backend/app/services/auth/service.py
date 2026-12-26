@@ -361,6 +361,16 @@ class AuthService:
         if not spent:
             raise ApiError(403, "REAUTH_REQUIRED", details={"scope": scope.value})
 
+    async def disable_totp(self, user_id: uuid.UUID, client: ClientInfo) -> None:
+        """An executed operation of dual control: enrollment is forced at the next login."""
+        async with self._store.begin() as tx:
+            user = await tx.user_by_id(user_id)
+            if user is None:
+                raise ApiError(404, "NOT_FOUND")
+            await reset_totp(tx, user.id)
+            self._audit(tx, Action.TOTP_DISABLED, user, client, None)
+            await self._revoke_all(tx, user, client)
+
     # -- sessions ----------------------------------------------------------
 
     async def logout(self, principal: Principal) -> None:

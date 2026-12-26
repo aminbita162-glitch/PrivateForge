@@ -851,6 +851,14 @@ class ChatService:
         if self._jobs is not None:
             self._jobs.forget(conversation_id)
 
+    async def purge_everything(self, purge: Callable[[], Awaitable[list[uuid.UUID]]]) -> None:
+        """Global purge (ADR-017): no answer may be written while the rows go."""
+        await self._stop_streams(Outcome(Status.CANCELLED))
+        for conversation_id in await purge():
+            await self.conversations.unindex(conversation_id)
+            if self._jobs is not None:
+                self._jobs.forget(conversation_id)
+
     async def shutdown(self) -> None:
         """Store what was received so far; clients can resume after the restart."""
         self._closing = True

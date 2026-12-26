@@ -323,6 +323,8 @@
           "CIRCUIT_OPEN",
           "KEY_USES_HIGH",
           "KEYS_CHANGED",
+          "OPERATION_WAITING",
+          "BREAK_GLASS",
           "SOURCE_UNAVAILABLE"
         ],
         "title": "Code",
@@ -918,6 +920,49 @@
         "title": "EnrollReply",
         "type": "object"
       },
+      "ExecuteBody": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "default": {},
+            "maxProperties": 8,
+            "title": "Params",
+            "type": "object"
+          },
+          "signature": {
+            "maxLength": 2000,
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signature"
+        ],
+        "title": "ExecuteBody",
+        "type": "object"
+      },
+      "ExecuteReply": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/State"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "ExecuteReply",
+        "type": "object"
+      },
       "FileItem": {
         "additionalProperties": false,
         "properties": {
@@ -1142,6 +1187,35 @@
           "counters"
         ],
         "title": "KeysReply",
+        "type": "object"
+      },
+      "Kind": {
+        "enum": [
+          "global_purge",
+          "kek_rotation",
+          "full_export",
+          "escrow_regeneration",
+          "backup_policy",
+          "totp_disable"
+        ],
+        "title": "Kind",
+        "type": "string"
+      },
+      "KindItem": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "phrase": {
+            "title": "Phrase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "phrase"
+        ],
+        "title": "KindItem",
         "type": "object"
       },
       "LoginBody": {
@@ -1622,6 +1696,92 @@
         "title": "ModelsReply",
         "type": "object"
       },
+      "OperationItem": {
+        "properties": {
+          "break_glass": {
+            "title": "Break Glass",
+            "type": "boolean"
+          },
+          "executes_at": {
+            "format": "date-time",
+            "title": "Executes At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "requested_at",
+          "executes_at",
+          "expires_at",
+          "line",
+          "break_glass"
+        ],
+        "title": "OperationItem",
+        "type": "object"
+      },
+      "OperationsReply": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OperationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindItem"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "offline_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offline Key"
+          }
+        },
+        "required": [
+          "offline_key",
+          "kinds",
+          "items"
+        ],
+        "title": "OperationsReply",
+        "type": "object"
+      },
       "PasswordBody": {
         "additionalProperties": false,
         "properties": {
@@ -2026,6 +2186,41 @@
         "title": "RecoveryCodesReply",
         "type": "object"
       },
+      "RequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "maxLength": 100,
+            "title": "Confirmation",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "default": {},
+            "maxProperties": 8,
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "confirmation"
+        ],
+        "title": "RequestBody",
+        "type": "object"
+      },
       "SearchItem": {
         "properties": {
           "conversation_id": {
@@ -2159,6 +2354,17 @@
         ],
         "title": "SpeakBody",
         "type": "object"
+      },
+      "State": {
+        "enum": [
+          "PENDING",
+          "CANCELLED",
+          "AUTHORIZED",
+          "EXECUTED",
+          "EXPIRED"
+        ],
+        "title": "State",
+        "type": "string"
       },
       "TotalItem": {
         "properties": {
@@ -2343,6 +2549,11 @@
             ],
             "title": "Default Sensitivity",
             "type": "string"
+          },
+          "escrow_confirmed": {
+            "default": false,
+            "title": "Escrow Confirmed",
+            "type": "boolean"
           },
           "glossary": {
             "default": [],
@@ -2531,6 +2742,144 @@
           }
         },
         "summary": "Admin Health"
+      }
+    },
+    "/api/v1/admin/operations": {
+      "get": {
+        "operationId": "list_operations_api_v1_admin_operations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Operations"
+      },
+      "post": {
+        "operationId": "request_operation_api_v1_admin_operations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Operation"
+      }
+    },
+    "/api/v1/admin/operations/{operation_id}/cancel": {
+      "post": {
+        "description": "Stopping something dangerous must be easy: no re-authentication.",
+        "operationId": "cancel_operation_api_v1_admin_operations__operation_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Operation"
+      }
+    },
+    "/api/v1/admin/operations/{operation_id}/execute": {
+      "post": {
+        "operationId": "execute_operation_api_v1_admin_operations__operation_id__execute_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "operation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Operation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecuteReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Execute Operation"
       }
     },
     "/api/v1/admin/purge": {

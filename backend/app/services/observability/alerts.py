@@ -53,6 +53,8 @@ class Code(StrEnum):
     CIRCUIT_OPEN = "CIRCUIT_OPEN"
     KEY_USES_HIGH = "KEY_USES_HIGH"
     KEYS_CHANGED = "KEYS_CHANGED"
+    OPERATION_WAITING = "OPERATION_WAITING"
+    BREAK_GLASS = "BREAK_GLASS"
     SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"
 
 
@@ -88,7 +90,8 @@ class HostFacts(_Model):
 
     egress_denied: int | None
     reconciled: bool | None
-    #: Missing until Phase 16 writes them; a job that never ran is no alert here.
+    #: Missing until scripts/backup/init.sh and scripts/restore_drill.sh ran for the first time;
+    #: that is no alert here. The application warns until the escrow is confirmed.
     backup: Outcome | None = None
     restore_drill: Outcome | None = None
     previous: State | None = None
@@ -103,6 +106,9 @@ class Events(_Model):
     provider_auth_errors: int = 0
     #: Unlocks since the last check.
     unlocks: int = 0
+    #: Operations of dual control that can still be cancelled, whenever they were requested.
+    operations_open: int = 0
+    break_glass: int = 0
 
 
 class Facts(_Model):
@@ -208,6 +214,17 @@ def _keys(facts: Facts) -> Finding:
     return ("warning", f"unlocked {facts.events.unlocks} times") if facts.events.unlocks else None
 
 
+def _operations(facts: Facts) -> Finding:
+    """The owner must hear of a request that was not his own while it can be cancelled."""
+    count = facts.events.operations_open
+    return ("warning", f"{count} waiting; cancel what you did not request") if count else None
+
+
+def _break_glass(facts: Facts) -> Finding:
+    count = facts.events.break_glass
+    return ("critical", f"{count} used in 1 h") if count else None
+
+
 def _sources(facts: Facts) -> Finding:
     measured = {
         "backend": facts.keys,
@@ -236,6 +253,8 @@ RULES: Final[Mapping[Code, Callable[[Facts], Finding]]] = {
     Code.CIRCUIT_OPEN: _circuit,
     Code.KEY_USES_HIGH: _key_uses,
     Code.KEYS_CHANGED: _keys,
+    Code.OPERATION_WAITING: _operations,
+    Code.BREAK_GLASS: _break_glass,
     Code.SOURCE_UNAVAILABLE: _sources,
 }
 

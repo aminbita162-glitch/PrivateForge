@@ -57,7 +57,7 @@ export interface CancelReply {
   status: string;
 }
 
-export type Code = "EGRESS_DENIED" | "LOGIN_FAILURES" | "POLICY_MISMATCH" | "PROVIDER_AUTH" | "BUDGET_80" | "BUDGET_100" | "DISK_FULL" | "BACKUP_FAILED" | "RESTORE_DRILL_FAILED" | "AUDIT_CHAIN_MISMATCH" | "RECONCILIATION_MISMATCH" | "HONEYTOKEN_FAILED" | "CIRCUIT_OPEN" | "KEY_USES_HIGH" | "KEYS_CHANGED" | "SOURCE_UNAVAILABLE";
+export type Code = "EGRESS_DENIED" | "LOGIN_FAILURES" | "POLICY_MISMATCH" | "PROVIDER_AUTH" | "BUDGET_80" | "BUDGET_100" | "DISK_FULL" | "BACKUP_FAILED" | "RESTORE_DRILL_FAILED" | "AUDIT_CHAIN_MISMATCH" | "RECONCILIATION_MISMATCH" | "HONEYTOKEN_FAILED" | "CIRCUIT_OPEN" | "KEY_USES_HIGH" | "KEYS_CHANGED" | "OPERATION_WAITING" | "BREAK_GLASS" | "SOURCE_UNAVAILABLE";
 
 export interface ConversationBody {
   model_profile_id?: string | null;
@@ -152,6 +152,15 @@ export interface EnrollReply {
   secret: string;
 }
 
+export interface ExecuteBody {
+  params?: Record<string, number | string>;
+  signature: string;
+}
+
+export interface ExecuteReply {
+  state: State;
+}
+
 export interface FileItem {
   created_at: string;
   id: string;
@@ -198,6 +207,13 @@ export interface KeysReply {
   counters: KeyItem[];
   state: "locked" | "unlocked";
   unlock_mode: "attended" | "unattended";
+}
+
+export type Kind = "global_purge" | "kek_rotation" | "full_export" | "escrow_regeneration" | "backup_policy" | "totp_disable";
+
+export interface KindItem {
+  kind: Kind;
+  phrase: string;
 }
 
 export interface LoginBody {
@@ -286,6 +302,23 @@ export interface ModelsReply {
   models: ModelItem[];
 }
 
+export interface OperationItem {
+  break_glass: boolean;
+  executes_at: string;
+  expires_at: string;
+  id: string;
+  kind: Kind;
+  line: string;
+  requested_at: string;
+  state: State;
+}
+
+export interface OperationsReply {
+  items: OperationItem[];
+  kinds: KindItem[];
+  offline_key: string | null;
+}
+
 export interface PasswordBody {
   current_password: string;
   new_password: string;
@@ -364,6 +397,12 @@ export interface RecoveryCodesReply {
   recovery_codes: string[];
 }
 
+export interface RequestBody {
+  confirmation: string;
+  kind: Kind;
+  params?: Record<string, number | string>;
+}
+
 export interface SearchItem {
   conversation_id: string;
   message_id: string | null;
@@ -391,6 +430,8 @@ export interface SessionsReply {
 export interface SpeakBody {
   message_id: string;
 }
+
+export type State = "PENDING" | "CANCELLED" | "AUTHORIZED" | "EXECUTED" | "EXPIRED";
 
 export interface TotalItem {
   cost_usd: string;
@@ -427,6 +468,7 @@ export interface UsageReply {
 
 export interface UserSettings {
   default_sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY";
+  escrow_confirmed?: boolean;
   glossary?: string[];
   watchlist?: WatchItem[];
 }
@@ -455,6 +497,9 @@ export interface WindowItem {
 export const ROUTE_PATHS = [
   "/api/v1/admin/egress-audit",
   "/api/v1/admin/health",
+  "/api/v1/admin/operations",
+  "/api/v1/admin/operations/{operation_id}/cancel",
+  "/api/v1/admin/operations/{operation_id}/execute",
   "/api/v1/admin/purge",
   "/api/v1/approvals/{approval_id}",
   "/api/v1/approvals/{approval_id}/decision",

@@ -7,7 +7,7 @@ string). After retention (DEV-9) the chain starts at the latest audit_checkpoint
 
 This module is pure; app.db.auditlog stores the rows under the advisory lock. The chain
 shows modified, inserted, reordered and missing rows. It cannot show that the newest rows
-were cut off: the external digest of Phase 16 covers that.
+were cut off: the external digest does (ADR-023, app.services.heads).
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ class Action(StrEnum):
     LOGIN_FAILURE = "login.failure"
     LOCKOUT = "lockout"
     TOTP_ENABLED = "totp.enabled"
+    TOTP_DISABLED = "totp.disabled"
     RECOVERY_USED = "recovery.used"
     SESSION_REVOKED = "session.revoked"
     REAUTH_SUCCESS = "reauth.success"
@@ -52,6 +53,18 @@ class Action(StrEnum):
     ADMIN_BOOTSTRAP = "admin.bootstrap"
     ADMIN_TOTP_RESET = "admin.totp_reset"
     ADMIN_UNLOCK_ACCOUNT = "admin.unlock_account"
+    #: Dual control (ADR-017); the target is the kind and the id of the operation.
+    OPERATION_REQUESTED = "operation.requested"
+    OPERATION_CANCELLED = "operation.cancelled"
+    OPERATION_EXPIRED = "operation.expired"
+    OPERATION_REJECTED = "operation.rejected"
+    OPERATION_AUTHORIZED = "operation.authorized"
+    OPERATION_EXECUTED = "operation.executed"
+    BREAK_GLASS_USED = "break_glass.used"
+    OFFLINE_KEY_SET = "offline_key.set"
+    CONTENT_PURGED = "content.purged"
+    CONTENT_EXPORTED = "content.exported"
+    CONTENT_IMPORTED = "content.imported"
 
 
 @dataclass(frozen=True)

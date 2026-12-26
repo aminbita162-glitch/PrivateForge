@@ -112,6 +112,8 @@ SIMULATIONS: Mapping[Code, list[tuple[dict[str, object], str]]] = {
         (host(previous=state("locked")), "locked -> unlocked"),
         (events(unlocks=2), "unlocked 2 times"),
     ],
+    Code.OPERATION_WAITING: [(events(operations_open=1), "1 waiting")],
+    Code.BREAK_GLASS: [(events(break_glass=1), "1 used")],
     Code.SOURCE_UNAVAILABLE: [
         (host(egress_denied=None, reconciled=None), "egress log, reconciliation"),
         ({"keys": None, "disk_used": None}, "backend, disk"),
