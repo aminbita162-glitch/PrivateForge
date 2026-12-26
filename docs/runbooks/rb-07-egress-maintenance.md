@@ -1,8 +1,5 @@
 # RB-07: Egress maintenance
 
-Status: skeleton (Phase 3). Completed in later phases (Phase 10 adds the temporary
-allowlist workflow and the reconciliation job; Phase 16/17 finish operations).
-
 Scope: the only outbound path, backend -> egress-gateway (Squid, CONNECT-only,
 basic auth, `dstdomain api.openai.com`) -> internet, and Squid's resolver
 (Unbound, DNS over TLS to Quad9) on `net_egress_out`, plus the host nftables
@@ -31,9 +28,25 @@ ruleset `infra/nft/pf.nft` (C1.3) on the Linux host.
 
 ## 3. Rotate the proxy password
 
-TODO (Phase 10/16): stop backend and egress-gateway, move the old
-`run/secrets/egress_proxy_*` files aside, re-render (render_secrets.sh refuses to
-overwrite), restart, run `tests/net/egress_test.sh`.
+The password lets the backend, and nobody else, use the gateway. Rotate it once a year and after
+RB-02. Both files belong together: the backend reads `egress_proxy_auth`, Squid reads the bcrypt
+line in `egress_proxy_passwd`. On Linux as root:
+
+```
+umask 077
+new="$(openssl rand -hex 32)"
+printf 'backend:%s' "$new" > run/secrets/egress_proxy_auth.next
+printf '%s' "$new" | htpasswd -niB -C 10 backend | tr -d '\r' | sed '/^$/d' > run/secrets/egress_proxy_passwd.next
+unset new
+for f in egress_proxy_auth egress_proxy_passwd; do
+  chgrp 10100 "run/secrets/$f.next"; chmod 0440 "run/secrets/$f.next"
+  mv "run/secrets/$f.next" "run/secrets/$f"
+done
+docker compose --profile core up --detach --wait --force-recreate --no-deps egress-gateway backend
+```
+
+On Docker Desktop leave out `chgrp`. A sops file needs the new `egress_proxy_password` as well. Then
+run `tests/net/egress_test.sh`: E3 proves the new password, E12 that a wrong one is refused.
 
 ## 4. Change the allowlist
 
@@ -96,5 +109,18 @@ prints latency, tokens per second and quality notes. It ranks nothing: the owner
 
 ## 6. Failure handling
 
-TODO: proxy unhealthy, DoT upstream unreachable, nft table missing after reboot.
-Fail-closed: without the proxy the backend has no route to the internet.
+Without the gateway the backend has no route to the internet, so every failure here means that
+nothing is sent. External profiles answer with an error, local ones go on (CH-7). Never solve such a
+failure with another network, a published port or a direct route for the backend.
+
+| What | How to see it | Action |
+| --- | --- | --- |
+| The gateway is not healthy | `docker compose logs egress-gateway`, `cache.log` | A line about the password file: section 3. Otherwise `docker compose --profile core up --detach --wait --force-recreate egress-gateway` |
+| `407` in `access.log` | The two password files do not belong together | Section 3 |
+| `403` in `access.log` | A host that is not on the allowlist | What asked for it? Not the application: RB-02 |
+| No name can be resolved, `503` for `api.openai.com` | `docker compose logs unbound`: timeouts to port 853 | The network of the host blocks DNS over TLS. Try `openssl s_client -connect 9.9.9.9:853` on the host; there is no fallback to plain DNS |
+| The page "System" says that the check `proxy_path` failed | The handshake with the provider through the gateway failed | The two rows above; the check is repeated by itself |
+| `check_nft_persist.sh` fails after a reboot | The table `inet pf` is missing or older than the bridges | Stop caddy, section 2 steps 1 to 3, start caddy. Without the table the containers are still separated, but nothing guards the host itself |
+| The clock of the host is wrong | Certificates are refused, codes are refused (CH-9) | `timedatectl set-ntp true`, then recreate the backend |
+
+After every repair: `tests/net/egress_test.sh` (production: `--require-linux`), every line PASS.

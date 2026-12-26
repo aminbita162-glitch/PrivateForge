@@ -1,8 +1,84 @@
 # Traceability
 
-Maps each requirement / gate to its implementation and its test or check.
+## Gates of PART E
 
-| Requirement / Gate | Phase | Implementation | Test / check | Status |
+Every gate with its requirement, decision, implementation, test and evidence. The evidence of class D
+is a step of the pipeline (`# parity:<id>` in `.github/workflows/ci.yml`), that of L and M a row of
+`docs/verify.md`. `scripts/gates.txt` has the same list for `scripts/check_all.sh`, which writes the
+result of a commit to `release/check_all.json` (in CI: artifact `check-all`). Paths are shortened.
+
+| Gate | Title | Requirement | ADR | Implementation | Test | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| G01 | Data-boundary statement in README and banner | B2 | ADR-001 | README.md, frontend PrivacyBanner | e2e 10-privacy | [D] docs e2e-test |
+| G02 | No third-party service (egress and CSP) | R-014, P4 | ADR-003, ADR-016 | docker-compose.yml, infra/egress, infra/caddy | egress_test.sh, check_dist_csp.mjs | [D] net-egress e2e-test frontend-dist-csp |
+| G03 | Local encrypted storage (canary scan, A4) | C3, A4 | ADR-007 | app/core/crypto, app/db/encrypted.py | canary_scan.sh | [D] net-canary |
+| G04 | Three-level policy, fail-closed | C7, P1 | ADR-002 | app/services/router, app/services/privacy/gateway.py | router/test_policy.py, privacy/test_gateway.py | [D] backend-test |
+| G05 | LOCAL_ONLY never reaches the external provider (code and capture, A3) | C7, B8, A3 | ADR-001, ADR-002 | app/services/router/policy.py, providers/registry.py | router/test_policy.py, local_only_capture.sh | [D] backend-test local-only-capture; [L] L-06 |
+| G06 | store=false on every call | C12, B2 | ADR-004 | providers/openai_adapter.py, core/config.py | providers/test_openai_adapter.py | [D] backend-test |
+| G07 | Egress allowlist E1-E17 (A2) | C1.1-C1.3, A2 | ADR-003 | infra/egress, infra/unbound, infra/nft | egress_test.sh E1-E17 | [D] net-egress; [L] L-03 L-07 |
+| G08 | Envelope encryption | C3 | ADR-007, ADR-027 | app/core/crypto | core/crypto, tests/crypto | [D] backend-test net-db net-canary; [L] L-04 |
+| G09 | AES-GCM, AAD, tamper | C3 | ADR-007 | app/core/crypto/aead.py, stream.py | core/crypto/test_aead.py, test_stream.py | [D] backend-test |
+| G10 | No secrets in git, images and logs (A6) | R-013, P7, A6 | ADR-025 | render_secrets.sh, core/logging.py, .gitleaks.toml | scan_logs_for_secrets.sh, 15-log-canary | [D] gitleaks semgrep supply-chain-trivy net-logs e2e-scan |
+| G11 | Rotation and escrow | C3, C11 | ADR-013 | registry.py, rotate_kek.sh, backup/escrow.sh | restore_test.sh, test_keystore_sql.py | [D] restore-drill-test net-db; [M] M-04 |
+| G12 | Argon2id, TOTP, lockout | C4 | - | app/services/auth | test_auth_passwords.py, auth/test_login.py | [D] backend-test net-db; [L] L-05 |
+| G13 | Cookies, CSRF, Origin | C4 | - | app/api/cookies.py, deps.py | auth/test_sessions.py, test_guards.py | [D] backend-test e2e-test |
+| G14 | CSP and XSS (browser and ZAP) | C10 | ADR-008, ADR-009 | infra/caddy/Caddyfile, frontend/src/app/tt.ts | e2e 04-xss, 05-security, ZAP baseline | [D] e2e-test e2e-zap |
+| G15 | Rate limits, upload limits, bombs | C4, C8 | ADR-024 | core/ratelimit.py, bodylimit.py, services/files/validate.py | auth/test_guards.py, files/test_validate.py, tests/fuzz | [D] backend-test fuzz |
+| G16 | Re-authentication | C4 | - | AuthService.reauth | auth/test_sessions.py | [D] backend-test |
+| G17 | Redaction recall and precision (A8) | C7, A8 | ADR-005, ADR-028 | app/services/privacy | redact-eval, test_evaluation.py | [D] backend-redact-eval |
+| G18 | Persian identifiers | C7 | ADR-005 | privacy/detectors, rules/*.yaml | test_persian.py, redact-eval | [D] backend-redact-eval |
+| G19 | Exact preview equals payload | C7 | ADR-001 | ChatService.preview | test_privacy_path.py, e2e 10-privacy | [D] backend-test e2e-test |
+| G20 | Image sanitizing, hash-bound approval, OCR (A9) | C8, A9 | ADR-012, ADR-014 | services/files/images.py, approvals.py, workers/ocr.py | test_images.py, ocr_eval.sh, e2e 11-files | [D] backend-test net-ocr e2e-test; [M] V11 |
+| G21 | Egress audit without content | C7.1 | ADR-019 | app/db/egressaudit.py | test_gateway.py, test_privacy_sql.py | [D] backend-test net-db |
+| G22 | Container hardening | C1.5 | ADR-003 | docker-compose.yml x-hardening | check_hardening.sh, test_compose_policy.py | [D] net-hardening net-compose-lint |
+| G23 | Healthchecks and restart behavior | C1, S1 | ADR-010, ADR-026 | healthchecks, main.py, workers/queue.py | smoke_test.sh, chaos_test.sh | [D] net-up net-smoke chaos-suite |
+| G24 | Backup and restore drill (A7) | C11, S4, A7 | ADR-013 | scripts/backup, restore_drill.sh | restore_test.sh | [D] restore-drill-test; [M] V14 |
+| G25 | Log scrubbing | P7, R-063 | - | core/logging.py, log_canary.sh | test_logging.py, 15-log-canary | [D] backend-test e2e-scan |
+| G26 | Alerts | C11 | - | services/observability, alerts.sh | test_alerts.py, alerts_test.sh | [D] backend-test net-db |
+| G27 | Coverage and all tests green (A5) | R-068, A5 | - | check_coverage.py | all suites | [D] backend-coverage backend-test frontend-test selftest |
+| G28 | Chaos CH-1 to CH-11 | Phase 17 D2 | ADR-010, ADR-026 | core/errors.py, chat/service.py, workers/queue.py | tests/chaos/chaos_test.sh | [D] chaos-suite |
+| G29 | Load with the bounds of CI (A1) | S2, A1 | ADR-026 | services/chat/orchestrator.py | tests/load, overhead_bench.py | [D] net-load net-db; [M] M-02 M-05 M-06 |
+| G30 | Documentation complete | Phase 17 D10 | - | docs/ | check_docs.py | [D] docs |
+| G31 | Proxy authentication and reconciliation | C1.1, DEV-13 | ADR-003 | infra/egress/squid.conf, reconcile.sh | egress_test.sh E12 E15, reconcile_test.sh | [D] net-egress net-db |
+| G32 | DDL integrity and drift | C2 | - | backend/alembic, app/db/drift.py | tests/db/test_migrations.py | [D] net-db backend-openapi |
+| G33 | Crypto-shred of files and messages | C3, C8 | ADR-007, ADR-024 | files/purge.py, registry.forget_conversation | test_files_sql.py, test_keystore_sql.py | [D] backend-test net-db |
+| G34 | Streaming de-pseudonymization property test | C7.2 | ADR-005 | privacy/depseudonymizer.py | test_depseudonymizer.py | [D] backend-test |
+| G35 | COEP, CORP, CSP, Permissions in the browser | C10 | ADR-008 | infra/caddy/Caddyfile | e2e 05-security, smoke_test.sh | [D] e2e-test net-smoke |
+| G36 | Compose lint, smoke, VPN bind | C1.5 | ADR-011 | docker-compose.yml, up.sh | test_compose_policy.py, smoke_test.sh, E14 | [D] net-compose-lint net-smoke net-egress |
+| G37 | Voice privacy | C9 | ADR-015, ADR-031 | infra/voice, services/voice | audio_scan.sh, check_bundle_speech.mjs | [D] e2e-scan net-egress frontend-bundle-storage |
+| G38 | Proof of redaction and external digest | C7.1 | ADR-019, ADR-023 | privacy/attestation.py, worm_digest.sh | test_attestation.py, worm_test.sh | [D] net-db; [L] L-08 |
+| G39 | Budget circuit breaker | C6 | ADR-022 | services/usage/budget.py | usage/test_budget.py, test_chat_sql.py | [D] backend-test net-db |
+| G40 | Quarantine vault | C8 | ADR-024 | services/files/vault.py | files/test_vault.py, test_process.py | [D] backend-test net-db |
+| G41 | Coding-profile redaction | C7.3 | ADR-018 | privacy/coding_profile.py | redact-eval, test_engine.py | [D] backend-redact-eval backend-test |
+| G42 | Dual control lite | C11 | ADR-017 | services/operations | tests/operations, test_operations_sql.py, e2e 14-admin | [D] backend-test net-db e2e-test; [M] M-04 |
+| G43 | Build and deploy attestation | Phase 17 D5, R-072 | ADR-025 | attest.sh, deploy.sh, lib/release.sh | tests/infra/deploy_test.sh, test_build_stages.py | [D] supply-chain-prepare supply-chain-deploy-test verify-images |
+| GX1 | Trace scan | R-018 | - | check_traces.sh | hygiene/test_checks.sh | [D] traces |
+| GX2 | Case collisions | R-045 | - | check_case_collisions.sh | hygiene/test_checks.sh | [D] case-collisions |
+| GX3 | Workflow parity | R-050 | - | check_workflow_parity.sh | hygiene/test_checks.sh | [D] parity |
+| GX4 | actionlint | R-054 | - | run_actionlint.sh | hygiene/test_checks.sh | [D] actionlint |
+| GX5 | gitleaks over the history | R-013 | - | run_gitleaks.sh | hygiene/test_checks.sh | [D] gitleaks |
+| GX6 | shellcheck | R-054 | - | run_shellcheck.sh | hygiene/test_checks.sh | [D] shellcheck |
+| GX7 | Baseline document | Phase 1 | - | docs/BASELINE.md | check_docs.py | [D] docs |
+
+## Acceptance criteria
+
+| ID | Criterion | Covered by |
+| --- | --- | --- |
+| A1 | Overhead of the platform | G29 (M-02, M-05 PENDING), Phase 7 |
+| A2 | Nothing leaves except through the gateway | G07 (L-03 PENDING) |
+| A3 | LOCAL_ONLY sends no packet | G05 (L-06 PENDING) |
+| A4 | No plain text at rest | G03 |
+| A5 | Coverage | G27 |
+| A6 | No secret in logs | G10, G25 |
+| A7 | Restore | G24 (V14 PENDING) |
+| A8 | Recall and precision of the redactor | G17 |
+| A9 | Pictures and instructions in documents | G20 (V11 PENDING), Phase 13 |
+
+## Requirements by phase
+
+What each phase has built. An empty note means that nothing is open.
+
+| Requirement / Gate | Phase | Implementation | Test / check | Notes |
 | --- | --- | --- | --- | --- |
 | GX1 trace scan | 1 | scripts/check_traces.sh | tests/hygiene/test_checks.sh; CI hygiene | |
 | GX2 case collisions | 1 | scripts/check_case_collisions.sh | tests/hygiene/test_checks.sh; CI hygiene | |
@@ -10,7 +86,7 @@ Maps each requirement / gate to its implementation and its test or check.
 | GX4 actionlint | 1 | scripts/run_actionlint.sh | CI hygiene | |
 | GX5 gitleaks history | 1 | scripts/run_gitleaks.sh, .gitleaks.toml | CI hygiene | |
 | GX6 shellcheck | 1 | scripts/run_shellcheck.sh | CI hygiene | |
-| GX7 baseline doc | 1 | docs/BASELINE.md | file present | |
+| GX7 baseline doc | 1 | docs/BASELINE.md | scripts/check_docs.sh | |
 | R-044 LF / modes | 1 | scripts/check_line_endings.sh, scripts/check_modes.sh | tests/hygiene/test_checks.sh; CI hygiene | |
 | R-072 image pins | 1 | infra/IMAGES.lock, scripts/lib/images.sh | tests/hygiene/test_checks.sh | |
 | R-052d toolchain pins | 2 | scripts/check_toolchain_pins.sh, infra/IMAGES.lock | tests/hygiene/test_checks.sh; CI hygiene | |
@@ -95,15 +171,15 @@ Maps each requirement / gate to its implementation and its test or check.
 | D5 fa/en catalogs, RTL, themes, ADD-28 accessibility | 8 | frontend/src/i18n/, frontend/src/index.css, frontend/src/hooks/useShortcuts.ts | i18n-parity.test.ts; e2e 06-a11y (axe), 07-rtl | |
 | D6 PWA shell | 8 | frontend/public/{sw.js,manifest.webmanifest} | e2e 09-sw | |
 | D7/D8 e2e harness and CI job | 8 | scripts/e2e.sh, docker-compose.e2e.yml, tests/e2e/ | CI job e2e | |
-| G14 (CSP/XSS part), G35 (part) | 8 | infra/caddy/Caddyfile, tests/e2e/helpers/test.ts | every e2e test fails on a CSP or Trusted Types violation; 05-security (headers, guard self-test) | ZAP: Phase 17 |
+| G14 (CSP/XSS part), G35 (part) | 8 | infra/caddy/Caddyfile, tests/e2e/helpers/test.ts | every e2e test fails on a CSP or Trusted Types violation; 05-security (headers, guard self-test) | ZAP: G14, step e2e-zap |
 | C7 detection layers, normalization, overlap rules | 9 | backend/app/services/privacy/{normalize,engine,ruleset}.py, detectors/, rules/*.yaml | backend/tests/privacy/test_{normalize,signatures,layers,persian,ner,engine,ruleset}.py | |
 | C7 masking of class S and class P (map: Phase 10) | 9 | backend/app/services/privacy/masker.py | test_engine.py (idempotence, no secret in the output, stable placeholders) | |
 | C7 fail-closed on error or 2 s timeout | 9 | backend/app/services/privacy/pool.py | test_pool.py | routes: Phase 10 |
 | C7.3 coding profile, G41 | 9 | backend/app/services/privacy/coding_profile.py | test_engine.py; redact-eval (code_corpus) | |
-| C7.4 honeytokens (generation) | 9 | backend/app/services/privacy/honeytokens.py | test_honeytokens.py | nightly canary: later phase |
+| C7.4 honeytokens (generation) | 9 | backend/app/services/privacy/honeytokens.py | test_honeytokens.py | canary: ADD-20 |
 | A8/G17 recall and precision, G18 Persian identifiers, ADD-23 | 9 | backend/app/services/privacy/evaluation.py, app/cli/privacy.py, tests/corpora/{generate.py,baseline.json} | CI step backend-redact-eval; test_evaluation.py | |
 | ADD-22 ReDoS gate | 9 | backend/app/services/privacy/rules/*.yaml | test_redos.py | |
-| ADD-19 mutation testing | 9 | scripts/mutation.{sh,py}, .github/workflows/nightly.yml | docs/verify.md, Phase 9 notes | required: Phase 17 |
+| ADD-19 mutation testing | 9 | scripts/mutation.{sh,py}, .github/workflows/nightly.yml | docs/verify.md, Phase 9 notes | nightly.yml, both packages since Phase 17 |
 | D6 log scrubber on the shared rules | 9 | backend/app/core/logging.py | backend/tests/test_logging.py | |
 | D1 ingress masking, privacy.report | 10 | backend/app/services/privacy/redaction.py, app/services/chat/{service,conversations,orchestrator}.py | tests/chat/test_privacy_path.py (backend), test_privacy_sql.py (no table holds a secret) | further inputs: KG-036 |
 | C7 class P map, history re-pseudonymization | 10 | backend/app/services/privacy/pseudonyms.py, app/db/pseudonymstore.py | test_pseudonyms.py, test_gateway.py, test_privacy_sql.py (parallel processes) | |
@@ -114,7 +190,7 @@ Maps each requirement / gate to its implementation and its test or check.
 | D3b approvals framework | 10 | backend/app/services/privacy/approvals.py, app/db/approvalstore.py | test_approvals.py, test_privacy_sql.py (single use under parallel requests) | routes and images: Phase 12 |
 | G34, C7.2 de-pseudonymization | 10 | backend/app/services/privacy/depseudonymizer.py | test_depseudonymizer.py (every split, random splits, hold time, end/error), test_privacy_path.py (cancel) | |
 | CH-10 redactor crash or timeout | 10 | backend/app/services/privacy/{redaction,pool}.py | test_redaction.py, test_privacy_path.py (zero sends, nothing stored) | |
-| C7.4 honeytoken canary (ADD-20) | 10 | tests/privacy/nightly_canary.py, BudgetService.open_circuit | scripts/net.sh db; tests/chat/test_canary.py (planted leak) | nightly schedule: later phase |
+| C7.4 honeytoken canary (ADD-20) | 10 | tests/privacy/nightly_canary.py, BudgetService.open_circuit | scripts/net.sh db; tests/chat/test_canary.py (planted leak) | also nightly.yml since Phase 17 |
 | C7.5 shadow redactor (ADR-021) | 10 | backend/app/services/privacy/shadow.py | test_shadow.py | off by default |
 | D8 privacy UI | 10 | frontend/src/features/chat/{PrivacyBanner,PreviewDrawer,SensitivitySwitch}.tsx, features/egress/EgressAuditPage.tsx | frontend/tests/privacy.test.tsx, e2e 10-privacy | |
 | D1 FULL profile, model download (G23 partial) | 11 | docker-compose.yml, docker-compose.maintenance.yml, infra/ollama, scripts/fetch_models.sh, RB-07 | tests/infra/test_full_profile_policy.py | download on a host: L-07 |
@@ -169,3 +245,16 @@ Maps each requirement / gate to its implementation and its test or check.
 | D6, G38 external digest | 16 | scripts/worm_digest.sh, backend/app/services/heads.py, app/db/auditheads.py | backend/tests/observability/test_heads.py, tests/chat/test_heads_sql.py, tests/net/worm_test.sh; CI net-db | real host: L-08 |
 | D7 runbooks | 16 | docs/runbooks/ RB-03, RB-04, RB-05, RB-09, RB-10, RB-11, RB-12 | read against the scripts | |
 | G11 rotation and escrow drill | 16 | scripts/rotate_kek.sh, scripts/backup/escrow.sh | tests/net/restore_test.sh; CI restore-drill | own escrow: M-04 |
+| D1 scans: ZAP, Semgrep, Bandit, Trivy (images), Grype | 17 | scripts/{run_semgrep,run_trivy,e2e,attest,backend}.sh, infra/semgrep/, infra/zap/ | a positive control for every Semgrep rule; CI semgrep, bandit, e2e-zap, supply-chain-trivy, supply-chain-grype | |
+| D1 fuzzing of parsers, redactor and stream parser | 17 | scripts/fuzz.sh, tests/fuzz/, frontend/tests/sse-fuzz.test.ts | CI fuzz, frontend-test; nightly.yml job fuzz | Hypothesis instead of Atheris: KG-053 |
+| D2, G28 chaos CH-1 to CH-11 | 17 | backend/app/core/errors.py, app/services/chat/service.py, app/workers/queue.py, app/services/files/vault.py | tests/chaos/chaos_test.sh; backend/tests/test_environment_errors.py, files/test_queue.py, chat/test_streaming.py | |
+| D3, G29 load and soak, ADD-26 | 17 | scripts/load.sh, tests/load/{streams.js,target.py,evaluate.py} | CI net-load; nightly.yml job soak; tests/infra/test_release_report.py | release bounds: M-05, M-06 |
+| D4 mutation score of privacy and crypto, ADD-19 | 17 | scripts/mutation.{sh,py} | nightly.yml job mutation | |
+| D4 accessibility, ReDoS, coverage, drift | 8, 9, 4 | see the phases | CI e2e-test (06-a11y), backend-test (test_redos.py), backend-coverage, backend-openapi, net-db | |
+| D5, G43 attestation, SBOMs, deploy.sh, ADD-15 | 17 | scripts/{attest,deploy}.sh, scripts/lib/release.sh | tests/infra/deploy_test.sh (16 refusals) | own key: M-07 |
+| D5, ADD-13 separate download stages, reproducibility report | 17 | Dockerfiles, scripts/repro_report.sh | tests/infra/test_build_stages.py; nightly.yml job reports | |
+| D6 report of all gates | 17 | scripts/check_all.{sh,py}, scripts/gates.txt | tests/infra/test_release_report.py; CI release-gate | |
+| D7 nightly workflow, ADD-20 | 17 | .github/workflows/nightly.yml, scripts/{deps_report,image_freshness}.sh | actionlint | |
+| D8 owner verification pack | 17 | docs/OWNER_VERIFICATION.md | scripts/check_docs.py | |
+| D9 release candidate | 17 | VERSION, CHANGELOG.md | scripts/check_docs.py | v1.0.0 is the act of the owner |
+| D10, G30 documentation and licenses | 17 | scripts/check_docs.{sh,py}, scripts/deps_report.sh | CI docs, traces; nightly.yml job reports | |

@@ -14,6 +14,7 @@ the checkout, as a user who may use the container engine. `PF_VPN_BIND_IP` must 
 | every 10 minutes | `scripts/backup/wal.sh` | The changes since then (section 6) |
 | daily 04:00, Linux | `scripts/worm_digest.sh` | Newest hash of both audit chains, append-only (section 7) |
 | weekly, Linux | `scripts/worm_digest.sh verify` | Compares the database with it (section 7) |
+| weekly, by hand | the status of the workflow `Nightly`, `scripts/image_freshness.sh` | New flaws and moved digests; nobody is notified (section 8) |
 | monthly, by hand | `scripts/restore_drill.sh --escrow <file>` | Proves that backups and escrow work (RB-04) |
 | every 5 minutes, FULL profile only | `scripts/ship_logs.sh` | Brings the logs to Loki (section 5) |
 
@@ -200,3 +201,17 @@ root can shorten without removing its attribute first. `scripts/worm_digest.sh v
 recorded row was changed or is gone without retention (RB-12). It runs as root and needs a file
 system with append-only files (ext4, XFS, Btrfs). Copy the file to another machine now and then:
 root on this host could still replace it.
+
+## 8. Scans, releases and long checks
+
+- **Every push**: Semgrep, Bandit, gitleaks, pip-audit, npm audit, Trivy on lock files and images, Grype on
+  the SBOMs, ZAP on the browser stack, short fuzzing, the chaos suite, load for two minutes. The job
+  `release-gate` writes one report about all gates (artifact `check-all`).
+- **Every night** (`.github/workflows/nightly.yml`): mutation scores, five minutes of new inputs for every
+  parser, the whole OCR corpus, honeytokens, the real models, load for an hour, and the reports about
+  licenses, newer releases, moved image digests and reproducible builds (artifact `reports`). A failure is
+  shown in the list of runs and sent nowhere.
+- **Before a release**: `scripts/load.sh release` and `scripts/load.sh soak` on the target host (M-05, M-06).
+- **A moved digest** usually means security updates of the base image. Change `infra/IMAGES.lock` and every
+  file that names it in one commit, and deploy it like any release (RB-03).
+- **A release** starts only with `scripts/deploy.sh`. It needs the signature of the owner.

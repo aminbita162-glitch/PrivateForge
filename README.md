@@ -18,7 +18,7 @@ The layout is created progressively, phase by phase (see `docs/progress.md`).
 AGENT_DIRECTIVE.txt     development directive (single source of requirements)
 README.md  Makefile  .gitignore  .gitattributes  .editorconfig
 .python-version  .nvmrc  .gitleaks.toml
-.github/workflows/      CI (jobs: hygiene, backend, frontend, deps-audit, net, all-green)
+.github/workflows/      CI (every push) and nightly.yml (long checks)
 docs/                   baseline, progress, verify, ADRs, runbooks, registers
 docker-compose.yml      CORE stack (caddy, backend, worker, postgres, egress-gateway, unbound)
 .env.example            non-secret compose settings (PF_VPN_BIND_IP, PF_DOMAIN, PF_VPN_IFACE)
@@ -27,6 +27,8 @@ scripts/                hygiene checks, ci_local.sh, git-hooks/
 tests/hygiene/          self-tests of the hygiene checks
 tests/infra/            compose policy tests, infrastructure script self-tests
 tests/net/              egress (E1-E17), smoke, reconciliation tool
+tests/chaos/            one failure after the other on a real stack (CH-1 to CH-11)
+tests/load/ tests/fuzz/ load and soak test; fuzzing of the parsers
 backend/                FastAPI app (app/), tests/, hashed requirements*.txt
 frontend/               Vite + React + TypeScript SPA, package-lock.json
 ```
@@ -94,6 +96,11 @@ docker compose --profile core down
 
 Secrets are generated into `run/secrets/` and certificates into `run/certs/`
 (both ignored by git, never printed). The internal CA is `run/certs/ca.pem`.
+
+On the production host a release starts with `scripts/deploy.sh`, which accepts only what the owner has
+signed (`docs/runbooks/rb-03-deploy-rollback.md`). What the owner has to check before `v1.0.0` is in
+`docs/OWNER_VERIFICATION.md`, and what stays as a risk is in `docs/threat-model.md`. The version is in
+`VERSION`, the changes are in `CHANGELOG.md`.
 
 Dictation and reading aloud need the profile `voice`, which works without any network; see
 `docs/runbooks/rb-13-voice-failure.md` section 1.
