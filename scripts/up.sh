@@ -12,7 +12,7 @@ source "$root/scripts/lib/stack.sh"
 
 # Only the non-secret compose settings of .env.example are read here.
 load_settings PF_VPN_BIND_IP PF_DOMAIN PF_VPN_IFACE PF_MONTHLY_BUDGET_USD PF_EMBEDDING_MODEL \
-  PF_STT_MODEL PF_PERSIAN_VOICE
+  PF_STT_MODEL PF_PERSIAN_VOICE PF_ENV PF_PROVIDER_MODE PF_EXTERNAL_PROVIDER_ENABLED
 if [[ -z "${PF_VPN_BIND_IP:-}" ]]; then
   echo "up: PF_VPN_BIND_IP is not set (DEV: export PF_VPN_BIND_IP=127.0.0.1)" >&2
   exit 1
@@ -40,6 +40,9 @@ fi
 # The bind mount of the worker; the engine would create a missing directory as root.
 mkdir -p .cache/models/embedding
 ensure_alerts_dir
-build_images docker compose --profile core build
-docker compose --profile core up --detach --wait --wait-timeout 240
+# scripts/deploy.sh has verified the images and must not get other ones.
+if [[ "${PF_NO_BUILD:-0}" != 1 ]]; then
+  build_images docker compose --profile core build
+fi
+docker compose --profile core up --detach --no-build --wait --wait-timeout 240
 docker compose --profile core ps --format 'table {{.Service}}\t{{.Status}}'

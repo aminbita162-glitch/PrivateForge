@@ -170,6 +170,14 @@ def test_hardening_baseline(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", sorted(CORE))
+def test_a_health_check_with_wget_has_an_init_process(name: str) -> None:
+    """Its TLS helper is left behind as a zombie; enough of them reach the limit of processes."""
+    svc = _service(name)
+    command = _list(_dict(svc.get("healthcheck")).get("test"))
+    assert "wget" not in command or svc.get("init") is True
+
+
+@pytest.mark.parametrize("name", sorted(CORE))
 def test_numeric_user(name: str) -> None:
     user = _service(name).get("user")
     assert user == USERS[name]
@@ -231,8 +239,10 @@ def test_every_compose_file_uses_locked_image_pins() -> None:
     files = sorted(ROOT.glob("docker-compose*.yml"))
     assert len(files) >= 2
     for path in files:
-        images = re.findall(r"^\s+image: (\S+)$", path.read_text(encoding="utf-8"), re.MULTILINE)
-        assert images, path
+        text = path.read_text(encoding="utf-8")
+        images = re.findall(r"^\s+image: (\S+)$", text, re.MULTILINE)
+        # An overlay without images is fine; an image that this pattern does not read is not.
+        assert len(images) == text.count(" image:"), path
         for image in images:
             assert image in _lock_refs() or re.fullmatch(r"pf-[a-z-]+:local", image), image
 
@@ -302,6 +312,18 @@ def test_frontend_dist_is_mounted_read_only_into_caddy() -> None:
     assert len(srv) == 1
     assert _repo_path(srv[0]["source"]) == ROOT / "frontend/dist"
     assert srv[0]["read_only"] is True
+
+
+def test_nothing_is_sent_outside_unless_the_owner_says_so() -> None:
+    assert _dict(_service("backend").get("environment"))["PF_EXTERNAL_PROVIDER_ENABLED"] == "false"
+    for name in ("backend", "worker"):
+        env = _dict(_service(name).get("environment"))
+        assert (env["PF_ENV"], env["PF_PROVIDER_MODE"]) == ("development", "mock"), name
+
+
+def test_the_redactor_does_not_start_a_thread_per_core_of_the_host() -> None:
+    env = _dict(_service("backend").get("environment"))
+    assert (env.get("OPENBLAS_NUM_THREADS"), env.get("OMP_NUM_THREADS")) == ("1", "1")
 
 
 def test_backend_proxy_environment() -> None:

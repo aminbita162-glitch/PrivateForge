@@ -19,6 +19,9 @@ services:
     user: "1000:1000"
     group_add: ["10100"]
     read_only: true
+    # wget of the health check leaves a child for its TLS connection, and the server does not
+    # collect it: after 20 minutes the limit below was reached and the service became unhealthy.
+    init: true
     mem_limit: 256m
     cpus: 1.0
     pids_limit: 128
@@ -61,7 +64,13 @@ services:
     mem_limit: 1536m
     cpus: 2.0
     environment:
-      PF_ENV: development
+      PF_ENV: ${PF_ENV:-development}
+      PF_PROVIDER_MODE: ${PF_PROVIDER_MODE:-mock}
+      PF_EXTERNAL_PROVIDER_ENABLED: ${PF_EXTERNAL_PROVIDER_ENABLED:-false}
+      # The math libraries of the redactor start a thread per core of the host, and together they
+      # use up the two CPUs of this service; one text is not faster with more than one.
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
       OPENAI_BASE_URL: https://api.openai.com/v1
       PF_EGRESS_PROXY_HOST: egress-gateway:3128
       PF_EGRESS_PROXY_AUTH_FILE: /run/secrets/egress_proxy_auth
@@ -126,7 +135,8 @@ services:
     cpus: 1.0
     entrypoint: ["python", "-m", "app.cli.main"]
     environment:
-      PF_ENV: development
+      PF_ENV: ${PF_ENV:-development}
+      PF_PROVIDER_MODE: ${PF_PROVIDER_MODE:-mock}
       PF_KEK_KEYFILE: /run/secrets/kek_keyfile
     secrets:
       - kek_keyfile
@@ -157,7 +167,8 @@ services:
     cpus: 1.0
     pids_limit: 128
     environment:
-      PF_ENV: development
+      PF_ENV: ${PF_ENV:-development}
+      PF_PROVIDER_MODE: ${PF_PROVIDER_MODE:-mock}
       PF_KEK_KEYFILE: /run/secrets/kek_keyfile
       PF_WORKER_QUEUE: "true"
       PF_EMBEDDING_MODEL: ${PF_EMBEDDING_MODEL:-bge-m3-int8}

@@ -60,6 +60,7 @@ services:
     user: "1000:1000"
     group_add: ["10100"]
     read_only: true
+    init: true
     mem_limit: 256m
     cpus: 1.0
     pids_limit: 128

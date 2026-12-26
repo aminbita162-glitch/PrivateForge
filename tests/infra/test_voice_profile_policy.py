@@ -97,8 +97,9 @@ def test_the_images_start_from_the_locked_base_and_load_nothing_later() -> None:
     [row] = [line.split() for line in lock if line.startswith("python ")]
     dockerfile = (ROOT / "infra/voice/Dockerfile").read_text(encoding="utf-8")
     bases = re.findall(r"^FROM (\S+) AS (\S+)$", dockerfile, re.MULTILINE)
-    assert bases == [(f"{row[1]}@{row[2]}", "base"), ("base", "stt"), ("base", "tts")]
-    assert dockerfile.count("--require-hashes") == 2
+    pinned = f"{row[1]}@{row[2]}"
+    assert bases == [(pinned, "wheelhouse"), (pinned, "base"), ("base", "stt"), ("base", "tts")]
+    assert dockerfile.count("--require-hashes") == 3
     for setting in ("HF_HUB_OFFLINE=1", "HF_HUB_DISABLE_TELEMETRY=1", "ORT_DISABLE_TELEMETRY=1"):
         assert setting in dockerfile
 
