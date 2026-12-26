@@ -77,7 +77,7 @@ network while it reads them, and none prints their content.
 | OD-9 | Type of the second backup copy | A directory of the host |
 | OD-11 | Splitting the escrow | By hand, RB-10 section 2 |
 | W-001 | The waiver for Pillow ends on 2027-01-31 (`docs/WAIVERS.md`) | Then CI is red until it is renewed or a fix exists |
-| - | Findings without a fix in the images: `scripts/attest.sh report` | `scripts/deploy.sh` refuses until each has a waiver of yours (RB-03 section 6) |
+| - | Findings in the images that no update removes (KG-053; ffmpeg in OpenCV has Critical ones): `scripts/attest.sh report` | `scripts/deploy.sh` refuses until each has a waiver of yours (RB-03 section 6) |
 
 Read `docs/threat-model.md`, section "Residual risks", too. With the release you accept them.
 

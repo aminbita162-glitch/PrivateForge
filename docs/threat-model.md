@@ -54,5 +54,5 @@ What stays after all controls. The owner accepts these with the release (docs/OW
 | RR-08 | With the key file on the same host, a stolen running host is an open host. | Unattended start after a power cut | Disk encryption, attended unlock (OD-6), escrow somewhere else |
 | RR-09 | The superuser and both roles of the database share one password. | One secret in C1.5 | The superuser has no login over the network (KG-006) |
 | RR-10 | A flaw in Docker, the kernel or a pinned package that nobody knows yet. | Foreign code | No root, no capabilities, read-only roots, internal networks; daily scans, `scripts/image_freshness.sh` |
-| RR-11 | Known flaws in packages of the base system without a fix. | Debian has not fixed them | Listed by `scripts/attest.sh report`; every one needs a waiver before a deployment |
+| RR-11 | Known flaws in the images that no update removes: in packages of the base system, in Go inside of `age`, in ffmpeg inside of OpenCV (KG-053). | Their makers have not released a fixed package | Listed by `scripts/attest.sh report`; every one needs a waiver before a deployment |
 | RR-12 | Whoever steals the unlocked device of the owner has the session until it ends. | A session is a session | A new token every 15 minutes, 30 minutes without use, 7 days at most, authentication again before everything dangerous, RB-02 |

@@ -71,10 +71,15 @@ verify_signature() {
   fi
 }
 
-# Critical and High findings of all SBOMs without a waiver, one per line: image, id, package.
+# Critical and High findings of all SBOMs without a waiver, one per line, two spaces between the
+# columns: image, severity, id, package, fix, and what can be done here:
+#   update    a newer Debian, Python or Node package has the fix
+#   embedded  the fix exists, but the flawed part is compiled into a package of somebody else
+#             (Go in age, ffmpeg in the wheel of OpenCV): only its next release brings it
+#   unfixed   there is no fix
 # The vulnerability database is refreshed when that is possible; grype refuses one older than five days.
-sbom_findings() { # sbom_findings <directory with the SBOMs> [--fixable]
-  local directory="$1" fixable="${2:-}" waivers sbom
+sbom_findings() { # sbom_findings <directory with the SBOMs>
+  local directory="$1" waivers sbom
   waivers="$(pf_waivers grype | jq -Rn '[inputs]')" || return 1
   # The image has no /tmp that this user may write, and the download of the database needs one.
   mkdir -p "$root/.cache/grype" "$root/.cache/grype-tmp"
@@ -83,14 +88,15 @@ sbom_findings() { # sbom_findings <directory with the SBOMs> [--fixable]
       -e GRYPE_CHECK_FOR_APP_UPDATE=false -v "$root/.cache/grype-tmp:/tmp" \
       -v "$root/.cache/grype:/db" -v "$sbom:/sbom.json:ro" \
       "$(pf_image grype)" sbom:/sbom.json --output json >"$root/.cache/grype/result.json" || return 1
-    jq -r --arg image "$(basename "$sbom" .json)" --argjson waivers "$waivers" --arg fixable "$fixable" '
+    jq -r --arg image "$(basename "$sbom" .json)" --argjson waivers "$waivers" '
       .matches[]
       | select(.vulnerability.severity == "High" or .vulnerability.severity == "Critical")
-      | select($fixable == "" or .vulnerability.fix.state == "fixed")
       | ([.vulnerability.id] + [.relatedVulnerabilities[].id]) as $ids
       | select(any($ids[]; . as $id | $waivers | index($id)) | not)
       | [$image, .vulnerability.severity, .vulnerability.id, .artifact.name + "@" + .artifact.version,
-         "fix: " + (.vulnerability.fix.versions | join(" ") | if . == "" then "none" else . end)]
+         "fix: " + (.vulnerability.fix.versions | join(" ") | if . == "" then "none" else . end),
+         (if .vulnerability.fix.state != "fixed" then "unfixed"
+          elif .artifact.type | IN("deb", "python", "npm") then "update" else "embedded" end)]
       | join("  ")' "$root/.cache/grype/result.json" | sort -u
   done
 }

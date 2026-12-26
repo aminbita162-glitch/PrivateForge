@@ -7,8 +7,8 @@
 #            (default core), and one SBOM per image. Build first (scripts/up.sh or compose build)
 #   sign     signs images.json, the SBOMs and check_all.json (scripts/check_all.sh) with the key in
 #            DIR, on the machine of the owner, never in CI
-#   report   Critical and High findings of the SBOMs that have no waiver; with --fixable only those
-#            with a fix, and then one of them is an error (CI)
+#   report   Critical and High findings of the SBOMs that have no waiver; with --fixable (CI) one
+#            that an update of a package removes is an error, and the others are only counted
 # The password of the key comes from the terminal, or from COSIGN_PASSWORD in the tests.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
@@ -122,13 +122,21 @@ case "$command" in
     done < <(jq -r '"images.json", "check_all.json", .images[].sbom' "$release_dir/images.json")
     ;;
   report)
-    findings="$(sbom_findings "$release_dir/sbom" "${1:-}")"
-    if [[ -n "$findings" ]]; then printf '%s\n' "$findings"; fi
-    # A finding with a fix is removed by an update, so it is an error of the build.
-    if [[ "${1:-}" == --fixable ]]; then
-      if [[ -n "$findings" ]]; then exit 1; fi
-      echo "PASS: grype (HIGH/CRITICAL with a fix)"
+    findings="$(sbom_findings "$release_dir/sbom")"
+    if [[ "${1:-}" != --fixable ]]; then
+      if [[ -n "$findings" ]]; then printf '%s\n' "$findings"; fi
+      exit 0
     fi
+    # The others stop scripts/deploy.sh until the owner has decided; no commit can remove them.
+    awk -F'  ' 'NF && $6 != "update" { n[$1 "  " $4 "  " $6]++ }
+      END { for (key in n) print "grype: waits for a waiver: " key "  (" n[key] ")" }' <<<"$findings" | sort
+    updates="$(awk -F'  ' '$6 == "update"' <<<"$findings")"
+    if [[ -n "$updates" ]]; then
+      printf '%s\n' "$updates"
+      echo "FAIL: grype: an update removes these findings" >&2
+      exit 1
+    fi
+    echo "PASS: grype (HIGH/CRITICAL with an update)"
     ;;
   *) usage ;;
 esac
