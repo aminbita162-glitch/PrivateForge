@@ -2,6 +2,7 @@
 # Backup, escrow and restore drill with little data (Phase 16 D1 to D3, D8; G24 [D], G11; CI job
 # "restore-drill"). Real postgres and restic; also the failures: wrong escrow, a typing error, a
 # policy that nobody approved, a damaged repository. Everything is synthetic and removed at the end.
+# Between them the real way of an export: age, purge of everything, import (D4).
 # Usage: tests/net/restore_test.sh   (by scripts/net.sh restore-drill; no other "pf" stack may exist)
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
@@ -115,6 +116,28 @@ status restore_drill '.ok and .samples.conversations == 10 and .samples.messages
   fail "the drill left something behind"
 refuses "needs an empty installation" host scripts/backup/restore.sh
 echo "PASS: restore_test: restore drill"
+
+# -- export, purge, import ---------------------------------------------------------
+tool() { # tool <arguments>: pfctl with stdin and messages
+  compose run --rm -T --no-deps -v "$work:/exchange:ro" pfctl "$@"
+}
+granted() { # granted <kind> <phrase> <params>: id of an authorized operation
+  pfctl operations break-glass --kind "$1" --confirm "$2" --params "$3" | tail -n 1
+}
+compose run --rm -T --no-deps --entrypoint age-keygen pfctl </dev/null >"$work/identity" 2>/dev/null
+recipient="$(sed -n 's/^# public key: //p' "$work/identity")"
+operation="$(granted full_export "EXPORT EVERYTHING" "{\"recipient\":\"$recipient\"}")"
+tool export --operation "$operation" --recipient "$recipient" </dev/null >"$work/export.age" 2>/dev/null
+[[ "$(head -c 21 "$work/export.age")" == "age-encryption.org/v1" ]] || fail "the export is no age file"
+chmod 0755 "$work"
+operation="$(granted global_purge "PURGE EVERYTHING" "{}")"
+pfctl operations execute --kind global_purge --id "$operation" >/dev/null
+tool import --archive /exchange/export.age <"$work/identity" >"$work/import.out" 2>&1 || fail "import"
+grep -qF 'added conversations=13, documents=1, files=1, messages=26; already there nothing' \
+  "$work/import.out" || fail "the import found other numbers: $(cat "$work/import.out")"
+pfctl restore-check | tail -n 1 | jq -e '.conversations == 10 and .index_entries == 39' >/dev/null ||
+  fail "the imported content cannot be read"
+echo "PASS: restore_test: export, global purge and import"
 
 # -- policy and second copy ------------------------------------------------------
 mkdir "$work/disk"

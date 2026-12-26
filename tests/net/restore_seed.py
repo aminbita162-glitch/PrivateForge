@@ -81,7 +81,7 @@ async def conversation(host: Host, user: UserRecord, name: str) -> ConversationR
     return named
 
 
-async def file(host: Host, user: UserRecord) -> None:
+async def library(host: Host, user: UserRecord) -> None:
     vault = export_parts(host.engine, host.clock, host.keys, host.settings.files_dir).vault
     file_id, dek_id = new_id(), host.keys.active_global()
     key, digest, size = vault.write(file_id, dek_id, [b"synthetic document " * 5000])
@@ -101,8 +101,20 @@ async def file(host: Host, user: UserRecord) -> None:
         "scan_engine": "sandbox-only",
         "parse_status": "DONE",
     }
+    document_id = new_id()
+    title = await EncryptedText.seal(
+        host.keys, ColumnRef("documents", "title_enc", document_id, dek_id), "Roses"
+    )
+    document = {
+        "id": document_id,
+        "user_id": user.id,
+        "file_id": file_id,
+        "title_enc": title,
+        "status": "DONE",
+    }
     async with host.engine.begin() as conn:
         await conn.execute(insert(metadata.tables["files"]).values(values))
+        await conn.execute(insert(metadata.tables["documents"]).values(document))
 
 
 async def seed(names: Sequence[str]) -> None:
@@ -110,7 +122,7 @@ async def seed(names: Sequence[str]) -> None:
         first = await host.store.owner() is None
         if first:
             user = await owner(host)
-            await file(host, user)
+            await library(host, user)
         else:
             async with SqlAuthStore(host.engine, host.clock).begin() as tx:
                 found = await tx.user_by_email("owner@example.test")
