@@ -10,6 +10,11 @@ the checkout, as a user who may use the container engine. `PF_VPN_BIND_IP` must 
 | every 10 minutes | `scripts/alerts.sh` | Alerts for the owner (section 4) |
 | daily 03:10 | `scripts/rotate_logs.sh` | New log file for the egress gateway, 30 are kept (section 2) |
 | daily 03:20 | `docker compose --profile maintenance run --rm pfctl retention run` | Deletes old rows (section 3) |
+| daily 02:30 | `scripts/backup/backup.sh` | Encrypted snapshot of database and files (section 6) |
+| every 10 minutes | `scripts/backup/wal.sh` | The changes since then (section 6) |
+| daily 04:00, Linux | `scripts/worm_digest.sh` | Newest hash of both audit chains, append-only (section 7) |
+| weekly, Linux | `scripts/worm_digest.sh verify` | Compares the database with it (section 7) |
+| monthly, by hand | `scripts/restore_drill.sh --escrow <file>` | Proves that backups and escrow work (RB-04) |
 | every 5 minutes, FULL profile only | `scripts/ship_logs.sh` | Brings the logs to Loki (section 5) |
 
 cron (Linux), `crontab -e`:
@@ -19,6 +24,10 @@ PF_VPN_BIND_IP=<address>
 */10 * * * * cd <checkout> && scripts/alerts.sh >/dev/null
 10 3 * * * cd <checkout> && scripts/rotate_logs.sh
 20 3 * * * cd <checkout> && docker compose --profile maintenance run --rm pfctl retention run
+30 2 * * * cd <checkout> && scripts/backup/backup.sh
+*/10 * * * * cd <checkout> && scripts/backup/wal.sh >/dev/null
+0 4 * * * cd <checkout> && scripts/worm_digest.sh
+30 4 * * 0 cd <checkout> && scripts/worm_digest.sh verify
 ```
 
 launchd (macOS): one file per line of the table in `~/Library/LaunchAgents`, loaded with
@@ -112,13 +121,15 @@ scheduler of section 1 is missing or stopped.
 | `PROVIDER_AUTH` | The provider rejected the key within the last hour | RB-01 |
 | `BUDGET_80`, `BUDGET_100` | 80 % or 100 % of an hourly, daily or monthly cap | RB-11 |
 | `DISK_FULL` | More than 85 % of the disk with the volumes is used | RB-08 |
-| `BACKUP_FAILED` | The last backup failed or is older than 26 hours | `run/status/backup.json` (Phase 16) |
-| `RESTORE_DRILL_FAILED` | The last drill failed or is older than 35 days | `run/status/restore_drill.json` (Phase 16) |
+| `BACKUP_FAILED` | The last backup failed or is older than 26 hours | Run `scripts/backup/backup.sh` and read its output (section 6) |
+| `RESTORE_DRILL_FAILED` | The last drill failed or is older than 35 days | `reason` in `run/status/restore_drill.json`; RB-04 section 7 |
 | `AUDIT_CHAIN_MISMATCH` | A chain does not verify; the backend checks every 10 minutes | RB-12 |
 | `RECONCILIATION_MISMATCH` | Tunnels and audit rows differ | RB-07 section 5 |
 | `HONEYTOKEN_FAILED` | A decoy was found in an outgoing request | RB-02, then RB-11 |
 | `CIRCUIT_OPEN` | External sends are stopped | RB-11 |
 | `KEY_USES_HIGH` | A key was used for 80 % of its limit | RB-05: `pfctl keys rotate-dek` |
+| `OPERATION_WAITING` | A protected operation is requested or authorized | Not yours? Cancel it, then RB-02 |
+| `BREAK_GLASS` | Break-glass was used on the host | RB-10 section 4; was it you? |
 | `KEYS_CHANGED` | The keys were locked or unlocked since the last check, also by a restart | Was it you? |
 | `SOURCE_UNAVAILABLE` | Something could not be measured, or the backend does not answer | The detail names it |
 
@@ -152,3 +163,40 @@ scripts/ship_logs.sh
   `http://localhost:3000`. Docker Desktop has no route to container addresses (KG-049).
 - **No way out.** The networks are internal, and reports, update checks, news and plugin downloads
   are switched off (`tests/infra/test_observability_policy.py`, `tests/net/observe_test.sh`).
+
+## 6. Backup
+
+First setup, with the CORE stack up (Linux: as root):
+
+1. Set `PF_BACKUP_DIR` in `.env`: an absolute path, best on another disk.
+2. `scripts/backup/init.sh` makes the backup password, the restic repository and the policy, and
+   switches WAL archiving on. It can be repeated; what exists stays.
+3. Escrow, RB-10 section 2. Without it a lost disk is the loss of everything.
+4. `scripts/backup/backup.sh`, then the schedule of section 1, then one restore drill.
+
+- **Content.** One daily snapshot has a `pg_dump` (custom format), a base backup with verified
+  checksums, the archived WAL, all encrypted files, the policy and, with attended unlock, `kek.meta`.
+  `run/secrets` and the certificates are not in it (RB-04 section 1). Voice and embedding models are
+  downloads, and the numbers and logs of the FULL profile are not saved.
+- **Encryption.** restic encrypts with a password that has nothing to do with the KEK. Content is
+  encrypted by the application as well, so both secrets are needed to read it.
+- **Kept.** 14 daily, 8 weekly and 12 monthly snapshots; WAL copies 2 days. Another policy, or a
+  second copy (`offsite`), is a protected operation (RB-10 section 5). Without a valid approval
+  nothing is removed.
+- **3-2-1.** The volumes, the repository on another disk, and the second copy on a disk that is
+  somewhere else most of the time. Only this last one helps against fire, theft and ransomware.
+- **No network, no cache.** The containers of restic have no network. restic runs with `--no-cache`,
+  so nothing is left outside of the repository.
+- **Never from the application.** Backend and worker have neither the password nor the repository.
+- **Space.** WAL segments wait in the volume `pf_pg_backup` until the next daily backup. If that fails
+  for days, the volume grows: see `DISK_FULL`.
+- After a failed `scripts/backup/wal.sh` the alert `BACKUP_FAILED` stays until the next good
+  `scripts/backup/backup.sh`.
+
+## 7. External digest of the audit chains (Linux)
+
+`scripts/worm_digest.sh` appends one line a day to `/var/lib/pf-worm/heads.log`, a file that not even
+root can shorten without removing its attribute first. `scripts/worm_digest.sh verify` fails when a
+recorded row was changed or is gone without retention (RB-12). It runs as root and needs a file
+system with append-only files (ext4, XFS, Btrfs). Copy the file to another machine now and then:
+root on this host could still replace it.
