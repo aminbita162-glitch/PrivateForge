@@ -27,6 +27,9 @@ fi
 echo "fuzz: seed $seed"
 pf_container python none backend env PYTHONPATH=/work/backend /work/.cache/ci/venv/bin/python \
   /work/tests/fuzz/fuzz_parsers.py --examples "$examples" --seconds "$seconds" --seed "$seed"
-pf_container node none frontend env "PF_FUZZ_SECONDS=$seconds" "PF_FUZZ_SEED=$((seed + 1))" \
-  npx --no-install vitest run tests/sse-fuzz.test.ts
+if [[ "$1" == nightly ]]; then
+  # Its smoke test is a part of the frontend tests. Needs scripts/frontend.sh install.
+  pf_container node none frontend env "PF_FUZZ_SECONDS=$seconds" "PF_FUZZ_SEED=$seed" \
+    npx --no-install vitest run tests/sse-fuzz.test.ts
+fi
 echo "PASS: fuzz"

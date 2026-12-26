@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
 import pytest
+import structlog
 from fastapi import FastAPI
 from hypothesis import HealthCheck, settings
 
@@ -28,6 +29,12 @@ settings.register_profile(
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
 settings.load_profile("pf")
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _fresh_logging() -> None:
+    """Mutation runs start several sessions in one process; the output of the last one is closed."""
+    structlog.reset_defaults()
 
 
 @pytest.fixture(autouse=True)
