@@ -391,6 +391,7 @@ async def test_purge_removes_rows_keys_and_queues_the_bytes(desk: Desk) -> None:
     assert caught.value.status_code == 404
     await desk.chat.service.purge_conversation(USER, where, USER)
     assert status_of(await reading) == "CANCELLED"
+    assert len(desk.chat.service._parts.gateway._findings) == 0
     assert not desk.chat.store.rows
     assert not desk.chat.store.message_rows
     assert [job.kind for job in desk.queue.jobs.values()] == [JOB_PURGE]

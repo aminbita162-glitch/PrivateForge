@@ -206,3 +206,91 @@ async def test_the_gated_provider_sends_only_its_own_payload(chat: Chat) -> None
         StreamError(ErrorCode.PRIVACY_BLOCKED)
     ]
     assert chat.mock.calls == calls
+
+
+# -- answers are checked before the next question ----------------------------------
+
+
+class RecordingAnalyzer:
+    """The real engine; every text it reads, and whether it works."""
+
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+        self.broken = False
+        self._engine = PrivacyEngine(default_ruleset())
+
+    def analyze(
+        self, text: str, profile: Profile | None = None, watchlist: Sequence[WatchTerm] = ()
+    ) -> list[Span]:
+        self.texts.append(text)
+        if self.broken:
+            raise RuntimeError
+        return self._engine.analyze(text, profile, watchlist)
+
+
+def recorded(chat: Chat) -> RecordingAnalyzer:
+    analyzer = RecordingAnalyzer()
+    chat.service._parts.gateway.redactor = inline_redactor(analyzer)
+    return analyzer
+
+
+async def test_the_next_question_finds_its_history_checked(chat: Chat) -> None:
+    analyzer = recorded(chat)
+    chat.use(ListProvider(deltas("Ask ", "omid@example.org")))
+    conversation = await chat.conversation()
+    await chat.ask(conversation, "first")
+    await until(lambda: not chat.service._ahead and chat.idle())
+    # A question is read when it comes in and when it goes out, the answer once, after its end.
+    assert analyzer.texts == ["first", "first", "Ask omid@example.org"]
+    analyzer.texts.clear()
+    await chat.ask(conversation, "second")
+    await until(lambda: not chat.service._ahead and chat.idle())
+    assert analyzer.texts == ["second", "second"]
+    assert [turn.content for turn in chat.mock.payloads[-1].turns] == [
+        "first",
+        "Ask <EMAIL_1>",
+        "second",
+    ]
+
+
+async def test_an_answer_that_could_not_be_checked_ahead_stops_the_next_question(
+    chat: Chat,
+) -> None:
+    analyzer = recorded(chat)
+    provider = chat.use(ListProvider(deltas("Ask ", "omid@example.org"), pauses=[1]))
+    conversation = await chat.conversation()
+    source = await chat.open(conversation, "first")
+    analyzer.broken = True
+    reading = asyncio.create_task(read_all(source))
+    await chat.time.pass_time(1)
+    assert status_of(await reading) == "COMPLETED"
+    await until(lambda: not chat.service._ahead and chat.idle())
+    with pytest.raises(PrivacyError):
+        await chat.ask(conversation, "second")
+    assert provider.calls == 1
+    analyzer.broken = False
+    reading = asyncio.create_task(chat.ask(conversation, "second"))
+    await until(lambda: provider.calls == 2)
+    await chat.time.pass_time(1)
+    await reading
+    assert provider.payloads[-1].turns[1].content == "Ask <EMAIL_1>"
+
+
+async def test_the_end_of_a_conversation_ends_the_check(
+    chat: Chat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(origin: object, text: str) -> None:
+        started.set()
+        await release.wait()
+
+    monkeypatch.setattr(chat.service._parts.gateway, "learn", slow)
+    conversation = await chat.conversation()
+    await chat.ask(conversation)
+    await started.wait()
+    (task,) = chat.service._ahead.values()
+    await chat.service.delete_conversation(USER, conversation)
+    await until(task.done)
+    assert task.cancelled()
+    assert not chat.service._ahead

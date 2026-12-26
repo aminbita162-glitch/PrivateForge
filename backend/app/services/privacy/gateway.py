@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
@@ -23,6 +23,8 @@ from app.services.audit import Action, AuditEvent, AuditSink
 from app.services.privacy.approvals import ApprovalService, Binding
 from app.services.privacy.attestation import EgressRecord, EgressStatus
 from app.services.privacy.detectors.watchlist import WatchTerm
+from app.services.privacy.engine import Span
+from app.services.privacy.findings import Findings
 from app.services.privacy.pseudonyms import (
     PseudonymBook,
     PseudonymConflictError,
@@ -148,6 +150,8 @@ class PrivacyGateway:
         self.redactor = parts.redactor
         self.approvals = parts.approvals
         self.settings = parts.settings
+        #: Of this gateway only: a temporary chat has its own, which ends with it.
+        self._findings = Findings()
 
     def for_temporary_chat(
         self,
@@ -181,8 +185,13 @@ class PrivacyGateway:
             raise PolicyViolationError
         redactor = self.redactor
         watchlist = await self._watchlist(origin.user_id)
+        spans: list[Sequence[Span]] = []
         # One text at a time: the time limit of a call must not include a queue.
-        spans = [await redactor.spans(turn.content, watchlist) for turn in turns]
+        for turn in turns:
+            found = self._findings.get(origin.conversation_id, turn.content, watchlist)
+            if found is None:
+                found = await redactor.spans(turn.content, watchlist)
+            spans.append(found)
 
         def work(book: PseudonymBook) -> list[Turn]:
             return [
@@ -194,6 +203,9 @@ class PrivacyGateway:
             masked, book = await self._parts.pseudonyms.apply(origin.conversation_id, work)
         except PseudonymConflictError:
             raise PrivacyError from None
+        # Only now: this needed the key of the conversation, so it was not purged meanwhile.
+        for turn, found in zip(turns, spans, strict=True):
+            self._findings.keep(origin.conversation_id, turn.content, watchlist, found)
         if self._parts.shadow is not None:
             self._parts.shadow.submit(turns[-1].content, spans[-1])
         report = sum((report_of(found) for found in spans), Report())
@@ -206,6 +218,21 @@ class PrivacyGateway:
             book,
             images,
         )
+
+    async def learn(self, origin: Origin, text: str) -> None:
+        """Check a text that the next question will send, so that it does not wait for that.
+
+        Without a result nothing is lost: prepare() checks every text that is not known.
+        """
+        with suppress(PrivacyError):
+            watchlist = await self._watchlist(origin.user_id)
+            if self._findings.get(origin.conversation_id, text, watchlist) is None:
+                found = await self.redactor.spans(text, watchlist)
+                self._findings.keep(origin.conversation_id, text, watchlist, found)
+
+    def forget(self, conversation_id: uuid.UUID) -> None:
+        """Drop what is known about the texts of a deleted conversation."""
+        self._findings.forget(conversation_id)
 
     async def _watchlist(self, user_id: uuid.UUID) -> tuple[WatchTerm, ...]:
         """Without the terms nobody knows what to hide, so nothing is sent."""

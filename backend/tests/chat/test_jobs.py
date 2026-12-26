@@ -66,6 +66,9 @@ async def test_local_only_gets_answer_and_title_from_the_local_model(
     assert jobs.service.vault.title(jobs.store.rows[conversation]) == ANSWER
     assert server.systems == ["", TITLE.instruction]
     assert (jobs.mock.calls, jobs.privacy.egress.records) == (0, [])
+    # Nothing of it will leave, so nothing is prepared for that.
+    assert not jobs.service._ahead
+    assert len(jobs.service._parts.gateway._findings) == 0
 
 
 async def test_a_title_that_exists_is_kept(jobs: Chat, server: LocalServer) -> None:

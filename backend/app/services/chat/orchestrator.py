@@ -141,6 +141,11 @@ class LiveStream:
         self._consumer: asyncio.Task[Outcome] | None = None
         self._writer: asyncio.Task[None] | None = None
 
+    @property
+    def text(self) -> str:
+        """What was received so far."""
+        return "".join(self._texts)
+
     # -- clients -------------------------------------------------------------
 
     def subscribe(self, last_event_id: int) -> Subscription:

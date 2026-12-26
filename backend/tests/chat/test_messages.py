@@ -327,6 +327,7 @@ async def test_deleting_a_conversation_ends_its_stream(chat: Chat) -> None:
     await settle()
     await chat.service.delete_conversation(USER, conversation)
     assert (provider.active, status_of(await read_all(source))) == (0, "CANCELLED")
+    assert len(chat.service._parts.gateway._findings) == 0
     await until(chat.idle)
     message = chat.answer().id
     assert await refusal(chat.service.resume(USER, message, 0)) == (404, "NOT_FOUND")

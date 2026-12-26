@@ -91,7 +91,7 @@ from app.services.rag.retrieval import (
     ground,
     strip_sources,
 )
-from app.services.router.policy import LOCAL_ONLY, RoutingDecision
+from app.services.router.policy import LOCAL_ONLY, RoutingDecision, Target
 from app.services.usage.budget import BudgetRequest, BudgetService, Reservation
 
 MAX_STREAMS: Final = 4
@@ -267,6 +267,8 @@ class ChatService:
                 )
             )
         self._titles: set[asyncio.Task[None]] = set()
+        #: Answers that the redactor reads before the next question of their conversation.
+        self._ahead: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._live: dict[uuid.UUID, LiveStream] = {}
         self._tasks: set[asyncio.Task[None]] = set()
         self._slots = parts.slots
@@ -370,7 +372,23 @@ class ChatService:
         task.add_done_callback(self._tasks.discard)
         task.add_done_callback(lambda _: self._live.pop(job.message.id, None))
         task.add_done_callback(lambda _: self._start_title(job))
+        task.add_done_callback(lambda _: self._check_ahead(job, live.text))
         return client
+
+    def _check_ahead(self, job: StreamJob, answer: str) -> None:
+        """The answer is part of the next question; the redactor needs time for a long one."""
+        if self._closing or not answer or job.target == Target.LOCAL.value:
+            return
+        where = job.message.conversation_id
+        origin = Origin(where, job.user_id)
+        task = asyncio.create_task(self._parts.gateway.learn(origin, strip_sources(answer)))
+        self._ahead[where] = task
+
+        def done(_: asyncio.Task[None]) -> None:
+            if self._ahead.get(where) is task:
+                del self._ahead[where]
+
+        task.add_done_callback(done)
 
     def _start_title(self, job: StreamJob) -> None:
         if self._jobs is None or self._closing:
@@ -621,6 +639,9 @@ class ChatService:
                 Binding(prompt.answer_id, image.file_id, image.digest())
                 for image in question.images
             )
+        ahead = self._ahead.get(conversation.id)
+        if ahead is not None:
+            await asyncio.wait({ahead})
         origin = Origin(conversation.id, conversation.user_id)
         outgoing = await gateway.prepare(origin, decision, context.turns, fitted, images)
         return _Ready(
@@ -861,6 +882,14 @@ class ChatService:
         await self.conversations.record(user_id, conversation_id)
         await self._stop_streams(Outcome(Status.CANCELLED), conversation_id)
         await self.conversations.delete(user_id, conversation_id)
+        self._forget(conversation_id)
+
+    def _forget(self, conversation_id: uuid.UUID) -> None:
+        """Plain text of the conversation in the memory of this process."""
+        ahead = self._ahead.pop(conversation_id, None)
+        if ahead is not None:
+            ahead.cancel()
+        self._parts.gateway.forget(conversation_id)
         if self._jobs is not None:
             self._jobs.forget(conversation_id)
 
@@ -875,25 +904,23 @@ class ChatService:
             await self._stop_streams(Outcome(Status.CANCELLED), conversation_id)
         await self._parts.purger.purge(conversation_id, user_id=user_id, actor=actor)
         await self.conversations.unindex(conversation_id)
-        if self._jobs is not None:
-            self._jobs.forget(conversation_id)
+        self._forget(conversation_id)
 
     async def purge_everything(self, purge: Callable[[], Awaitable[list[uuid.UUID]]]) -> None:
         """Global purge (ADR-017): no answer may be written while the rows go."""
         await self._stop_streams(Outcome(Status.CANCELLED))
         for conversation_id in await purge():
             await self.conversations.unindex(conversation_id)
-            if self._jobs is not None:
-                self._jobs.forget(conversation_id)
+            self._forget(conversation_id)
 
     async def shutdown(self) -> None:
         """Store what was received so far; clients can resume after the restart."""
         self._closing = True
         await self._stop_streams(Outcome(Status.PARTIAL, ErrorCode.STREAM_INTERRUPTED.value))
-        titles = list(self._titles)
-        for task in titles:
+        background = [*self._titles, *self._ahead.values()]
+        for task in background:
             task.cancel()
-        await asyncio.gather(*titles, return_exceptions=True)
+        await asyncio.gather(*background, return_exceptions=True)
 
     async def _stop_streams(
         self, outcome: Outcome, conversation_id: uuid.UUID | None = None
