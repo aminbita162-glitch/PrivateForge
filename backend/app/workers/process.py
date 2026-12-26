@@ -102,7 +102,7 @@ class FileProcessor:
             await self._process(context, row, first_page)
         except (SQLAlchemyError, PrivacyError, ConnectionError, VaultUnavailableError) as exc:
             # The environment, not the file: try again later.
-            raise RetryableJobError from exc
+            raise RetryableJobError(type(exc).__name__) from exc
         except Exception:
             await context.files.set_parse(file_id, PARSE_PENDING, PARSE_ERROR)
             await context.files.set_scan(file_id, SCAN_PENDING, SCAN_ERROR)

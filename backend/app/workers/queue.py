@@ -60,6 +60,11 @@ class RetryableJobError(Exception):
     """A job failure that may succeed later; carries no user content."""
 
 
+def _cause(exc: Exception) -> str:
+    """The name of the error; a RetryableJobError holds the name of the one behind it."""
+    return str(exc) if isinstance(exc, RetryableJobError) and exc.args else type(exc).__name__
+
+
 #: Failures of the environment, not of the job.
 ENVIRONMENT_ERRORS: Final = (SQLAlchemyError, ConnectionError, VaultUnavailableError)
 
@@ -171,11 +176,9 @@ class WorkerLoop:
                 job.id,
                 attempts=job.attempts,
                 retry_at=self.clock.now() + timedelta(seconds=self._backoff(job.attempts)),
-                error=type(exc).__name__,
+                error=_cause(exc),
             )
-            log.warning(
-                "worker.job_retry", job=str(job.id), kind=job.kind, error=type(exc).__name__
-            )
+            log.warning("worker.job_retry", job=str(job.id), kind=job.kind, error=_cause(exc))
         except Exception as exc:  # noqa: BLE001 - fail-closed: handler failure => ERROR
             await self._crash(job, exc)
         else:
