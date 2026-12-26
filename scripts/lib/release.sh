@@ -76,11 +76,13 @@ verify_signature() {
 sbom_findings() { # sbom_findings <directory with the SBOMs> [--fixable]
   local directory="$1" fixable="${2:-}" waivers sbom
   waivers="$(pf_waivers grype | jq -Rn '[inputs]')" || return 1
-  mkdir -p "$root/.cache/grype"
+  # The image has no /tmp that this user may write, and the download of the database needs one.
+  mkdir -p "$root/.cache/grype" "$root/.cache/grype-tmp"
   for sbom in "$directory"/*.json; do
     docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRYPE_DB_CACHE_DIR=/db \
-      -e GRYPE_CHECK_FOR_APP_UPDATE=false -v "$root/.cache/grype:/db" -v "$sbom:/sbom.json:ro" \
-      "$(pf_image grype)" sbom:/sbom.json --quiet --output json >"$root/.cache/grype/result.json" || return 1
+      -e GRYPE_CHECK_FOR_APP_UPDATE=false -v "$root/.cache/grype-tmp:/tmp" \
+      -v "$root/.cache/grype:/db" -v "$sbom:/sbom.json:ro" \
+      "$(pf_image grype)" sbom:/sbom.json --output json >"$root/.cache/grype/result.json" || return 1
     jq -r --arg image "$(basename "$sbom" .json)" --argjson waivers "$waivers" --arg fixable "$fixable" '
       .matches[]
       | select(.vulnerability.severity == "High" or .vulnerability.severity == "Critical")
