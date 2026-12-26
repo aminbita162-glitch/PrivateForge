@@ -4,6 +4,7 @@ Fed to the backend container by tests/net/local_only_capture.sh:
     python - local    20 LOCAL_ONLY scenarios; every answer must come from the local model
     python - absent   the local model is gone: a clear error and nothing else (CH-5)
     python - control  one SENSITIVE message that must reach the external provider mock
+    python - session  only print the request headers of a new session (tests/chaos)
 All data is synthetic (R-069).
 """
 
@@ -438,6 +439,9 @@ MODES: Final[dict[str, Callable[[Api], None]]] = {
 
 
 def main() -> int:
+    if sys.argv[1] == "session":
+        say(json.dumps(asyncio.run(browser_headers())))
+        return 0
     try:
         MODES[sys.argv[1]](Api(asyncio.run(browser_headers())))
     except ScenarioError as exc:

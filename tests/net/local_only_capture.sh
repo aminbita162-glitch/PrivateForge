@@ -15,6 +15,8 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 # shellcheck source=scripts/lib/stack.sh
 source "$root/scripts/lib/stack.sh"
+# shellcheck source=tests/net/mock_provider.sh
+source "$root/tests/net/mock_provider.sh"
 
 require_linux=0
 if [[ "${1:-}" == --require-linux ]]; then
@@ -118,19 +120,7 @@ fi
 claim_stack
 render_run_files
 
-# Throwaway certificate for api.openai.com and a synthetic key; both only for this stack.
-rm -rf "$state"
-mkdir -p "$state/ca" "$state/tls"
-openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 -subj "/CN=synthetic test CA" \
-  -keyout "$work/ca.key" -out "$state/ca/ca.pem" 2>/dev/null
-openssl req -newkey rsa:2048 -nodes -subj "/CN=api.openai.com" \
-  -keyout "$state/tls/server.key" -out "$work/server.csr" 2>/dev/null
-printf 'subjectAltName = DNS:api.openai.com\nbasicConstraints = critical, CA:FALSE\n' >"$work/server.ext"
-openssl x509 -req -in "$work/server.csr" -CA "$state/ca/ca.pem" -CAkey "$work/ca.key" \
-  -CAcreateserial -days 2 -sha256 -extfile "$work/server.ext" -out "$state/tls/server.crt" 2>/dev/null
-printf 'synthetic-%s\n' "$(openssl rand -hex 12)" >"$state/openai_api_key"
-chmod 0755 "$state" "$state/ca" "$state/tls"
-chmod 0444 "$state/ca/ca.pem" "$state/tls/server.crt" "$state/tls/server.key" "$state/openai_api_key"
+mock_provider_files "$state" "$work"
 
 # The bind mount of the worker; the engine would create a missing directory as root.
 mkdir -p .cache/models/embedding

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CI job "net" steps (Phase 3 D6), identical locally (scripts/ci_local.sh) and in CI.
-# Usage: scripts/net.sh tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only|restore-drill
+# Usage: scripts/net.sh tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only|restore-drill|chaos
 #   tools   host tools present (CI runner: missing htpasswd/nft are installed with apt)
 #   lint    docker compose config (hermetic env), negative control, policy tests
 #   up      secrets/certs (via sudo on Linux when needed) then scripts/up.sh
@@ -18,6 +18,7 @@
 #   local-only  tests/net/local_only_capture.sh on a stack of its own (CI job "local-only")
 #   restore-drill  tests/net/restore_test.sh: backup, escrow and restore with little data on a
 #           stack of its own (CI job "restore-drill", Phase 16 D3)
+#   chaos   tests/chaos/chaos_test.sh: CH-1 to CH-11 on a stack of its own (CI job "chaos", Phase 17 D2)
 #   down    docker compose down -v (only a stack this checkout started) and nft cleanup
 # Safety: a "pf" stack, or "pf" volumes, from another checkout are never touched.
 set -euo pipefail
@@ -163,6 +164,9 @@ case "$cmd" in
   restore-drill)
     tests/net/restore_test.sh
     ;;
+  chaos)
+    tests/chaos/chaos_test.sh
+    ;;
   smoke)
     tests/net/smoke_test.sh
     ;;
@@ -296,7 +300,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only|restore-drill" >&2
+    echo "usage: $0 tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only|restore-drill|chaos" >&2
     exit 2
     ;;
 esac

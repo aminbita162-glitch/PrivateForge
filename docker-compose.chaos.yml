@@ -1,0 +1,22 @@
+# Chaos overlay (Phase 17 D2), on top of docker-compose.local-only.yml, used by
+# tests/chaos/chaos_test.sh: the files volume is small and in memory, so that the suite can fill it
+# without filling the disk of the host. The embedding model is the fake one, so that a real one in
+# .cache/models does not keep the worker busy: the result is the same on every host.
+name: pf
+
+services:
+  backend:
+    environment:
+      PF_EMBEDDING_MODEL: fake-1024
+  worker:
+    environment:
+      PF_ENV: test
+      PF_EMBEDDING_MODEL: fake-1024
+
+volumes:
+  files_data:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=8m,uid=10001,gid=10100,mode=2770
