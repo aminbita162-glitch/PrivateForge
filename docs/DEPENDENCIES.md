@@ -162,6 +162,7 @@ Licences from the upstream repository licence metadata or the Debian copyright f
 | prom/prometheus | v3.17.0 (release 2026-12-11) | numbers over time, FULL profile (Phase 15 D2) | Apache-2.0 | 15 |
 | grafana/loki | 3.7.11 (built 2026-11-27) | logs over time, FULL profile (Phase 15 D2) | AGPL-3.0 (separate container service, R-071, KG-049) | 15 |
 | grafana/grafana | 13.4.1 (security release, R-070) | dashboard, FULL profile (Phase 15 D2) | AGPL-3.0 (separate container service, R-071, KG-049) | 15 |
+| restic/restic | 0.20.0 (release 2026-11-19) | encrypted backup repository, one-off containers without a network (B5, Phase 16 D1) | BSD-2-Clause | 16 |
 | python | 3.12.16-slim-trixie (Phase 2 pin) | base of the backend, worker and voice images | PSF-2.0 | 3 |
 
 ## Debian packages in own images (Phase 3, KG-007)

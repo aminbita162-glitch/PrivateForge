@@ -1,0 +1,37 @@
+# Restore drill (Phase 16 D3), used only by scripts/restore_drill.sh as the compose project
+# "pfdrill": volumes, secrets, certificates and network of its own beside a running stack. Only
+# postgres, pfctl and the backend are started, and nothing has a way out.
+services:
+  postgres:
+    volumes:
+      - ./run/drill/certs/postgres:/certs:ro
+
+  pfctl:
+    image: pf-backend:local
+    volumes:
+      - ./run/drill/certs/postgres:/certs/postgres:ro
+
+  backend:
+    networks: !override
+      - net_data
+    volumes:
+      - ./run/drill/certs/postgres:/certs/postgres:ro
+
+networks:
+  net_data:
+    driver_opts:
+      com.docker.network.bridge.name: br-pfd-data
+
+secrets:
+  openai_api_key:
+    file: ./run/drill/secrets/openai_api_key
+  kek_keyfile:
+    file: ./run/drill/secrets/kek_keyfile
+  db_password:
+    file: ./run/drill/secrets/db_password
+  egress_proxy_auth:
+    file: ./run/drill/secrets/egress_proxy_auth
+  pepper:
+    file: ./run/drill/secrets/pepper
+  restic_password:
+    file: ./run/drill/secrets/restic_password

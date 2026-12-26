@@ -17,3 +17,4 @@ ollama        ollama/ollama:0.40.22                sha256:d7edb5650ebf7affccf385
 prometheus    prom/prometheus:v3.17.0              sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c  2026-12-25  Numbers over time, FULL profile (Phase 15 D2); runs as 65534:65534
 loki          grafana/loki:3.7.11                  sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e  2026-12-25  Logs over time, FULL profile (Phase 15 D2); runs as 10001:10001
 grafana       grafana/grafana:13.4.1               sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7  2026-12-25  Dashboard of both, FULL profile (Phase 15 D2); security release; runs as 472:472
+restic        restic/restic:0.20.0                 sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a  2026-12-26  Encrypted backup repository, one-off containers without a network (Phase 16 D1); runs as 999:10100

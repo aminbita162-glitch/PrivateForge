@@ -133,6 +133,8 @@ services:
       - db_password
     volumes:
       - ./run/certs/postgres:/certs/postgres:ro
+      # Export, import and the check after a restore read files (Phase 16).
+      - files_data:/var/lib/pf/files
     tmpfs:
       - /tmp
     networks:
@@ -200,7 +202,11 @@ services:
       - db_password
     volumes:
       - pg_data:/var/lib/postgresql/data
+      # Staging area of the backup: dump, base backup and WAL (Phase 16 D1). The home directory
+      # of the database user, so that a new volume belongs to that user.
+      - pg_backup:/var/lib/postgresql
       - ./infra/postgres/entrypoint.sh:/pf/entrypoint.sh:ro
+      - ./infra/postgres/backup.sh:/pf/backup.sh:ro
       - ./infra/postgres/pg_hba.conf:/pf/pg_hba.conf:ro
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
       - ./infra/postgres/init_roles.sh:/docker-entrypoint-initdb.d/20-init-roles.sh:ro
@@ -516,6 +522,7 @@ networks:
 
 volumes:
   pg_data:
+  pg_backup:
   ollama_models:
   squid_logs:
   prometheus_data:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CI job "net" steps (Phase 3 D6), identical locally (scripts/ci_local.sh) and in CI.
-# Usage: scripts/net.sh tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only
+# Usage: scripts/net.sh tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only|restore-drill
 #   tools   host tools present (CI runner: missing htpasswd/nft are installed with apt)
 #   lint    docker compose config (hermetic env), negative control, policy tests
 #   up      secrets/certs (via sudo on Linux when needed) then scripts/up.sh
@@ -16,6 +16,8 @@
 #           created for the migration cycle and the crypto, auth and chat suites
 #   logs    collect squid/unbound logs into .cache/ci/net-logs; kept only if secret-free
 #   local-only  tests/net/local_only_capture.sh on a stack of its own (CI job "local-only")
+#   restore-drill  tests/net/restore_test.sh: backup, escrow and restore with little data on a
+#           stack of its own (CI job "restore-drill", Phase 16 D3)
 #   down    docker compose down -v (only a stack this checkout started) and nft cleanup
 # Safety: a "pf" stack, or "pf" volumes, from another checkout are never touched.
 set -euo pipefail
@@ -33,6 +35,7 @@ marker="$pf_marker"
 config="$root/.cache/ci/compose-config.json"
 full_config="$root/.cache/ci/compose-config-full.json"
 voice_config="$root/.cache/ci/compose-config-voice.json"
+backup_config="$root/.cache/ci/compose-config-backup.json"
 logs="$root/.cache/ci/net-logs"
 linux=0
 [[ "$(uname -s)" == Linux ]] && linux=1
@@ -90,9 +93,12 @@ case "$cmd" in
     compose_hermetic --profile core config --format json >"$config"
     compose_hermetic --profile full config --format json >"$full_config"
     compose_hermetic --profile core --profile voice config --format json >"$voice_config"
+    compose_hermetic -f docker-compose.yml -f docker-compose.backup.yml --profile core \
+      --profile maintenance config --format json >"$backup_config"
     pf_container python none . env PF_COMPOSE_CONFIG=/work/.cache/ci/compose-config.json \
       PF_COMPOSE_FULL_CONFIG=/work/.cache/ci/compose-config-full.json \
       PF_COMPOSE_VOICE_CONFIG=/work/.cache/ci/compose-config-voice.json \
+      PF_COMPOSE_BACKUP_CONFIG=/work/.cache/ci/compose-config-backup.json \
       "PF_COMPOSE_HOST_ROOT=$root" PYTHONPATH=/work/backend /work/.cache/ci/venv/bin/python -m pytest \
       -c tests/pytest.ini --rootdir tests tests/infra tests/net tests/contract
     ;;
@@ -153,6 +159,9 @@ case "$cmd" in
     else
       tests/net/local_only_capture.sh
     fi
+    ;;
+  restore-drill)
+    tests/net/restore_test.sh
     ;;
   smoke)
     tests/net/smoke_test.sh
@@ -287,7 +296,7 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "usage: $0 tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only" >&2
+    echo "usage: $0 tools|lint|up|voice|nft|egress|smoke|observe|db|logs|down|local-only|restore-drill" >&2
     exit 2
     ;;
 esac

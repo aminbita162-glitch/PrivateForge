@@ -1,0 +1,60 @@
+# Backup overlay (Phase 16 D1, D3), used only by scripts/backup/*.sh and scripts/restore_drill.sh:
+# one-off containers of the profile "maintenance", without a network. The repository is a directory
+# of the host (PF_BACKUP_DIR). Everything that is saved comes from volumes: Docker Desktop answers
+# restic with an input/output error when it reads a directory of the host. restic keeps no cache outside of it (--no-cache in the scripts).
+name: pf
+
+x-restic: &restic
+  image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+  profiles: ["maintenance"]
+  network_mode: none
+  read_only: true
+  restart: "no"
+  mem_limit: 1g
+  cpus: 2.0
+  pids_limit: 128
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  environment:
+    HOME: /tmp
+    RESTIC_REPOSITORY: /repo
+    RESTIC_PASSWORD_FILE: /run/secrets/restic_password
+  secrets:
+    - restic_password
+  tmpfs:
+    - /tmp
+
+services:
+  # Reads the staging area of the database and, through the shared group, the encrypted files.
+  backup:
+    <<: *restic
+    user: "999:10100"
+    volumes:
+      - pg_backup:/backup/postgres:ro
+      - files_data:/backup/files:ro
+      - ${PF_BACKUP_DIR:-./run/backup-repository}:/repo
+
+  # Writes both volumes with their owners, so it is root with four capabilities.
+  restore:
+    <<: *restic
+    user: "0:0"
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      # Keeps the setgid bit of the files volume, which the backend and the worker share.
+      - FSETID
+    # The parent of both volumes, because its owner is restored as well.
+    tmpfs:
+      - /tmp
+      - /backup
+    volumes:
+      - pg_backup:/backup/postgres
+      - files_data:/backup/files
+      - ${PF_BACKUP_DIR:-./run/backup-repository}:/repo:ro
+
+secrets:
+  restic_password:
+    file: ./run/secrets/restic_password

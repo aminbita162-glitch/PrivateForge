@@ -112,6 +112,10 @@ run_step e2e-down scripts/e2e.sh down
 run_step local-only-tools scripts/net.sh tools
 run_step local-only-capture scripts/net.sh local-only
 
+# job: restore-drill
+run_step restore-drill-tools scripts/net.sh tools
+run_step restore-drill-test scripts/net.sh restore-drill
+
 if [[ ${#failed[@]} -ne 0 ]]; then
   echo "ci_local: FAIL (${failed[*]})"
   exit 1
