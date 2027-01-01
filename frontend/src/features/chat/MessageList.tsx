@@ -124,6 +124,11 @@ export function MessageList({
             ) : (
               <Markdown source={message.content} />
             )}
+            {message.attachments > 0 && (
+              <p className="hint" data-testid="attached">
+                {t("files.attached", { number: message.attachments })}
+              </p>
+            )}
             {message.role === "user" && !isEditing && !busy && (
               <button
                 type="button"

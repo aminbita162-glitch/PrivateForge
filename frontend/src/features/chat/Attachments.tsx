@@ -32,6 +32,7 @@ export function Attachments({ items, mode, onMode, onRemove }: AttachmentsProps)
   const modes = allowedModes(items);
   return (
     <div className="attachments">
+      <p>{t("files.attached", { number: items.length })}</p>
       <ul aria-label={t("files.title")} aria-live="polite">
         {items.map((item) => (
           <li key={item.key} className="file-chip" data-state={item.state}>

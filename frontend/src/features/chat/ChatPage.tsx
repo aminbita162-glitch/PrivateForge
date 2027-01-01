@@ -1,7 +1,7 @@
 /** Chat page (Phase 8 D3): sidebar + model picker + composer + streaming
  * message list with stop, regenerate, edit and branch navigation. */
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type JSX } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type JSX } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import * as api from "../../lib/api/endpoints.js";
@@ -110,6 +110,19 @@ export function ChatPage(): JSX.Element {
   });
   const conversation = isTemporary ? temporary.data : listed;
   const gone = tree.error instanceof ApiError && tree.error.status === 404;
+
+  // Opened with messages from before: it goes on where it ended (Phase 18 C).
+  const opened = useRef<string | null>(null);
+  const [resumedId, setResumedId] = useState<string | null>(null);
+  const stored = tree.data?.messages.length;
+  useEffect(() => {
+    if (conversationId === null) {
+      opened.current = null;
+    } else if (stored !== undefined && opened.current !== conversationId) {
+      opened.current = conversationId;
+      setResumedId(stored > 0 ? conversationId : null);
+    }
+  }, [conversationId, stored]);
   const projects = useProjects();
 
   const [draft, setDraft] = useState("");
@@ -133,6 +146,8 @@ export function ChatPage(): JSX.Element {
     if (conversationId === null || busy) {
       return;
     }
+    // A question that is faster than the first answer of the tree is not one from before.
+    opened.current = conversationId;
     const messageId = await stream.start(conversationId, body, () => void invalidateTree());
     await invalidateTree();
     stream.settle(messageId);
@@ -299,6 +314,11 @@ export function ChatPage(): JSX.Element {
             {t("temporary.explain")}
           </p>
         )}
+        {conversationId !== null && resumedId === conversationId && !isTemporary && !gone && (
+          <p className="resumed-note" role="status" data-testid="resumed-note">
+            {t("chat.resumed")}
+          </p>
+        )}
         {purging && conversation !== undefined && !isTemporary && (
           <section className="purge" aria-label={t("purge.open")}>
             <p>{t("purge.explain")}</p>
@@ -339,84 +359,86 @@ export function ChatPage(): JSX.Element {
             {t("chat.streamError", { code: stream.state.errorCode })}
           </p>
         )}
-        {attachments.items.length > 0 && (
-          <Attachments
-            items={attachments.items}
-            mode={imageMode}
-            onMode={setImageMode}
-            onRemove={attachments.remove}
-          />
-        )}
-        {conversationId !== null && !gone && (
-          <form
-            className="composer"
-            onSubmit={onSubmit}
-            onDragOver={(event) => {
-              event.preventDefault();
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              attachments.add(event.dataTransfer.files);
-            }}
-          >
-            <label className="file-picker secondary">
-              {t("files.attach")}
-              <input
-                type="file"
-                className="sr-only"
-                multiple
-                accept={ACCEPTED}
+        <div className="composer-dock">
+          {attachments.items.length > 0 && (
+            <Attachments
+              items={attachments.items}
+              mode={imageMode}
+              onMode={setImageMode}
+              onRemove={attachments.remove}
+            />
+          )}
+          {conversationId !== null && !gone && (
+            <form
+              className="composer"
+              onSubmit={onSubmit}
+              onDragOver={(event) => {
+                event.preventDefault();
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                attachments.add(event.dataTransfer.files);
+              }}
+            >
+              <label className="file-picker secondary">
+                {t("files.attach")}
+                <input
+                  type="file"
+                  className="sr-only"
+                  multiple
+                  accept={ACCEPTED}
+                  onChange={(event) => {
+                    attachments.add(event.target.files ?? []);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              <textarea
+                dir="auto"
+                value={draft}
+                placeholder={t("chat.composer")}
+                aria-label={t("chat.composerA11y")}
                 onChange={(event) => {
-                  attachments.add(event.target.files ?? []);
-                  event.target.value = "";
+                  setDraft(event.target.value);
+                }}
+                onPaste={(event) => {
+                  if (event.clipboardData.files.length > 0) {
+                    event.preventDefault();
+                    attachments.add(event.clipboardData.files);
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void send();
+                  }
                 }}
               />
-            </label>
-            <textarea
-              dir="auto"
-              value={draft}
-              placeholder={t("chat.composer")}
-              aria-label={t("chat.composerA11y")}
-              onChange={(event) => {
-                setDraft(event.target.value);
-              }}
-              onPaste={(event) => {
-                if (event.clipboardData.files.length > 0) {
-                  event.preventDefault();
-                  attachments.add(event.clipboardData.files);
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  void send();
-                }
-              }}
-            />
-            <DictationButton key={conversationId} onText={onDictated} />
-            {lastMessage !== undefined && !busy && (
-              <button
-                type="button"
-                className="secondary"
-                aria-expanded={previewing}
-                onClick={() => {
-                  setPreviewing(!previewing);
-                }}
-              >
-                {t("privacy.preview")}
-              </button>
-            )}
-            {busy ? (
-              <button type="button" className="secondary" onClick={stop}>
-                {t("chat.stop")}
-              </button>
-            ) : (
-              <button type="submit" className="primary" disabled={!filesReady}>
-                {t("chat.send")}
-              </button>
-            )}
-          </form>
-        )}
+              <DictationButton key={conversationId} onText={onDictated} />
+              {lastMessage !== undefined && !busy && (
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-expanded={previewing}
+                  onClick={() => {
+                    setPreviewing(!previewing);
+                  }}
+                >
+                  {t("privacy.preview")}
+                </button>
+              )}
+              {busy ? (
+                <button type="button" className="secondary" onClick={stop}>
+                  {t("chat.stop")}
+                </button>
+              ) : (
+                <button type="submit" className="primary" disabled={!filesReady}>
+                  {t("chat.send")}
+                </button>
+              )}
+            </form>
+          )}
+        </div>
       </main>
       {previewing && lastMessage !== undefined && !busy && (
         <PreviewDrawer
