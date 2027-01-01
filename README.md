@@ -77,6 +77,39 @@ checks and linters. It must never be bypassed.
 
 Copyright (c) Amin Azimi. All rights reserved.
 
+## Daily start
+
+```
+scripts/start.sh
+```
+
+The script checks that Docker is running, builds the frontend when `frontend/dist` is missing or older than
+its sources, creates secrets and certificates when there are none, starts the CORE stack
+(`docker compose --profile core up -d --wait` through `scripts/up.sh`), applies database migrations and starts
+the local model server. At the end it prints the address, https://127.0.0.1, and the command that stops the
+stack. All data stays when it stops.
+
+- **Model**: the newest installed local model answers, unless the profile `Local` is enabled already. The script
+  downloads none. Install one with `PF_VPN_BIND_IP=127.0.0.1 scripts/fetch_models.sh --local-model <name>`, then
+  run the script again.
+- **First start**: the script prints the commands that create the keys and the owner account.
+- **Dictation** needs the voice services as well (`docs/runbooks/rb-13-voice-failure.md` section 1).
+
+## Phase 18 - Daily Use Foundation
+
+- **One-command startup**: `scripts/start.sh`, see above. Conversations without a chosen model use the profile
+  `Fast`, or the local model while `Fast` is disabled, which is the default.
+- **Dashboard** (`/dashboard`): mode of new conversations (LOCAL_ONLY or Privacy Gateway), active model, whether
+  the backend answers, and buttons for the chat and, once there are files, for the gallery (`/files`).
+- **Conversation persistence**: every conversation is saved encrypted while it is written. Opening one again
+  shows its messages and a note that it was resumed, and the next question is sent with that context. Temporary
+  chats are never saved.
+- **File attachment**: files and images are attached in the chat and stored in the encrypted file storage. The
+  composer shows their state, and the question shows how many were attached.
+- **Voice input**: hold the microphone button, speak, let go. The local speech-to-text service writes the text
+  into the input field, where it can be changed before it is sent. With the keyboard, one press starts and the
+  next one stops.
+
 ## Running the stack (CORE profile)
 
 Only caddy publishes a port: `${PF_VPN_BIND_IP}:443`. The backend reaches the

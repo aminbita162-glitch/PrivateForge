@@ -258,3 +258,8 @@ What each phase has built. An empty note means that nothing is open.
 | D8 owner verification pack | 17 | docs/OWNER_VERIFICATION.md | scripts/check_docs.py | |
 | D9 release candidate | 17 | VERSION, CHANGELOG.md | scripts/check_docs.py | v1.0.0 is the act of the owner |
 | D10, G30 documentation and licenses | 17 | scripts/check_docs.{sh,py}, scripts/deps_report.sh | CI docs, traces; nightly.yml job reports | |
+| A one-command startup, local model as the default | 18 | scripts/start.sh, backend/app/services/providers/registry.py (default_profile) | tests/infra/test_scripts.sh, backend/tests/chat/test_messages.py | model: OD-2; KG-056 |
+| B dashboard and gallery | 18 | frontend/src/features/dashboard/, features/library/FilesPage.tsx, GET /files, GET /models (active_id) | frontend/tests/dashboard.test.tsx, backend/tests/files/test_service.py, tests/chat/test_files_sql.py, e2e 16-daily-use | |
+| C resumed conversations | 18 | frontend/src/features/chat/ChatPage.tsx | e2e 16-daily-use | |
+| D mark of attached files | 18 | frontend/src/features/chat/{Attachments,MessageList}.tsx, app/services/chat/conversations.py | frontend/tests/dashboard.test.tsx, backend/tests/chat_api/test_temporary_routes.py, e2e 11-files, 16-daily-use | |
+| E dictation while the button is pressed | 18 | frontend/src/features/chat/DictationButton.tsx | e2e 13-voice | |
