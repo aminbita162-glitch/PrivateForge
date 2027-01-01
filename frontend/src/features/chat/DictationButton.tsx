@@ -1,4 +1,5 @@
-/** Microphone button (Phase 14 D4): a click switches it on and off, holding it is push-to-talk. */
+/** Microphone button (Phase 14 D4, Phase 18 E): it records while it is pressed. Keyboard and
+ * assistive technology cannot hold it, so their click switches it on and off. */
 
 import { useRef, type JSX } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,20 +7,25 @@ import { usePrefs } from "../../app/stores.js";
 import { useDictation } from "../../hooks/useDictation.js";
 import { errorText } from "../../lib/errors.js";
 
-/** A press that lasts longer ends the recording when it is let go. */
-const HOLD_MS = 500;
+function MicrophoneIcon(): JSX.Element {
+  return (
+    <svg className="microphone" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15z" />
+      <path d="M18 11.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9z" />
+    </svg>
+  );
+}
 
 export function DictationButton({ onText }: { onText: (text: string) => void }): JSX.Element {
   const { t } = useTranslation();
   const language = usePrefs((state) => state.prefs.dictationLanguage);
   const { state, error, start, finish } = useDictation(language, onText);
-  /** Time of the press that started the recording. */
-  const pressed = useRef<number | null>(null);
+  /** The pointer that started the recording is still down. */
+  const pressed = useRef(false);
 
   const release = (): void => {
-    const since = pressed.current;
-    pressed.current = null;
-    if (since !== null && performance.now() - since >= HOLD_MS) {
+    if (pressed.current) {
+      pressed.current = false;
       finish();
     }
   };
@@ -43,7 +49,7 @@ export function DictationButton({ onText }: { onText: (text: string) => void }):
             return;
           }
           event.currentTarget.setPointerCapture(event.pointerId);
-          pressed.current = performance.now();
+          pressed.current = true;
           start();
         }}
         onPointerUp={release}
@@ -55,6 +61,7 @@ export function DictationButton({ onText }: { onText: (text: string) => void }):
           }
         }}
       >
+        <MicrophoneIcon />
         {t(
           state === "recording"
             ? "voice.stopDictation"

@@ -883,3 +883,102 @@ select.badge {
 .series-5 {
   fill: #4c8ca8;
 }
+
+.dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.library-page .dashboard-card {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.library-page .dashboard-card h2 {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.dashboard-card .value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gallery-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.gallery-item img {
+  width: 100%;
+  height: 9rem;
+  object-fit: contain;
+}
+
+.gallery-item .name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.resumed-note {
+  margin: 0.4rem 1rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--ok);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+/* Composer, microphone and attached files stay in view while the page scrolls. */
+.composer-dock {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+}
+
+.composer-dock .attachments {
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.dictation button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-color: var(--accent);
+}
+
+.microphone {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+  fill: currentcolor;
+}
+
+@media (max-width: 48rem) {
+  .composer {
+    flex-wrap: wrap;
+  }
+
+  .composer textarea {
+    flex-basis: 100%;
+  }
+}

@@ -25,6 +25,12 @@ function watch(page: Page): Array<{ url: string; type: string }> {
   return seen;
 }
 
+/** Presses the button and keeps it down. */
+async function press(page: Page): Promise<void> {
+  await page.getByTestId(DICTATION).hover();
+  await page.mouse.down();
+}
+
 /** Records for about a second; the fake microphone beeps once a second. */
 async function recordForASecond(page: Page): Promise<void> {
   const started = Date.now();
@@ -42,11 +48,11 @@ test("dictated words land in the composer, masked and ready to edit", async ({ p
   const composer = page.locator(".composer textarea");
   const button = page.getByTestId(DICTATION);
   await composer.fill("Before:");
-  await button.click();
+  await press(page);
   await expect(button).toHaveAttribute("data-state", "recording");
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await recordForASecond(page);
-  await button.click();
+  await page.mouse.up();
   await expect(composer).toHaveValue(/^Before: Dictated words with the key \[SECRET:[^\]]+\] end\.$/);
   await expect(button).toHaveAttribute("data-state", "idle");
   expect(await page.content()).not.toContain("ghp_");
@@ -63,12 +69,11 @@ test("dictated words land in the composer, masked and ready to edit", async ({ p
   await expect(page.locator(".message.user")).toContainText("edited by hand");
 });
 
-test("holding the button is push-to-talk", async ({ page }) => {
-  const button = page.getByTestId(DICTATION);
-  await button.hover();
-  await page.mouse.down();
-  await expect(button).toHaveAttribute("data-state", "recording");
+test("letting go beside the button ends the recording as well", async ({ page }) => {
+  await press(page);
+  await expect(page.getByTestId(DICTATION)).toHaveAttribute("data-state", "recording");
   await recordForASecond(page);
+  await page.mouse.move(5, 5);
   await page.mouse.up();
   await expect(page.locator(".composer textarea")).toHaveValue(SPOKEN);
 });
@@ -85,7 +90,7 @@ test("the keyboard switches dictation on and off", async ({ page }) => {
 
 test("leaving the page forgets the recording", async ({ page }) => {
   const seen = watch(page);
-  await page.getByTestId(DICTATION).click();
+  await press(page);
   await expect(page.getByTestId(DICTATION)).toHaveAttribute("data-state", "recording");
   await recordForASecond(page);
   await page.goto("/settings");
@@ -149,7 +154,7 @@ test("a refused microphone is explained", async ({ page }) => {
     navigator.mediaDevices.getUserMedia = () =>
       Promise.reject(new DOMException("denied", "NotAllowedError"));
   });
-  await page.getByTestId(DICTATION).click();
+  await press(page);
   await expect(page.locator(".dictation [role=alert]")).toContainText("permission");
   await expect(page.getByTestId(DICTATION)).toHaveAttribute("data-state", "idle");
 });
