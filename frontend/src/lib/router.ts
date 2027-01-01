@@ -5,9 +5,11 @@ export type Route =
   | { name: "login" }
   | { name: "enroll" }
   | { name: "password" }
+  | { name: "dashboard" }
   | { name: "chat"; conversationId: string | null }
   | { name: "projects" }
   | { name: "documents" }
+  | { name: "files" }
   | { name: "memory" }
   | { name: "settings" }
   | { name: "usage" }
@@ -25,6 +27,12 @@ export function routeFromPath(
   }
   if (pathname === "/password") {
     return { name: "password" };
+  }
+  if (pathname === "/dashboard") {
+    return { name: "dashboard" };
+  }
+  if (pathname === "/files") {
+    return { name: "files" };
   }
   if (pathname === "/projects") {
     return { name: "projects" };
@@ -65,6 +73,10 @@ export function pathForRoute(route: Route): string {
       return "/enroll";
     case "password":
       return "/password";
+    case "dashboard":
+      return "/dashboard";
+    case "files":
+      return "/files";
     case "projects":
       return "/projects";
     case "documents":

@@ -15,6 +15,7 @@ import type {
   ExecuteBody,
   ExecuteReply,
   FileReply,
+  FilesReply,
   LoginReply,
   MeReply,
   MemoryItem,
@@ -114,6 +115,11 @@ export function sessions(): Promise<SessionsReply> {
 
 export function revokeSession(sessionId: string): Promise<Void> {
   return apiFetch<Void>(`${BASE}/auth/sessions/${sessionId}`, { method: "DELETE" });
+}
+
+/** Liveness of the backend; the route needs no session, so asking keeps none alive. */
+export function health(): Promise<Record<string, string>> {
+  return apiFetch<Record<string, string>>(`${BASE}/health`);
 }
 
 export function models(): Promise<ModelsReply> {
@@ -231,6 +237,10 @@ export function executeOperation(operationId: string, body: ExecuteBody): Promis
     method: "POST",
     body: { ...body },
   });
+}
+
+export function files(): Promise<FilesReply> {
+  return apiFetch<FilesReply>(`${BASE}/files`);
 }
 
 export function getFile(fileId: string): Promise<FileReply> {

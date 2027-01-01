@@ -14,9 +14,11 @@ import { LoginPage } from "../features/auth/LoginPage.js";
 import { PasswordPage } from "../features/auth/PasswordPage.js";
 import { EnrollPage } from "../features/auth/EnrollPage.js";
 import { ChatPage } from "../features/chat/ChatPage.js";
+import { DashboardPage } from "../features/dashboard/DashboardPage.js";
 import { SettingsPage } from "../features/settings/SettingsPage.js";
 import { endWithPage } from "../features/chat/temporary.js";
 import { DocumentsPage } from "../features/library/DocumentsPage.js";
+import { FilesPage } from "../features/library/FilesPage.js";
 import { MemoryPage } from "../features/library/MemoryPage.js";
 import { ProjectsPage } from "../features/library/ProjectsPage.js";
 import { EgressAuditPage } from "../features/egress/EgressAuditPage.js";
@@ -26,6 +28,7 @@ import { SystemPage } from "../features/system/SystemPage.js";
 import { UsagePage } from "../features/usage/UsagePage.js";
 
 const PAGES: readonly { route: Route; label: string; admin?: true }[] = [
+  { route: { name: "dashboard" }, label: "dashboard.title" },
   { route: { name: "chat", conversationId: null }, label: "chat.othersSection" },
   { route: { name: "projects" }, label: "projects.title" },
   { route: { name: "documents" }, label: "documents.title" },
@@ -38,6 +41,10 @@ const PAGES: readonly { route: Route; label: string; admin?: true }[] = [
 
 function pageOf(route: Route): JSX.Element {
   switch (route.name) {
+    case "dashboard":
+      return <DashboardPage />;
+    case "files":
+      return <FilesPage />;
     case "projects":
       return <ProjectsPage />;
     case "documents":
