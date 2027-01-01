@@ -76,10 +76,10 @@ from app.services.providers.base import (
     Turn,
 )
 from app.services.providers.registry import (
-    DEFAULT_PROFILE,
     ModelProfile,
     ProfileStore,
     ProviderRegistry,
+    default_profile,
 )
 from app.services.rag.retrieval import (
     CODING_NOTICE,
@@ -306,7 +306,7 @@ class ChatService:
             if known is not None:
                 return await self._repeat(known, digest)
             profile = await self._profile(request.model_profile_id or conversation.model_profile_id)
-            profile = await self._permitted(conversation, profile)
+            profile = await self._permitted(conversation.sensitivity, profile)
             # Refuse early; the decision that counts is made under the conversation lock.
             self._parts.registry.decide(profile, conversation.sensitivity)
             return await self._start(
@@ -322,10 +322,7 @@ class ChatService:
 
     async def _profile(self, profile_id: uuid.UUID | None) -> ModelProfile:
         if profile_id is None:
-            named = [
-                p for p in await self._parts.profiles.list() if p.display_name == DEFAULT_PROFILE
-            ]
-            profile = named[0] if named else None
+            profile = default_profile(await self._parts.profiles.list())
         else:
             profile = await self._parts.profiles.get(profile_id)
         if profile is None:
@@ -334,15 +331,22 @@ class ChatService:
             raise ApiError(503, "MODEL_DISABLED")
         return profile
 
-    async def _permitted(
-        self, conversation: ConversationRecord, profile: ModelProfile
-    ) -> ModelProfile:
+    async def active_profile(self, user_id: uuid.UUID) -> ModelProfile | None:
+        """The profile that answers a new conversation of this user; None when nothing can."""
+        sensitivity = await self.conversations.default_sensitivity(user_id)
+        profile = default_profile(await self._parts.profiles.list())
+        if profile is None or not profile.is_enabled:
+            return None
+        profile = await self._permitted(sensitivity, profile)
+        return None if sensitivity == LOCAL_ONLY and profile.provider != "local" else profile
+
+    async def _permitted(self, sensitivity: str, profile: ModelProfile) -> ModelProfile:
         """LOCAL_ONLY is answered by the enabled local profile, whatever was selected.
 
         Without one the selected profile stays: route() still sends it to the local provider,
         which answers with an explicit error.
         """
-        if conversation.sensitivity != LOCAL_ONLY or profile.provider == "local":
+        if sensitivity != LOCAL_ONLY or profile.provider == "local":
             return profile
         for item in await self._parts.profiles.list():
             if item.provider == "local" and item.is_enabled:
@@ -696,7 +700,7 @@ class ChatService:
         messages = await self._store.messages(conversation.id)
         question = question_to_regenerate(messages, row.id, ParentChoice())
         profile = await self._profile(row.model_profile_id or conversation.model_profile_id)
-        profile = await self._permitted(conversation, profile)
+        profile = await self._permitted(conversation.sensitivity, profile)
         attached = await self._store.attachments(conversation.id)
         # An answer that needed approvals was asked with sanitized pictures.
         approvals = await self._parts.gateway.approvals.of_message(row.id)

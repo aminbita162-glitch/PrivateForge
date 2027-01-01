@@ -61,6 +61,10 @@ class FileUploadReply(_Body):
     file: FileItem
 
 
+class FilesReply(_Body):
+    files: list[FileItem]
+
+
 class FileReply(_Body):
     """The file and, once it is CLEAN, a single-use URL for its content (60 s)."""
 
@@ -89,6 +93,12 @@ async def upload_file(
         content=content,
     )
     return FileUploadReply(file=_item(view))
+
+
+@router.get("/files")
+async def list_files(principal: CurrentPrincipal, files: Files) -> FilesReply:
+    """The newest uploads of the user; files of temporary chats are in no list."""
+    return FilesReply(files=[_item(view) for view in await files.uploads(principal.user.id)])
 
 
 @router.get("/files/{file_id}")

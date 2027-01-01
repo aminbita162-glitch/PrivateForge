@@ -185,6 +185,10 @@ export interface FileUploadReply {
   file: FileItem;
 }
 
+export interface FilesReply {
+  files: FileItem[];
+}
+
 export interface HTTPValidationError {
   detail?: ValidationError[];
 }
@@ -276,6 +280,7 @@ export interface MessageBody {
 }
 
 export interface MessageItem {
+  attachments: number;
   branch_index: number;
   completed_at: string | null;
   content: string;
@@ -304,6 +309,7 @@ export interface ModelItem {
 }
 
 export interface ModelsReply {
+  active_id: string | null;
   models: ModelItem[];
 }
 

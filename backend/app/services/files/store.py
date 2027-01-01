@@ -102,6 +102,10 @@ class FileStore(Protocol):
 
     async def file_of_user(self, user_id: uuid.UUID, file_id: uuid.UUID) -> FileRecord | None: ...
 
+    async def files_of_user(self, user_id: uuid.UUID, limit: int) -> list[FileRecord]:
+        """The newest uploads of this user, without derived files and deleted conversations."""
+        ...
+
     async def derived_files(self, file_id: uuid.UUID) -> list[FileRecord]: ...
 
     async def set_scan(

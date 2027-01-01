@@ -247,6 +247,12 @@ class RamFileStore:
         row = self.rows.get(file_id)
         return row if row is not None and row.user_id == user_id else None
 
+    async def files_of_user(self, user_id: uuid.UUID, limit: int) -> list[FileRecord]:
+        rows = [
+            row for row in self.rows.values() if row.user_id == user_id and row.derived_from is None
+        ]
+        return sorted(rows, key=lambda row: (row.created_at, row.id), reverse=True)[:limit]
+
     async def derived_files(self, file_id: uuid.UUID) -> list[FileRecord]:
         return [row for row in self.rows.values() if row.derived_from == file_id]
 

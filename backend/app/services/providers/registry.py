@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_UP, Decimal
 from typing import Any, Final, Protocol, cast
@@ -107,6 +107,14 @@ def enable_problems(profile: ModelProfile) -> list[str]:
             if problem is not None:
                 problems.append(problem)
     return problems
+
+
+def default_profile(profiles: Sequence[ModelProfile]) -> ModelProfile | None:
+    """The profile of a conversation that names none: Fast, or the local one while Fast is off."""
+    fast = next((item for item in profiles if item.display_name == DEFAULT_PROFILE), None)
+    if fast is None or fast.is_enabled:
+        return fast
+    return next((item for item in profiles if item.provider == "local" and item.is_enabled), fast)
 
 
 class ProfileStore(Protocol):

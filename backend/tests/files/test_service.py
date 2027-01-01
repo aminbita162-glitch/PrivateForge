@@ -200,6 +200,23 @@ async def test_delete_refuses_attached_files_and_cleans_derived(parts: FileParts
     assert await queue.queue_depth(("object.purge",)) == 1
 
 
+async def test_uploads_are_listed_newest_first(parts: FileParts, clock: FrozenClock) -> None:
+    service = FileService(parts)
+    for name in ("old.png", "new.png"):
+        await service.upload(
+            user_id=USER, conversation_id=None, original_name=name, content=png_bytes()
+        )
+        clock.advance(1)
+    store = parts.store
+    assert isinstance(store, MemoryFileStore)
+    first = next(iter(store.rows.values()))
+    await store.insert_file(
+        dataclasses.replace(first, id=uuid.UUID(int=777), derived_from=first.id)
+    )
+    assert [view.original_name for view in await service.uploads(USER)] == ["new.png", "old.png"]
+    assert await service.uploads(uuid.uuid4()) == []
+
+
 async def test_delete_of_another_user_is_not_found(parts: FileParts) -> None:
     service = FileService(parts)
     view = await service.upload(

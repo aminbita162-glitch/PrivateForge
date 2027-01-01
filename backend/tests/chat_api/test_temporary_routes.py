@@ -51,11 +51,13 @@ async def test_the_whole_life_of_a_temporary_chat(site: Site, chats: TemporaryCh
     assert '"status":"COMPLETED"' in reply.text
     tree = (await browser.get(f"{path}/tree")).json()
     assert [item["role"] for item in tree["messages"]] == ["user", "assistant"]
+    assert [item["attachments"] for item in tree["messages"]] == [1, 0]
     message = f"/messages/{tree['active_leaf_id']}"
     assert (await browser.get(f"{message}/egress-preview")).status_code == 200
     # It is in no list and in no search, and the database twin has no row.
     assert (await browser.get("/conversations")).json() == {"conversations": []}
     assert (await browser.get("/search?q=hello")).json() == {"hits": []}
+    assert (await browser.get("/files")).json() == {"files": []}
     assert site.store.rows == {}
     assert (await browser.send("DELETE", path)).status_code == 204
     assert len(chats) == 0

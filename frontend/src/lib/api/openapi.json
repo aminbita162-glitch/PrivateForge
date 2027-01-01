@@ -1075,6 +1075,23 @@
         "title": "FileUploadReply",
         "type": "object"
       },
+      "FilesReply": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileItem"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "FilesReply",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1493,6 +1510,10 @@
       },
       "MessageItem": {
         "properties": {
+          "attachments": {
+            "title": "Attachments",
+            "type": "integer"
+          },
           "branch_index": {
             "title": "Branch Index",
             "type": "integer"
@@ -1613,7 +1634,8 @@
           "tokens_out",
           "cost_usd",
           "created_at",
-          "completed_at"
+          "completed_at",
+          "attachments"
         ],
         "title": "MessageItem",
         "type": "object"
@@ -1702,6 +1724,18 @@
       },
       "ModelsReply": {
         "properties": {
+          "active_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Id"
+          },
           "models": {
             "items": {
               "$ref": "#/components/schemas/ModelItem"
@@ -1711,7 +1745,8 @@
           }
         },
         "required": [
-          "models"
+          "models",
+          "active_id"
         ],
         "title": "ModelsReply",
         "type": "object"
@@ -3786,6 +3821,23 @@
       }
     },
     "/api/v1/files": {
+      "get": {
+        "description": "The newest uploads of the user; files of temporary chats are in no list.",
+        "operationId": "list_files_api_v1_files_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Files"
+      },
       "post": {
         "description": "Quarantine an uploaded file (C8: allowlist, caps, encrypted q/ write).",
         "operationId": "upload_file_api_v1_files_post",

@@ -36,6 +36,8 @@ class ConversationView:
 class MessageView:
     row: MessageRecord
     content: str
+    #: Number of files of a question.
+    attachments: int = 0
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,9 @@ class ConversationService:
         await self._check_profile(profile_id)
         project = await self._project(user_id, project_id)
         if sensitivity is None:
-            sensitivity = await self._default(user_id) if project is None else project.sensitivity
+            sensitivity = (
+                await self.default_sensitivity(user_id) if project is None else project.sensitivity
+            )
         if project is not None:
             if level(sensitivity) < level(project.sensitivity):
                 raise ApiError(409, "SENSITIVITY_BELOW_PROJECT")
@@ -135,7 +139,7 @@ class ConversationService:
             row = replace(row, title_enc=sealed)
         return ConversationView(row, title)
 
-    async def _default(self, user_id: uuid.UUID) -> str:
+    async def default_sensitivity(self, user_id: uuid.UUID) -> str:
         return (await self._settings.get(user_id)).default_sensitivity
 
     async def get(self, user_id: uuid.UUID, conversation_id: uuid.UUID) -> ConversationView:
@@ -221,7 +225,11 @@ class ConversationService:
         row = await self.record(user_id, conversation_id)
         await self._vault.dek(row.id)
         rows = await self._store.messages(row.id)
-        return [MessageView(message, self._vault.content(message)) for message in rows]
+        files = await self._store.attachments(row.id)
+        return [
+            MessageView(message, self._vault.content(message), len(files.get(message.id, ())))
+            for message in rows
+        ]
 
     async def search(self, user_id: uuid.UUID, query: str) -> list[SearchHit]:
         """Titles and messages with every word of the query; the last one may be unfinished."""

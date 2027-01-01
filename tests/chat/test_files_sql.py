@@ -302,6 +302,19 @@ async def test_a_killed_worker_leaves_the_image_blocked_and_the_job_returns(
     assert states == "DONE"
 
 
+async def test_the_gallery_lists_own_uploads_of_live_conversations(files: Files) -> None:
+    env = files.env
+    user = (await env.user()).id
+    kept, deleted = await conversation(env, user), await conversation(env, user)
+    shown = [await files.upload(user, kept, png(), "image/png") for _ in range(2)]
+    await files.upload(user, deleted, png(), "image/png")
+    # The worker adds a sanitized copy of every picture; the copies are not uploads.
+    await files.work()
+    await env.chat.delete_conversation(user, deleted)
+    assert [view.id for view in await files.service.uploads(user)] == shown[::-1]
+    assert await files.service.uploads(new_id()) == []
+
+
 async def test_a_signed_address_exists_for_clean_files_only(files: Files) -> None:
     env = files.env
     user = (await env.user()).id

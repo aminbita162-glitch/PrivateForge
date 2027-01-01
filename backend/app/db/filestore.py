@@ -112,6 +112,22 @@ class SqlFileStore:
             row = (await conn.execute(query)).mappings().first()
         return _file_record(row) if row is not None else None
 
+    async def files_of_user(self, user_id: uuid.UUID, limit: int) -> list[FileRecord]:
+        query = (
+            select(*(_FILES.c[name] for name in _FILE_COLUMNS))
+            .outerjoin(_CONVERSATIONS, _CONVERSATIONS.c.id == _FILES.c.conversation_id)
+            .where(
+                _FILES.c.user_id == user_id,
+                _FILES.c.derived_from.is_(None),
+                _CONVERSATIONS.c.deleted_at.is_(None),
+            )
+            .order_by(_FILES.c.created_at.desc(), _FILES.c.id.desc())
+            .limit(limit)
+        )
+        async with self._engine.connect() as conn:
+            rows = (await conn.execute(query)).mappings().all()
+        return [_file_record(row) for row in rows]
+
     async def derived_files(self, file_id: uuid.UUID) -> list[FileRecord]:
         query = select(*(_DERIVED.c[name] for name in _FILE_COLUMNS)).where(
             _DERIVED.c.derived_from == file_id

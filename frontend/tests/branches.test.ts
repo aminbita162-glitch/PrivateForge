@@ -4,6 +4,7 @@ import { activePath, newestLeaf, nextBranchLeaf, siblingsOf } from "../src/lib/b
 
 function message(id: string, parent: string | null, branch = 0): MessageItem {
   return {
+    attachments: 0,
     branch_index: branch,
     completed_at: null,
     content: id,

@@ -69,6 +69,8 @@ class ModelItem(BaseModel):
 
 class ModelsReply(BaseModel):
     models: list[ModelItem]
+    #: Answers a new conversation of this user; null when no enabled model may.
+    active_id: uuid.UUID | None
 
 
 class ConversationBody(_Body):
@@ -131,6 +133,8 @@ class MessageItem(BaseModel):
     cost_usd: Decimal | None
     created_at: datetime
     completed_at: datetime | None
+    #: Number of files of a question.
+    attachments: int
 
 
 class TreeReply(BaseModel):
@@ -211,14 +215,19 @@ def _conversation(view: ConversationView) -> ConversationItem:
 
 def _message(view: MessageView) -> MessageItem:
     row = view.row
-    values = {name: getattr(row, name) for name in MessageItem.model_fields if name != "content"}
-    return MessageItem.model_validate({**values, "content": view.content})
+    shown = {"content": view.content, "attachments": view.attachments}
+    values = {name: getattr(row, name) for name in MessageItem.model_fields if name not in shown}
+    return MessageItem.model_validate({**values, **shown})
 
 
 @router.get("/models")
-async def models(request: Request, _chat: Chat, _principal: CurrentPrincipal) -> ModelsReply:
+async def models(request: Request, chat: Chat, principal: CurrentPrincipal) -> ModelsReply:
     profiles: ProfileStore = request.app.state.profiles
-    return ModelsReply(models=[_model(item) for item in await profiles.list()])
+    active = await chat.active_profile(principal.user.id)
+    return ModelsReply(
+        models=[_model(item) for item in await profiles.list()],
+        active_id=None if active is None else active.id,
+    )
 
 
 @router.post("/conversations", dependencies=_CSRF, status_code=201)

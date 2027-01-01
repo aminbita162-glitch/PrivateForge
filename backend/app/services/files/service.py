@@ -42,6 +42,8 @@ from app.services.files.vault import Vault, VaultFullError, VaultUnavailableErro
 
 #: A file that a message still references cannot be deleted (C2 attachments FK).
 FILE_IN_USE: Final = "FILE_IN_USE"
+#: Newest uploads that the gallery shows.
+GALLERY_LIMIT: Final = 100
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,13 @@ class FileService:
         record = await self._owned(user_id, file_id)
         await self._load_key(record)
         return self.view(record)
+
+    async def uploads(self, user_id: uuid.UUID) -> list[FileView]:
+        """The newest files of this user (gallery)."""
+        records = await self._parts.store.files_of_user(user_id, GALLERY_LIMIT)
+        for record in records:
+            await self._load_key(record)
+        return [self.view(record) for record in records]
 
     # -- download ------------------------------------------------------
 

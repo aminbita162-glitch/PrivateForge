@@ -191,7 +191,9 @@ async def test_conversation_routes(site: Site) -> None:
 
 
 async def test_models(site: Site) -> None:
-    fast, local = (await site.browser.get("/models")).json()["models"]
+    reply = (await site.browser.get("/models")).json()
+    fast, local = reply["models"]
+    assert reply["active_id"] == str(FAST.id)
     assert (fast["id"], fast["is_enabled"], fast["max_output_tokens"]) == (str(FAST.id), True, 1000)
     assert (local["provider"], local["price_in"]) == ("local", None)
     assert "synthetic-model" not in str(fast)
