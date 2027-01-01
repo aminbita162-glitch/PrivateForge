@@ -154,5 +154,12 @@ if diff <(sed '1,3d' "$tmp/nft/default.nft") infra/nft/pf.nft >/dev/null; then o
 expect_rc nonzero "render_nft: invalid interface name rejected" env 'PF_VPN_IFACE=eth0"; drop' scripts/render_nft.sh --out "$tmp/nft/bad.nft"
 expect_rc nonzero "render_nft: over-long interface name rejected" env PF_VPN_IFACE=abcdefghijklmnop scripts/render_nft.sh --out "$tmp/nft/long.nft"
 
+# --- start.sh ----------------------------------------------------------------
+printf '%s\n' '#!/usr/bin/env bash' 'exit 1' >"$stub/docker"
+chmod +x "$stub/docker"
+expect_rc nonzero "start: refuses without a running Docker" env "PATH=$stub:$PATH" scripts/start.sh
+if grep -q "Docker is not running" "$tmp/out.txt"; then ok "start: says that Docker is not running"; else bad "start: message"; fi
+expect_rc nonzero "start: unknown arguments rejected" scripts/start.sh --now
+
 echo "infra selftest: $passed passed, $failed failed"
 [[ $failed -eq 0 ]]
