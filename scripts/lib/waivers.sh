@@ -20,7 +20,8 @@ pf_waivers() {
     {
       if (NF != 9) { bad("expected 7 columns"); next }
       advisory = trim($3); tool = trim($5); expires = trim($7)
-      if (advisory !~ /^(GHSA|CVE|PYSEC)-[A-Za-z0-9-]+$/) { bad("invalid advisory id"); next }
+      # GO- is the Go vulnerability database; grype reports it for the Go parts of binaries (age).
+      if (advisory !~ /^(GHSA|CVE|PYSEC|GO)-[A-Za-z0-9-]+$/) { bad("invalid advisory id"); next }
       if (trim($4) == "" || trim($6) == "" || trim($8) == "") { bad("empty column"); next }
       if (expires !~ /^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/) { bad("invalid expiry date"); next }
       if ((expires "") < (today "")) { bad(advisory " expired on " expires); next }
