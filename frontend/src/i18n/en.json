@@ -253,6 +253,7 @@
   "voice": {
     "dictate": "Dictate",
     "stopDictation": "Stop and insert",
+    "recording": "Recording",
     "transcribing": "Writing down…",
     "hint": "Click to start and stop, or hold while you speak. The recording is read on this server only and never stored.",
     "holdHint": "Hold the button while you speak and let it go to insert the text. With the keyboard, press it once to start and once to stop. The recording is read on this server only and never stored.",

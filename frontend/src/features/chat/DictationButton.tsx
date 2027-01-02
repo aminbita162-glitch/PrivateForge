@@ -70,6 +70,9 @@ export function DictationButton({ onText }: { onText: (text: string) => void }):
               : "voice.dictate",
         )}
       </button>
+      <div role="status">
+        {state === "recording" && <span className="badge red">{t("voice.recording")}</span>}
+      </div>
       {error !== null && (
         <span className="error" role="alert">
           {errorText(t, error)}

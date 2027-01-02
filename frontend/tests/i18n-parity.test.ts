@@ -6,6 +6,7 @@ import fa from "../src/i18n/fa.json";
 const englishOnly = new Set([
   "chat.resumed",
   "dashboard.checking",
+  "dashboard.confirmRestore",
   "dashboard.gateway",
   "dashboard.localOnly",
   "dashboard.mode",
@@ -18,6 +19,7 @@ const englishOnly = new Set([
   "dashboard.recoveryEmpty",
   "dashboard.recoveryLoading",
   "dashboard.recoveryUnavailable",
+  "dashboard.restore",
   "dashboard.status",
   "dashboard.title",
   "dashboard.unknown",
@@ -26,6 +28,7 @@ const englishOnly = new Set([
   "files.gallery",
   "files.none",
   "voice.holdHint",
+  "voice.recording",
 ]);
 
 function flatten(value: Record<string, unknown>, prefix = ""): Set<string> {
