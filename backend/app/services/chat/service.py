@@ -76,10 +76,10 @@ from app.services.providers.base import (
     Turn,
 )
 from app.services.providers.registry import (
+    DEFAULT_PROFILE,
     ModelProfile,
     ProfileStore,
     ProviderRegistry,
-    default_profile,
 )
 from app.services.rag.retrieval import (
     CODING_NOTICE,
@@ -320,9 +320,13 @@ class ChatService:
             raise ApiError(404, "NOT_FOUND")
         return await self.resume(known.user_id, known.response_message_id, 0)
 
+    async def _default_profile(self) -> ModelProfile | None:
+        profiles = await self._parts.profiles.list()
+        return next((item for item in profiles if item.display_name == DEFAULT_PROFILE), None)
+
     async def _profile(self, profile_id: uuid.UUID | None) -> ModelProfile:
         if profile_id is None:
-            profile = default_profile(await self._parts.profiles.list())
+            profile = await self._default_profile()
         else:
             profile = await self._parts.profiles.get(profile_id)
         if profile is None:
@@ -334,7 +338,7 @@ class ChatService:
     async def active_profile(self, user_id: uuid.UUID) -> ModelProfile | None:
         """The profile that answers a new conversation of this user; None when nothing can."""
         sensitivity = await self.conversations.default_sensitivity(user_id)
-        profile = default_profile(await self._parts.profiles.list())
+        profile = await self._default_profile()
         if profile is None or not profile.is_enabled:
             return None
         profile = await self._permitted(sensitivity, profile)

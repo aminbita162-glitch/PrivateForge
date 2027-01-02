@@ -947,18 +947,6 @@ select.badge {
   font-size: 0.85rem;
 }
 
-/* Composer, microphone and attached files stay in view while the page scrolls. */
-.composer-dock {
-  position: sticky;
-  bottom: 0;
-  background: var(--bg);
-}
-
-.composer-dock .attachments {
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--border);
-}
-
 .dictation button {
   display: flex;
   align-items: center;
@@ -971,14 +959,4 @@ select.badge {
   height: 1.2rem;
   flex: none;
   fill: currentcolor;
-}
-
-@media (max-width: 48rem) {
-  .composer {
-    flex-wrap: wrap;
-  }
-
-  .composer textarea {
-    flex-basis: 100%;
-  }
 }

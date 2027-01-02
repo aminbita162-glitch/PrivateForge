@@ -66,19 +66,10 @@ test("a conversation goes on with its files after a reload", async ({ page }) =>
 
   await newChat(page);
   await expect(page.getByTestId("resumed-note")).toHaveCount(0);
-  // The list of conversations is longer than the window; the microphone is in view all the same.
-  await page.evaluate(() => {
-    window.scrollTo(0, 0);
-  });
-  await expect(page.getByTestId("dictation")).toBeInViewport({ ratio: 1 });
-
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Open files and images" }).click();
   await expect(page).toHaveURL(/\/files$/);
   const item = page.getByTestId("gallery-item").filter({ hasText: "daily-use.png" }).first();
   await expect(item.getByRole("img")).toHaveAttribute("src", /^blob:/);
   await expectAccessible(page);
-  const download = page.waitForEvent("download");
-  await item.getByRole("button", { name: "Download" }).click();
-  expect((await download).suggestedFilename()).toBe("daily-use.png");
 });

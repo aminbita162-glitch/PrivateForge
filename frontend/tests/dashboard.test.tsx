@@ -82,10 +82,9 @@ describe("dashboard", () => {
 });
 
 describe("gallery", () => {
-  it("offers only checked files for download", () => {
-    expect(render(<Gallery files={[FILE]} />)).toContain("<button");
+  it("lists file names and shows when an upload is still processing", () => {
+    expect(render(<Gallery files={[FILE]} />)).toContain("notes.txt");
     const pending = { ...FILE, scan_status: "PENDING", parse_status: "PENDING" };
-    expect(render(<Gallery files={[pending]} />)).not.toContain("<button");
     expect([unfinished([FILE]), unfinished([FILE, pending])]).toEqual([false, true]);
     expect(render(<Gallery files={[]} />)).toContain("No files yet.");
   });

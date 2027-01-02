@@ -32,16 +32,11 @@ export function DashboardView(props: DashboardViewProps): JSX.Element {
       <div className="dashboard-cards">
         <section className="dashboard-card" data-testid="dashboard-mode">
           <h2>{t("dashboard.mode")}</h2>
-          {settings === undefined ? (
-            <p className="value">{unknown}</p>
-          ) : (
-            <>
-              <p className="value">{t(local ? "dashboard.localOnly" : "dashboard.gateway")}</p>
-              <p className="hint">
-                {t(local ? "dashboard.localOnlyHint" : "dashboard.gatewayHint")}
-              </p>
-            </>
-          )}
+          <p className="value">
+            {settings === undefined
+              ? unknown
+              : t(local ? "dashboard.localOnly" : "dashboard.gateway")}
+          </p>
         </section>
         <section className="dashboard-card" data-testid="dashboard-model">
           <h2>{t("dashboard.model")}</h2>

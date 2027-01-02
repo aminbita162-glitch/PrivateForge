@@ -37,7 +37,7 @@ export function DictationButton({ onText }: { onText: (text: string) => void }):
         className={state === "recording" ? "secondary recording" : "secondary"}
         aria-pressed={state === "recording"}
         disabled={state === "sending"}
-        title={t("voice.hint")}
+        title={t("voice.holdHint")}
         data-testid="dictation"
         data-state={state}
         onPointerDown={(event) => {

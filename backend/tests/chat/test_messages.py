@@ -79,7 +79,6 @@ async def test_parallel_duplicates_create_one_message(chat: Chat) -> None:
 async def test_a_key_is_free_after_24_hours_and_after_a_refusal(chat: Chat) -> None:
     conversation = await chat.conversation()
     chat.profiles.change(FAST, is_enabled=False)
-    chat.profiles.change(LOCAL, is_enabled=False)
     assert await refusal(chat.open(conversation, key=KEY)) == (503, "MODEL_DISABLED")
     chat.profiles.change(FAST)
     await chat.ask(conversation, key=KEY)
@@ -171,17 +170,11 @@ async def test_local_only_never_reaches_the_other_provider(chat: Chat) -> None:
     assert (status_of(events), chat.mock.calls) == ("FAILED", 0)
 
 
-async def test_the_local_model_is_the_default_while_fast_is_off(chat: Chat) -> None:
+async def test_active_profile_matches_the_chat_default(chat: Chat) -> None:
     active = await chat.service.active_profile(USER)
     assert active is not None
     assert active.id == FAST.id
     chat.profiles.change(FAST, is_enabled=False)
-    active = await chat.service.active_profile(USER)
-    assert active is not None
-    assert active.id == LOCAL.id
-    await chat.ask(await chat.conversation())
-    assert (chat.answer().model_profile_id, chat.mock.calls) == (LOCAL.id, 0)
-    chat.profiles.change(LOCAL, is_enabled=False)
     assert await chat.service.active_profile(USER) is None
 
 

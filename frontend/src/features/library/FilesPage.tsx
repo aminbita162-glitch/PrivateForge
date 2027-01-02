@@ -3,10 +3,9 @@
 import { useEffect, useState, type JSX } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useAction } from "../../hooks/useAction.js";
 import * as api from "../../lib/api/endpoints.js";
 import type { FileItem } from "../../lib/api/schema.js";
-import { fileContent, isImage, saveFile, stateOf } from "../../lib/files.js";
+import { fileContent, isImage, stateOf } from "../../lib/files.js";
 
 export const FILES = ["files"] as const;
 const REFRESH_MS = 2500;
@@ -28,7 +27,7 @@ function Picture({ id, name }: { id: string; name: string }): JSX.Element | null
           setAddress(created);
         }
       },
-      () => undefined, // The name and the download stay.
+      () => undefined, // Keep the file listed when its preview is unavailable.
     );
     return () => {
       left = true;
@@ -42,7 +41,6 @@ function Picture({ id, name }: { id: string; name: string }): JSX.Element | null
 
 function Item({ file }: { file: FileItem }): JSX.Element {
   const { t } = useTranslation();
-  const { busy, error, run } = useAction();
   const state = stateOf(file);
   const name = file.original_name ?? file.id;
   const stored = file.scan_status === "CLEAN";
@@ -51,23 +49,6 @@ function Item({ file }: { file: FileItem }): JSX.Element {
       {stored && isImage(file.mime) && <Picture id={file.id} name={name} />}
       <bdi className="name">{name}</bdi>
       <span className="badge">{t(`files.state.${state}`)}</span>
-      {stored && (
-        <button
-          type="button"
-          className="secondary"
-          disabled={busy}
-          onClick={() => {
-            run(() => saveFile(file.id, name));
-          }}
-        >
-          {t("files.download")}
-        </button>
-      )}
-      {error !== null && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
     </li>
   );
 }
