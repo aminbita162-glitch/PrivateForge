@@ -72,7 +72,7 @@ async def test_a_bad_source_prompt_is_refused(site: Site, project: str, prompt: 
 async def test_files_and_answers_are_copied_to_the_archive(site: Site, project: str) -> None:
     where = await site.conversation(project_id=project, source_prompt="Plan the garden.")
     files, path = site.projects.files, f"/projects/{project}/archive"
-    files.conversations.add((site.world.user.id, uuid.UUID(where)))
+    files.conversations.add((site.world.user().id, uuid.UUID(where)))
     form = {"conversation_id": where}
     upload = await site.browser.upload("/files", "plan.txt", b"roses", form)
     source = str(upload.json()["file"]["id"])
