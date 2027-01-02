@@ -1,5 +1,6 @@
 {
   "common": {
+    "workspaceMenu": "Workspace menu",
     "appName": "پریوت‌فورج",
     "loading": "در حال بارگذاری…",
     "error": "خطا",

@@ -4,9 +4,7 @@ import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 import en from "./en.json";
 import fa from "./fa.json";
-import { localStore, readPrefs } from "../lib/storage.js";
-
-export type UiLanguage = "fa" | "en";
+import { localStore, readPrefs, type UiLanguage } from "../lib/storage.js";
 
 void i18next.use(initReactI18next).init({
   lng: readPrefs(localStore()).language,

@@ -1,5 +1,6 @@
 {
   "common": {
+    "workspaceMenu": "Workspace menu",
     "appName": "PrivateForge",
     "loading": "Loading…",
     "error": "Error",

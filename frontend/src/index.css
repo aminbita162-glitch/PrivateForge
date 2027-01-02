@@ -136,6 +136,34 @@ button.brand {
   background: var(--card);
 }
 
+.workspace {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workspace-menu {
+  position: absolute;
+  z-index: 3;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: min(15rem, 85vw);
+  padding: 1rem;
+  border-inline-end: 1px solid var(--border);
+  background: var(--card);
+}
+
+.workspace-menu a {
+  display: block;
+  padding: 0.5rem;
+}
+
+.workspace-menu a[aria-current="page"] {
+  font-weight: 700;
+}
+
 .loading {
   padding: 2rem;
   text-align: center;

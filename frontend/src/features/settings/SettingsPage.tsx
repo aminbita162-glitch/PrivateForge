@@ -5,7 +5,7 @@ import { useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionList, useLogout } from "../../components/SessionList.js";
 import { useAuth, usePrefs } from "../../app/stores.js";
-import type { DictationLanguage, Theme, UiLanguage } from "../../lib/storage.js";
+import { LANGUAGES, type DictationLanguage, type Theme, type UiLanguage } from "../../lib/storage.js";
 import { setLanguage } from "../../i18n/index.js";
 import { PolicySettings } from "./PolicySettings.js";
 
@@ -39,28 +39,22 @@ export function SettingsPage(): JSX.Element {
       <h1>{t("settings.title")}</h1>
       <section>
         <h2>{t("settings.language")}</h2>
-        <label>
-          <input
-            type="radio"
-            name="language"
-            checked={prefs.language === "fa"}
-            onChange={() => {
-              onLanguage("fa");
-            }}
-          />
-          {t("settings.languageFa")}
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="language"
-            checked={prefs.language === "en"}
-            onChange={() => {
-              onLanguage("en");
-            }}
-          />
-          {t("settings.languageEn")}
-        </label>
+        {LANGUAGES.map((language) => (
+          <label key={language}>
+            <input
+              type="radio"
+              name="language"
+              value={language}
+              checked={prefs.language === language}
+              onChange={() => {
+                onLanguage(language);
+              }}
+            />
+            {language === "fa" || language === "en"
+              ? t({ fa: "settings.languageFa", en: "settings.languageEn" }[language])
+              : { de: "German", es: "Spanish" }[language]}
+          </label>
+        ))}
       </section>
       <section>
         <h2>{t("settings.theme")}</h2>
