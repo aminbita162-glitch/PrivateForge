@@ -94,21 +94,29 @@ Copyright (c) Amin Azimi. All rights reserved.
   before sending. With the keyboard, activate the button once to start and again to stop.
   Dictation requires the existing voice services (see [the voice runbook](docs/runbooks/rb-13-voice-failure.md)).
 
-## Phase 19 - Recovery and session usage
+## Daily Use
 
-Run `scripts/start.sh` with Docker running, then open the HTTPS address it prints.
-The dashboard's **Recovery** section lists the five most recent completed replies.
-Each reply is a recovery point for its saved branch, including prompts, code snippets,
-and conversation history in the existing local PostgreSQL volume.
+With Docker running, run `scripts/start.sh` and open the HTTPS address once the
+script reports that the stack is ready. Run the same command again whenever you
+need to start the stack.
 
-From the stack host, use your account UUID from `GET /api/v1/auth/me` and the
-bind IP printed by the start script:
+A recovery point is a completed reply in a saved conversation. Restoring it
+makes that branch active again, including its prompts, code snippets, and chat
+history in the local PostgreSQL volume. The dashboard lists up to 20 points,
+newest first. Select **Restore** beside a point and confirm to open its saved
+branch.
+
+From the stack host, use your account UUID from `GET /api/v1/auth/me` and set the
+bind IP to the value printed by the start script. List the points, then use the
+chosen point ID and answer the confirmation prompt:
 
 ```sh
 export PF_VPN_BIND_IP=127.0.0.1
-docker compose --profile core exec backend python -m app.cli.main recovery list USER_ID --limit 10
+docker compose --profile core exec backend python -m app.cli.main recovery list USER_ID
 docker compose --profile core exec backend python -m app.cli.main recovery restore USER_ID POINT_ID
 ```
+
+## Phase 19 - Recovery and session usage
 
 With a signed-in session, use `GET /api/v1/recovery?limit=10` and
 `POST /api/v1/recovery/POINT_ID/restore` with the CSRF header. Reopen or refresh the
