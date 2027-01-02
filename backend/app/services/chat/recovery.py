@@ -8,8 +8,8 @@ from typing import Final
 from app.core.errors import ApiError
 from app.services.chat.store import ChatStore, RecoveryPoint
 
-DEFAULT_RECOVERY_LIMIT: Final = 10
-MAX_RECOVERY_LIMIT: Final = 100
+MAX_RECOVERY_LIMIT: Final = 20
+DEFAULT_RECOVERY_LIMIT: Final = MAX_RECOVERY_LIMIT
 
 
 async def restore_recovery_point(

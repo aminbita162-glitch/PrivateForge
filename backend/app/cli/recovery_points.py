@@ -39,6 +39,13 @@ def add_recovery_commands(subparsers: argparse._SubParsersAction[argparse.Argume
 
 
 async def cmd_recovery_points(args: argparse.Namespace, settings: Settings) -> int:
+    if args.recovery_action == "restore":
+        sys.stderr.write(f"Restore recovery point {args.point_id}? [y/N] ")
+        sys.stderr.flush()
+        if sys.stdin.readline().strip().lower() not in {"y", "yes"}:
+            sys.stderr.write("Restore cancelled.\n")
+            return 1
+
     engine = create_db_engine(settings)
     store = SqlChatStore(engine, engine)
     try:

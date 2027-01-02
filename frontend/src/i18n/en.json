@@ -64,7 +64,9 @@
     "recovery": "Recovery",
     "recoveryEmpty": "No recovery points yet.",
     "recoveryLoading": "Loading recovery points…",
-    "recoveryUnavailable": "Could not load recovery points."
+    "recoveryUnavailable": "Could not load recovery points.",
+    "restore": "Restore",
+    "confirmRestore": "Make this saved branch active?"
   },
   "chat": {
     "newChat": "New chat",

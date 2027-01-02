@@ -29,6 +29,7 @@ import type {
   ReauthReply,
   ReauthScope,
   RecoveryCodesReply,
+  RecoveryPoint,
   RecoveryPointsReply,
   RequestBody,
   SearchReply,
@@ -42,7 +43,13 @@ import type {
 const BASE = "/api/v1";
 
 export function recoveryPoints(): Promise<RecoveryPointsReply> {
-  return apiFetch<RecoveryPointsReply>(`${BASE}/recovery?limit=5`);
+  return apiFetch<RecoveryPointsReply>(`${BASE}/recovery`);
+}
+
+export function restoreRecoveryPoint(pointId: string): Promise<RecoveryPoint> {
+  return apiFetch<RecoveryPoint>(`${BASE}/recovery/${encodeURIComponent(pointId)}/restore`, {
+    method: "POST",
+  });
 }
 
 export type LoginRequest = {

@@ -1,8 +1,9 @@
 /** Start page (Phase 18 B): mode, active model and state of the backend, and the ways on. */
 
 import type { JSX } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useAction } from "../../hooks/useAction.js";
 import * as api from "../../lib/api/endpoints.js";
 import type { ModelsReply, RecoveryPointsReply, UserSettings } from "../../lib/api/schema.js";
 import { navigate } from "../../lib/router.js";
@@ -18,6 +19,9 @@ export interface DashboardViewProps {
   reachable: boolean | null;
   hasFiles: boolean;
   recovery?: RecoveryPointsReply | null | undefined;
+  onRestore?: (pointId: string) => void;
+  restoreBusy?: boolean;
+  restoreError?: string | null;
 }
 
 export function DashboardView(props: DashboardViewProps): JSX.Element {
@@ -73,10 +77,28 @@ export function DashboardView(props: DashboardViewProps): JSX.Element {
                 <time dateTime={point.completed_at}>
                   {new Date(point.completed_at).toLocaleString("en")}
                 </time>{" "}
-                <code>{point.id}</code>
+                <code>{point.id}</code>{" "}
+                {props.onRestore && (
+                  <button
+                    type="button"
+                    disabled={props.restoreBusy}
+                    onClick={() => {
+                      if (window.confirm(t("dashboard.confirmRestore"))) {
+                        props.onRestore?.(point.id);
+                      }
+                    }}
+                  >
+                    {t("dashboard.restore")}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
+        )}
+        {props.restoreError && (
+          <p className="error" role="alert">
+            {props.restoreError}
+          </p>
         )}
       </section>
       <div className="actions">
@@ -105,6 +127,8 @@ export function DashboardView(props: DashboardViewProps): JSX.Element {
 }
 
 export function DashboardPage(): JSX.Element {
+  const queryClient = useQueryClient();
+  const restore = useAction();
   // A key of its own below "settings": the form must never start from this copy.
   const settings = useQuery({ queryKey: ["settings", "dashboard"], queryFn: api.settings });
   const models = useQuery({ queryKey: ["models"], queryFn: api.models });
@@ -125,6 +149,18 @@ export function DashboardPage(): JSX.Element {
       reachable={health.isPending ? null : !health.isError}
       hasFiles={(files.data?.files.length ?? 0) > 0}
       recovery={recovery.data ?? (recovery.isError ? null : undefined)}
+      onRestore={(pointId) => {
+        restore.run(async () => {
+          const point = await api.restoreRecoveryPoint(pointId);
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["tree", point.conversation_id] }),
+            queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+          ]);
+          navigate({ name: "chat", conversationId: point.conversation_id });
+        });
+      }}
+      restoreBusy={restore.busy}
+      restoreError={restore.error}
     />
   );
 }

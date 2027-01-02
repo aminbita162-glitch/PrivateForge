@@ -4588,8 +4588,8 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 10,
-              "maximum": 100,
+              "default": 20,
+              "maximum": 20,
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
