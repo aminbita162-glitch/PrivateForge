@@ -415,6 +415,7 @@
           "source_prompt": {
             "anyOf": [
               {
+                "maxLength": 200000,
                 "type": "string"
               },
               {
