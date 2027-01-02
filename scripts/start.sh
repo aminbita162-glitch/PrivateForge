@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Start the Core stack for daily use. Usage: scripts/start.sh
-set -euo pipefail
-root="$(git rev-parse --show-toplevel)"
+set -Eeuo pipefail
+trap 'echo "start: error: startup failed" >&2' ERR
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 # shellcheck source=scripts/lib/stack.sh
 source "$root/scripts/lib/stack.sh"
@@ -11,9 +12,10 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 if ! docker info >/dev/null 2>&1; then
-  echo "start: Docker is not running; start it and run this script again" >&2
+  echo "start: error: Docker is not running; start it and run this script again" >&2
   exit 1
 fi
+echo "start: starting PrivateForge"
 load_settings PF_VPN_BIND_IP
 export PF_VPN_BIND_IP="${PF_VPN_BIND_IP:-127.0.0.1}"
 
@@ -33,9 +35,24 @@ fi
 
 scripts/up.sh
 
+echo "start: waiting for the HTTPS health check"
+for ((attempt = 1; attempt <= 15; attempt++)); do
+  if health="$(curl --fail --silent --noproxy '*' --max-time 2 \
+    --cacert "$root/run/certs/ca.pem" --resolve "localhost:443:$PF_VPN_BIND_IP" \
+    https://localhost/api/v1/health)" &&
+    [[ "$health" =~ \"db\"[[:space:]]*:[[:space:]]*\"ok\" ]]; then
+    break
+  fi
+  if ((attempt == 15)); then
+    echo "start: error: HTTPS health check did not report a ready database" >&2
+    exit 1
+  fi
+  sleep 2
+done
+
 cat <<EOF
 
-PrivateForge is running: https://$PF_VPN_BIND_IP
+start: ready: PrivateForge is running at https://$PF_VPN_BIND_IP
 Stop it (all data stays):
   PF_VPN_BIND_IP=$PF_VPN_BIND_IP docker compose --profile core down
 EOF
