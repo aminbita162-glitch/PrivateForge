@@ -8,8 +8,11 @@ import uuid
 import httpx
 import pytest
 
+from app.core.errors import ApiError
+from app.services.files.attachments import AttachmentService
 from app.services.files.store import SCAN_PENDING
 from tests.chat_api.conftest import Site
+from tests.files.fakes import MemoryDocumentStore
 
 
 @pytest.fixture
@@ -29,7 +32,7 @@ def code(reply: httpx.Response) -> tuple[int, str]:
 
 
 async def messages(site: Site, conversation: str) -> list[dict[str, object]]:
-    tree = (await site.browser.get(f"/conversations/{conversation}/messages")).json()
+    tree = (await site.browser.get(f"/conversations/{conversation}/tree")).json()
     return list(tree["messages"])
 
 
@@ -107,8 +110,12 @@ async def test_files_and_answers_are_copied_to_the_archive(site: Site, project: 
     other = await new_project(site)
     assert (await site.browser.get(f"/projects/{other}/archive")).json() == {"files": []}
     # A copy is no attachment.
-    reply = await site.send(where, {"content": "x", "attachments": [copy["id"]]})
-    assert reply.status_code == 404
+    parts = site.projects.file_service._parts
+    service = AttachmentService(files, MemoryDocumentStore(), parts.keys, parts.vault)
+    owner, wanted = site.world.user().id, [uuid.UUID(copy["id"])]
+    with pytest.raises(ApiError) as refused:
+        await service.usable(owner, uuid.UUID(where), wanted, "ocr_text")
+    assert refused.value.code == "FILE_NOT_FOUND"
 
 
 async def test_the_archive_refuses_foreign_and_unfit_sources(site: Site, project: str) -> None:
