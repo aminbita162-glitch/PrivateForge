@@ -1,5 +1,7 @@
 {
   "common": {
+    "workspaceChats": "Chats",
+    "workspaceMenu": "Workspace menu",
     "appName": "PrivateForge",
     "loading": "Loading…",
     "error": "Error",
@@ -205,6 +207,17 @@
     "explain": "This chat is kept in memory only and never stored. It ends when you close or reload this tab, after 30 minutes without a request, or when the server restarts."
   },
   "projects": {
+    "archive": "Project archive",
+    "archiveDownload": "Download",
+    "archiveEmpty": "This project archive is empty.",
+    "archiveFromChat": "Files and responses in this chat",
+    "archiveItems": "Saved items",
+    "archiveResponse": "Response {{number}}",
+    "archiveSave": "Save to archive",
+    "archiveSaved": "Saved to archive",
+    "deleteArchive": "Deleting this project also deletes its archive.",
+    "new": "+ New Project",
+    "sourcePrompt": "Source Prompt",
     "title": "Projects",
     "one": "Project",
     "none": "None",
@@ -372,6 +385,9 @@
     "active": "(active)"
   },
   "usage": {
+    "credits": "Credit usage",
+    "data": "Data usage",
+    "storedBytes": "Stored file data: {{bytes}} bytes",
     "title": "Usage",
     "budget": "Budget",
     "circuitOpen": "External sends are stopped: {{reasons}}",

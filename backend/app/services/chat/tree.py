@@ -38,11 +38,20 @@ def _target(
 def parent_of_question(
     messages: Sequence[MessageRecord], leaf: uuid.UUID | None, choice: ParentChoice
 ) -> MessageRecord | None:
-    """The answer a new (or edited) user message follows; None at the root."""
+    """The message a new (or edited) user message follows; None at the root.
+
+    That is an answer, or the source prompt of a project chat, which was never sent.
+    """
     target = _target(messages, leaf, choice)
-    if target is not None and target.role != "assistant":
-        raise ApiError(409, "INVALID_PARENT")
-    return target
+    if target is None or target.role == "assistant" or _is_source_prompt(messages, target):
+        return target
+    raise ApiError(409, "INVALID_PARENT")
+
+
+def _is_source_prompt(messages: Sequence[MessageRecord], row: MessageRecord) -> bool:
+    """A first message without an answer; every sent question is stored with its answer."""
+    answered = any(item.parent_id == row.id and item.role == "assistant" for item in messages)
+    return row.parent_id is None and not answered
 
 
 def question_to_regenerate(

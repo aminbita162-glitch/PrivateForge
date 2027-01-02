@@ -42,7 +42,7 @@ describe("parsePrefs", () => {
   it("falls back per field on unknown values", () => {
     const prefs = parsePrefs(
       JSON.stringify({
-        language: "de",
+        language: "it",
         theme: "neon",
         systemPrompt: 9,
         dictationLanguage: "de",

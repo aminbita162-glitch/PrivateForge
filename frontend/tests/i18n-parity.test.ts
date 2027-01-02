@@ -5,6 +5,7 @@ import fa from "../src/i18n/fa.json";
 // These strings use the English fallback.
 const englishOnly = new Set([
   "chat.resumed",
+  "common.workspaceChats",
   "dashboard.checking",
   "dashboard.confirmRestore",
   "dashboard.gateway",
@@ -27,6 +28,20 @@ const englishOnly = new Set([
   "files.attached",
   "files.gallery",
   "files.none",
+  "projects.archive",
+  "projects.archiveDownload",
+  "projects.archiveEmpty",
+  "projects.archiveFromChat",
+  "projects.archiveItems",
+  "projects.archiveResponse",
+  "projects.archiveSave",
+  "projects.archiveSaved",
+  "projects.deleteArchive",
+  "projects.new",
+  "projects.sourcePrompt",
+  "usage.credits",
+  "usage.data",
+  "usage.storedBytes",
   "voice.holdHint",
   "voice.recording",
 ]);

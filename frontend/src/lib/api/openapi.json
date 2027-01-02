@@ -194,6 +194,45 @@
         "title": "ApprovalReply",
         "type": "object"
       },
+      "ArchiveBody": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ],
+        "title": "ArchiveBody",
+        "type": "object"
+      },
       "Body_add_document_api_v1_documents_post": {
         "properties": {
           "project_id": {
@@ -372,6 +411,18 @@
               }
             ],
             "title": "Sensitivity"
+          },
+          "source_prompt": {
+            "anyOf": [
+              {
+                "maxLength": 200000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Prompt"
           },
           "temporary": {
             "default": false,
@@ -578,6 +629,19 @@
           "conversations"
         ],
         "title": "ConversationsReply",
+        "type": "object"
+      },
+      "DataUsageReply": {
+        "properties": {
+          "stored_bytes": {
+            "title": "Stored Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored_bytes"
+        ],
+        "title": "DataUsageReply",
         "type": "object"
       },
       "DecisionBody": {
@@ -986,6 +1050,18 @@
       "FileItem": {
         "additionalProperties": false,
         "properties": {
+          "archive_source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archive Source Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -3650,6 +3726,46 @@
         "summary": "Update Conversation"
       }
     },
+    "/api/v1/conversations/{conversation_id}/files": {
+      "get": {
+        "operationId": "conversation_files_api_v1_conversations__conversation_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Conversation Files"
+      }
+    },
     "/api/v1/conversations/{conversation_id}/messages": {
       "post": {
         "operationId": "send_message_api_v1_conversations__conversation_id__messages_post",
@@ -4528,6 +4644,94 @@
         "summary": "Update Project"
       }
     },
+    "/api/v1/projects/{project_id}/archive": {
+      "get": {
+        "operationId": "list_project_archive_api_v1_projects__project_id__archive_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Project Archive"
+      },
+      "post": {
+        "operationId": "save_project_archive_api_v1_projects__project_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Project Archive"
+      }
+    },
     "/api/v1/projects/{project_id}/import": {
       "post": {
         "description": "A zip archive of a repository; it is read in the sandbox of the worker.",
@@ -4836,6 +5040,24 @@
           }
         },
         "summary": "Reset Budget"
+      }
+    },
+    "/api/v1/usage/data": {
+      "get": {
+        "operationId": "data_usage_api_v1_usage_data_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataUsageReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Data Usage"
       }
     },
     "/api/v1/usage/session": {

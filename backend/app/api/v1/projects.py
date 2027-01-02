@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, Self
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.api.deps import CurrentPrincipal, require_csrf, require_unlocked
 from app.api.v1 import API_PREFIX
-from app.api.v1.files import MAX_NAME_CHARS
+from app.api.v1.chat import Chat
+from app.api.v1.files import MAX_NAME_CHARS, FileItem, Files, FilesReply, file_item
 from app.core.errors import ApiError
 from app.services.projects.service import DocumentView, ProjectService, ProjectView
 
@@ -68,6 +70,21 @@ class ProjectItem(BaseModel):
 
 class ProjectsReply(BaseModel):
     projects: list[ProjectItem]
+
+
+class ArchiveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: uuid.UUID
+    file_id: uuid.UUID | None = None
+    message_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> Self:
+        if (self.file_id is None) == (self.message_id is None):
+            msg = "choose a file or a message"
+            raise ValueError(msg)
+        return self
 
 
 class ImportReport(BaseModel):
@@ -163,6 +180,42 @@ async def delete_project(
 ) -> None:
     """What happens to the documents has no default: the user has to choose (D5)."""
     await projects.delete(principal.user.id, project_id, documents=documents == "delete")
+
+
+@router.get("/projects/{project_id}/archive")
+async def list_project_archive(
+    project_id: uuid.UUID, projects: Projects, files: Files, principal: CurrentPrincipal
+) -> FilesReply:
+    user_id = principal.user.id
+    await projects.record(user_id, project_id)
+    return FilesReply(
+        files=[file_item(view) for view in await files.project_archive(user_id, project_id)]
+    )
+
+
+@router.post("/projects/{project_id}/archive", dependencies=_CSRF, status_code=201)
+async def save_project_archive(
+    project_id: uuid.UUID,
+    body: ArchiveBody,
+    chat: Chat,
+    files: Files,
+    principal: CurrentPrincipal,
+) -> FileItem:
+    user_id = principal.user.id
+    conversation = await chat.conversations.record(user_id, body.conversation_id)
+    if conversation.project_id != project_id:
+        raise ApiError(404, "NOT_FOUND")
+    if body.file_id is not None:
+        view = await files.copy_to_archive(user_id, project_id, conversation.id, body.file_id)
+    elif body.message_id is not None:
+        text = await chat.conversations.archive_output(user_id, conversation.id, body.message_id)
+        data = json.dumps({"content": text}, ensure_ascii=False).encode()
+        view = await files.save_archive(
+            user_id, project_id, body.message_id, f"response-{body.message_id}.json", data
+        )
+    else:
+        raise ApiError(422, "VALIDATION_ERROR")
+    return file_item(view)
 
 
 @router.post("/projects/{project_id}/import", dependencies=_CSRF, status_code=201)

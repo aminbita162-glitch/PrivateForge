@@ -154,6 +154,8 @@ class ProjectService:
                 if row.project_id == project_id:
                     await self._remove(user_id, row)
         await self._store.delete_project(user_id, project_id)
+        # The archive went with the project.
+        await self._parts.files.wake_purger()
 
     # -- documents -------------------------------------------------------------
 

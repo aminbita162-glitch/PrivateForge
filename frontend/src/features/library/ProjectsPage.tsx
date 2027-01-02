@@ -156,6 +156,7 @@ function DeleteProject(props: { project: ProjectItem; onDone: () => void }): JSX
   }
   return (
     <section className="purge" aria-label={t("projects.delete")}>
+      <p>{t("projects.deleteArchive")}</p>
       <p>{t("projects.deleteExplain")}</p>
       <div className="actions">
         <button
@@ -265,18 +266,26 @@ export function ProjectsPage(): JSX.Element {
   const projects = useProjects();
   const documents = useDocuments();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+  const [sourcePrompt, setSourcePrompt] = useState("");
+  const [createdProject, setCreatedProject] = useState<ProjectItem | null>(null);
   const open = projects.find((project) => project.id === openId);
 
   const create = async (): Promise<void> => {
-    const made = await api.createProject(name);
-    setName("");
-    await queryClient.invalidateQueries({ queryKey: PROJECTS });
-    setOpenId(made.id);
+    const made = createdProject ?? (await api.createProject(name));
+    setCreatedProject(made);
+    void queryClient.invalidateQueries({ queryKey: PROJECTS });
+    const conversation = await api.createConversation({
+      project_id: made.id,
+      source_prompt: sourcePrompt,
+    });
+    void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    navigate({ name: "chat", conversationId: conversation.id });
   };
   const onSubmit = (event: FormEvent): void => {
     event.preventDefault();
-    if (name.trim().length > 0) {
+    if (name.trim().length > 0 && sourcePrompt.trim().length > 0) {
       run(create);
     }
   };
@@ -284,22 +293,52 @@ export function ProjectsPage(): JSX.Element {
   return (
     <main className="library-page">
       <h1>{t("projects.title")}</h1>
-      <form className="row" onSubmit={onSubmit}>
-        <input
-          dir="auto"
-          name="project"
-          maxLength={200}
-          value={name}
-          aria-label={t("projects.name")}
-          placeholder={t("projects.name")}
-          onChange={(event) => {
-            setName(event.target.value);
-          }}
-        />
-        <button type="submit" className="primary" disabled={busy}>
-          {t("projects.create")}
-        </button>
-      </form>
+      <button
+        type="button"
+        className="primary"
+        aria-expanded={creating}
+        aria-controls="new-project-form"
+        onClick={() => {
+          setCreating(!creating);
+        }}
+      >
+        {t("projects.new")}
+      </button>
+      <div id="new-project-form" hidden={!creating}>
+        <form className="project-form" onSubmit={onSubmit}>
+          <label>
+            {t("projects.name")}
+            <input
+              dir="auto"
+              name="project"
+              required
+              maxLength={200}
+              value={name}
+              disabled={busy || createdProject !== null}
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+            />
+          </label>
+          <label>
+            {t("projects.sourcePrompt")}
+            <textarea
+              dir="auto"
+              name="source_prompt"
+              required
+              rows={12}
+              value={sourcePrompt}
+              disabled={busy}
+              onChange={(event) => {
+                setSourcePrompt(event.target.value);
+              }}
+            />
+          </label>
+          <button type="submit" className="primary" disabled={busy}>
+            {t("projects.create")}
+          </button>
+        </form>
+      </div>
       {error !== null && (
         <p className="error" role="alert">
           {error}

@@ -55,6 +55,7 @@ class FileItem(_Body):
     parse_status: str
     original_name: str | None
     created_at: datetime
+    archive_source_id: uuid.UUID | None = None
 
 
 class FileUploadReply(_Body):
@@ -92,13 +93,21 @@ async def upload_file(
         original_name=name,
         content=content,
     )
-    return FileUploadReply(file=_item(view))
+    return FileUploadReply(file=file_item(view))
 
 
 @router.get("/files")
 async def list_files(principal: CurrentPrincipal, files: Files) -> FilesReply:
     """The newest uploads of the user; files of temporary chats are in no list."""
-    return FilesReply(files=[_item(view) for view in await files.uploads(principal.user.id)])
+    return FilesReply(files=[file_item(view) for view in await files.uploads(principal.user.id)])
+
+
+@router.get("/conversations/{conversation_id}/files")
+async def conversation_files(
+    conversation_id: uuid.UUID, principal: CurrentPrincipal, files: Files
+) -> FilesReply:
+    views = await files.conversation_files(principal.user.id, conversation_id)
+    return FilesReply(files=[file_item(view) for view in views])
 
 
 @router.get("/files/{file_id}")
@@ -108,7 +117,7 @@ async def get_file(file_id: uuid.UUID, principal: CurrentPrincipal, files: Files
     url = None
     if view.scan_status == SCAN_CLEAN:
         url = await files.download_url(principal.user.id, file_id)
-    return FileReply(file=_item(view), url=url)
+    return FileReply(file=file_item(view), url=url)
 
 
 @router.get("/files/{file_id}/download")
@@ -139,7 +148,7 @@ async def delete_file(file_id: uuid.UUID, principal: CurrentPrincipal, files: Fi
     await files.delete(principal.user.id, file_id)
 
 
-def _item(view: FileView) -> FileItem:
+def file_item(view: FileView) -> FileItem:
     return FileItem(
         id=view.id,
         mime=view.mime,
@@ -148,4 +157,5 @@ def _item(view: FileView) -> FileItem:
         parse_status=view.parse_status,
         original_name=view.original_name,
         created_at=view.created_at,
+        archive_source_id=view.archive_source_id,
     )

@@ -345,6 +345,13 @@ class IdempotencyKey(Base):
 class File(Base):
     __tablename__ = "files"
     __table_args__ = (
+        UniqueConstraint("archive_project_id", "archive_source_id", name="uq_files_archive_source"),
+        CheckConstraint(
+            "(archive_project_id IS NULL AND archive_source_id IS NULL) OR "
+            "(archive_project_id IS NOT NULL AND archive_source_id IS NOT NULL "
+            "AND conversation_id IS NULL)",
+            name="archive_scope",
+        ),
         CheckConstraint("key_scope IN ('conversation','user_global')", name="key_scope"),
         CheckConstraint(
             "scan_status IN ('PENDING','CLEAN','INFECTED','ERROR')",
@@ -363,6 +370,10 @@ class File(Base):
     conversation_id: Mapped[Any | None] = mapped_column(
         UUID, ForeignKey("conversations.id", ondelete="CASCADE")
     )
+    archive_project_id: Mapped[Any | None] = mapped_column(
+        UUID, ForeignKey("projects.id", ondelete="CASCADE")
+    )
+    archive_source_id: Mapped[Any | None] = mapped_column(UUID)
     object_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
     sha256: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     mime: Mapped[str] = mapped_column(Text, nullable=False)

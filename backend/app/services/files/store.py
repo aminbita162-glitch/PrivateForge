@@ -72,6 +72,8 @@ class FileRecord:
     ocr_text_enc: Sealed | None
     derived_from: uuid.UUID | None
     created_at: datetime
+    archive_project_id: uuid.UUID | None = None
+    archive_source_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,18 @@ class FileStore(Protocol):
     """Every state change is a compare-and-set on the previous values."""
 
     async def insert_file(self, row: FileRecord) -> None: ...
+
+    async def insert_archive(self, row: FileRecord) -> FileRecord: ...
+
+    async def project_archive(
+        self, user_id: uuid.UUID, project_id: uuid.UUID
+    ) -> list[FileRecord]: ...
+
+    async def conversation_files(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> list[FileRecord]: ...
+
+    async def stored_bytes(self, user_id: uuid.UUID) -> int: ...
 
     async def file(self, file_id: uuid.UUID) -> FileRecord | None: ...
 

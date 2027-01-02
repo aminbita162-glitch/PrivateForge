@@ -33,6 +33,12 @@ export interface ApprovalReply {
   state: string;
 }
 
+export interface ArchiveBody {
+  conversation_id: string;
+  file_id?: string | null;
+  message_id?: string | null;
+}
+
 export interface Body_add_document_api_v1_documents_post {
   project_id?: string | null;
   upload: string;
@@ -63,6 +69,7 @@ export interface ConversationBody {
   model_profile_id?: string | null;
   project_id?: string | null;
   sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY" | null;
+  source_prompt?: string | null;
   temporary?: boolean;
   title?: string | null;
 }
@@ -92,6 +99,10 @@ export interface ConversationPatch {
 
 export interface ConversationsReply {
   conversations: ConversationItem[];
+}
+
+export interface DataUsageReply {
+  stored_bytes: number;
 }
 
 export interface DecisionBody {
@@ -167,6 +178,7 @@ export interface ExportBody {
 }
 
 export interface FileItem {
+  archive_source_id?: string | null;
   created_at: string;
   id: string;
   mime: string;
@@ -544,6 +556,7 @@ export const ROUTE_PATHS = [
   "/api/v1/auth/totp/verify",
   "/api/v1/conversations",
   "/api/v1/conversations/{conversation_id}",
+  "/api/v1/conversations/{conversation_id}/files",
   "/api/v1/conversations/{conversation_id}/messages",
   "/api/v1/conversations/{conversation_id}/tree",
   "/api/v1/documents",
@@ -560,6 +573,7 @@ export const ROUTE_PATHS = [
   "/api/v1/models",
   "/api/v1/projects",
   "/api/v1/projects/{project_id}",
+  "/api/v1/projects/{project_id}/archive",
   "/api/v1/projects/{project_id}/import",
   "/api/v1/recovery",
   "/api/v1/recovery/{point_id}/restore",
@@ -568,6 +582,7 @@ export const ROUTE_PATHS = [
   "/api/v1/usage",
   "/api/v1/usage/budget/quota",
   "/api/v1/usage/budget/reset",
+  "/api/v1/usage/data",
   "/api/v1/usage/session",
   "/api/v1/voice/speak",
   "/api/v1/voice/transcribe",

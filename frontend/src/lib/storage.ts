@@ -7,7 +7,8 @@
  */
 
 export type Theme = "light" | "dark";
-export type UiLanguage = "fa" | "en";
+export const LANGUAGES = ["fa", "en", "de", "es"] as const;
+export type UiLanguage = (typeof LANGUAGES)[number];
 export type DictationLanguage = "auto" | "fa";
 
 export interface Prefs {
@@ -26,7 +27,6 @@ export const DEFAULT_PREFS: Prefs = {
   dictationLanguage: "auto",
 };
 
-const LANGUAGES: readonly string[] = ["fa", "en"];
 const DICTATION_LANGUAGES: readonly string[] = ["auto", "fa"];
 const THEMES: readonly string[] = ["light", "dark"];
 

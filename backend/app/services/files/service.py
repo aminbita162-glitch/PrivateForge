@@ -57,6 +57,7 @@ class FileView:
     parse_status: str
     original_name: str | None
     created_at: datetime
+    archive_source_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,8 @@ class Checked:
     check: validate.UploadCheck
     #: Only an import sets it, because messages refer to the file already.
     file_id: uuid.UUID | None = None
+    #: Project and source (file or message) of a copy for the archive of a project.
+    archive: tuple[uuid.UUID, uuid.UUID] | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +101,7 @@ class FileService:
             parse_status=record.parse_status,
             original_name=self._open_name(record),
             created_at=record.created_at,
+            archive_source_id=record.archive_source_id,
         )
 
     def _open_name(self, record: FileRecord) -> str | None:
@@ -138,7 +142,7 @@ class FileService:
         stored: Callable[[FileRecord], Awaitable[None]] | None = None,
     ) -> FileView:
         """Quarantine and enqueue; `stored` adds rows for the file before the job starts."""
-        parts, check = self._parts, upload.check
+        parts, check, archive = self._parts, upload.check, upload.archive
         if conversation_id is not None:
             if not await parts.store.owns_conversation(user_id, conversation_id):
                 raise ApiError(404, "NOT_FOUND")
@@ -175,8 +179,16 @@ class FileService:
             ocr_text_enc=None,
             derived_from=None,
             created_at=parts.clock.now(),
+            archive_project_id=None if archive is None else archive[0],
+            archive_source_id=None if archive is None else archive[1],
         )
-        await parts.store.insert_file(record)
+        if archive is None:
+            await parts.store.insert_file(record)
+        else:
+            saved = await parts.store.insert_archive(record)
+            if saved.id != record.id:
+                parts.vault.remove(object_key)
+                return self.view(saved)
         if stored is not None:
             await stored(record)
         await self._jobs.send(JOB_PROCESS, {"file_id": str(file_id)})
@@ -194,6 +206,53 @@ class FileService:
         for record in records:
             await self._load_key(record)
         return [self.view(record) for record in records]
+
+    async def project_archive(self, user_id: uuid.UUID, project_id: uuid.UUID) -> list[FileView]:
+        return [
+            self.view(row) for row in await self._parts.store.project_archive(user_id, project_id)
+        ]
+
+    async def conversation_files(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> list[FileView]:
+        if not await self._parts.store.owns_conversation(user_id, conversation_id):
+            raise ApiError(404, "NOT_FOUND")
+        rows = await self._parts.store.conversation_files(user_id, conversation_id)
+        if rows:
+            await self._load_key(rows[0])
+        return [self.view(row) for row in rows]
+
+    async def stored_bytes(self, user_id: uuid.UUID) -> int:
+        return await self._parts.store.stored_bytes(user_id)
+
+    async def copy_to_archive(
+        self,
+        user_id: uuid.UUID,
+        project_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        file_id: uuid.UUID,
+    ) -> FileView:
+        row = await self._owned(user_id, file_id)
+        if row.conversation_id != conversation_id:
+            raise ApiError(404, "NOT_FOUND")
+        if row.scan_status != SCAN_CLEAN or not row.object_key.startswith(CLEAN_PREFIX):
+            raise ApiError(409, "FILE_NOT_READY")
+        await self._load_key(row)
+        data = self._parts.vault.read_bytes(row.id, row.object_key)
+        return await self.save_archive(
+            user_id, project_id, file_id, self._open_name(row) or str(file_id), data
+        )
+
+    async def save_archive(
+        self,
+        user_id: uuid.UUID,
+        project_id: uuid.UUID,
+        source_id: uuid.UUID,
+        name: str,
+        data: bytes,
+    ) -> FileView:
+        upload = Checked(data, self.check(data), archive=(project_id, source_id))
+        return await self.store(user_id, None, name, upload)
 
     # -- download ------------------------------------------------------
 
@@ -228,7 +287,10 @@ class FileService:
         deleted = await self._parts.store.delete_file(file_id)
         if not deleted:
             raise ApiError(404, "NOT_FOUND")
-        # The AFTER DELETE trigger queued the object keys; wake the purger.
+        await self.wake_purger()
+
+    async def wake_purger(self) -> None:
+        """The AFTER DELETE trigger queued the object keys of the deleted rows."""
         await self._jobs.send(JOB_PURGE, {})
 
     async def _load_key(self, record: FileRecord) -> None:

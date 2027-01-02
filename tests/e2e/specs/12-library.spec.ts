@@ -29,8 +29,13 @@ async function remove(row: Locator): Promise<void> {
 
 async function newProject(page: Page, name: string): Promise<Locator> {
   await page.goto("/projects");
+  await page.getByRole("button", { name: "+ New Project" }).click();
   await page.locator("input[name=project]").fill(name);
+  await page.getByLabel("Source Prompt").fill("Summarize the project materials.");
   await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page).toHaveURL(/\/chat\/.+/);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: name, exact: true }).click();
   const project = page.getByTestId("project");
   await expect(project).toBeVisible();
   return project;

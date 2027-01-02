@@ -20,6 +20,7 @@ import { allowedModes, Attachments, sendable, type ImageMode } from "./Attachmen
 import { DictationButton } from "./DictationButton.js";
 import { MessageList } from "./MessageList.js";
 import { PreviewDrawer } from "./PreviewDrawer.js";
+import { ProjectArchive } from "./ProjectArchive.js";
 import { PrivacyBanner } from "./PrivacyBanner.js";
 import { useReadAloud } from "./readAloud.js";
 import { SensitivitySwitch, type Level } from "./SensitivitySwitch.js";
@@ -349,6 +350,14 @@ export function ChatPage(): JSX.Element {
             onBranch={onBranch}
             onEdit={(message, content) => void run({ content, parent_id: message.parent_id })}
             onRegenerate={() => void run({ content: "", regenerate: true })}
+          />
+        )}
+        {conversationId !== null && listed?.project_id != null && !gone && (
+          <ProjectArchive
+            key={conversationId}
+            projectId={listed.project_id}
+            conversationId={conversationId}
+            messages={messages}
           />
         )}
         {report !== null && <PrivacyBanner report={report} />}

@@ -29,14 +29,17 @@ import { UsagePage } from "../features/usage/UsagePage.js";
 
 const PAGES: readonly { route: Route; label: string; admin?: true }[] = [
   { route: { name: "dashboard" }, label: "dashboard.title" },
-  { route: { name: "chat", conversationId: null }, label: "chat.othersSection" },
-  { route: { name: "projects" }, label: "projects.title" },
   { route: { name: "documents" }, label: "documents.title" },
   { route: { name: "memory" }, label: "memory.title" },
-  { route: { name: "usage" }, label: "usage.title" },
   { route: { name: "egress-audit" }, label: "egress.title" },
   { route: { name: "system" }, label: "system.title", admin: true },
+];
+
+const WORKSPACE_PAGES: readonly { route: Route; label: string }[] = [
+  { route: { name: "projects" }, label: "projects.title" },
+  { route: { name: "chat", conversationId: null }, label: "common.workspaceChats" },
   { route: { name: "settings" }, label: "settings.title" },
+  { route: { name: "usage" }, label: "usage.title" },
 ];
 
 function pageOf(route: Route): JSX.Element {
@@ -73,6 +76,7 @@ function Shell(): JSX.Element {
   const prefs = usePrefs((state) => {
     return state.prefs;
   });
+  const [menuOpen, setMenuOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [route, setRoute] = useState(() => {
     return routeFromPath(typeof window === "undefined" ? "/" : window.location.pathname);
@@ -145,6 +149,20 @@ function Shell(): JSX.Element {
     <div className="app">
       {locked ? <LockedGate /> : null}
       <nav className="topbar">
+        {authed !== null && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={t("common.workspaceMenu")}
+            aria-expanded={menuOpen}
+            aria-controls="workspace-menu"
+            onClick={() => {
+              setMenuOpen(!menuOpen);
+            }}
+          >
+            <span aria-hidden="true">&#9776;</span>
+          </button>
+        )}
         <button
           type="button"
           className="brand"
@@ -171,7 +189,35 @@ function Shell(): JSX.Element {
       </nav>
       {authed !== null && isAdmin(authed) && <AlertBanner path={pathForRoute(route)} />}
       {authed?.role === "owner" && <EscrowWarning />}
-      {page}
+      <div className="workspace">
+        {authed !== null && (
+          <nav
+            id="workspace-menu"
+            className="workspace-menu"
+            aria-label={t("common.workspaceMenu")}
+            hidden={!menuOpen}
+          >
+            {WORKSPACE_PAGES.map(({ route: target, label }) => (
+              <a
+                key={target.name}
+                href={pathForRoute(target)}
+                aria-current={target.name === route.name ? "page" : undefined}
+                onClick={(event) => {
+                  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+                    return;
+                  }
+                  event.preventDefault();
+                  setMenuOpen(false);
+                  go(target);
+                }}
+              >
+                {t(label)}
+              </a>
+            ))}
+          </nav>
+        )}
+        {page}
+      </div>
     </div>
   );
 }

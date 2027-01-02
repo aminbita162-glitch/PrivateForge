@@ -11,6 +11,7 @@ from typing import Final
 from app.core.clock import Clock
 from app.core.errors import ApiError
 from app.services.chat.recovery import restore_recovery_point
+from app.services.chat.states import TERMINAL, Status
 from app.services.chat.store import (
     ChatStore,
     ConversationRecord,
@@ -146,6 +147,26 @@ class ConversationService:
             row = replace(row, title_enc=sealed)
         return ConversationView(row, title)
 
+    async def add_source_prompt(self, view: ConversationView, prompt: str) -> ConversationView:
+        """The first message of a new project chat; it is stored and not sent."""
+        text = (await self._redactor.mask_secrets(prompt)).text
+        dek_id = await self._vault.dek(view.row.id)
+        now, message_id = self._clock.now(), self._new_id()
+        first = MessageRecord(
+            id=message_id,
+            conversation_id=view.row.id,
+            parent_id=None,
+            branch_index=0,
+            role="user",
+            content_enc=await self._vault.seal_content(dek_id, message_id, text),
+            key_version=self._vault.key_version(dek_id),
+            status=Status.COMPLETED.value,
+            created_at=now,
+            completed_at=now,
+        )
+        await self._store.insert_first_message(first)
+        return replace(view, row=replace(view.row, active_leaf_id=message_id))
+
     async def default_sensitivity(self, user_id: uuid.UUID) -> str:
         return (await self._settings.get(user_id)).default_sensitivity
 
@@ -245,6 +266,17 @@ class ConversationService:
             MessageView(message, self._vault.content(message), len(files.get(message.id, ())))
             for message in rows
         ]
+
+    async def archive_output(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID, message_id: uuid.UUID
+    ) -> str:
+        row = await self._store.message(user_id, message_id)
+        if row is None or row.conversation_id != conversation_id or row.role != "assistant":
+            raise ApiError(404, "NOT_FOUND")
+        if row.state not in TERMINAL:
+            raise ApiError(409, "MESSAGE_NOT_FINISHED")
+        await self._vault.dek(conversation_id)
+        return self._vault.content(row)
 
     async def search(self, user_id: uuid.UUID, query: str) -> list[SearchHit]:
         """Titles and messages with every word of the query; the last one may be unfinished."""
