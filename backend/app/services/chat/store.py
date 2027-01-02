@@ -61,6 +61,19 @@ class MessageRecord:
 
 
 @dataclass(frozen=True)
+class RecoveryPoint:
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    completed_at: datetime
+
+    @classmethod
+    def from_message(cls, row: MessageRecord) -> RecoveryPoint | None:
+        if row.role != "assistant" or row.state is not Status.COMPLETED or row.completed_at is None:
+            return None
+        return cls(row.id, row.conversation_id, row.completed_at)
+
+
+@dataclass(frozen=True)
 class IdempotencyRecord:
     user_id: uuid.UUID
     key: str
@@ -129,6 +142,10 @@ class ChatStore(StatusStore, Protocol):
     async def messages(self, conversation_id: uuid.UUID) -> list[MessageRecord]: ...
 
     async def message(self, user_id: uuid.UUID, message_id: uuid.UUID) -> MessageRecord | None: ...
+
+    async def recent_recovery_points(
+        self, user_id: uuid.UUID, limit: int
+    ) -> list[RecoveryPoint]: ...
 
     async def attachments(self, conversation_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
         """File ids by message id, for every question with files."""

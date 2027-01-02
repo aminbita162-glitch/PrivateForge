@@ -408,6 +408,16 @@ export interface RecoveryCodesReply {
   recovery_codes: string[];
 }
 
+export interface RecoveryPoint {
+  completed_at: string;
+  conversation_id: string;
+  id: string;
+}
+
+export interface RecoveryPointsReply {
+  points: RecoveryPoint[];
+}
+
 export interface RequestBody {
   confirmation: string;
   kind: Kind;
@@ -432,6 +442,12 @@ export interface SessionItem {
   id: string;
   idle_expires_at: string;
   last_seen_at: string;
+}
+
+export interface SessionUsageReply {
+  backend_rss_bytes: number | null;
+  tokens_in: number;
+  tokens_out: number;
 }
 
 export interface SessionsReply {
@@ -545,11 +561,14 @@ export const ROUTE_PATHS = [
   "/api/v1/projects",
   "/api/v1/projects/{project_id}",
   "/api/v1/projects/{project_id}/import",
+  "/api/v1/recovery",
+  "/api/v1/recovery/{point_id}/restore",
   "/api/v1/search",
   "/api/v1/settings",
   "/api/v1/usage",
   "/api/v1/usage/budget/quota",
   "/api/v1/usage/budget/reset",
+  "/api/v1/usage/session",
   "/api/v1/voice/speak",
   "/api/v1/voice/transcribe",
 ] as const;

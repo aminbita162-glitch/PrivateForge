@@ -120,6 +120,7 @@ class SendOptions(TypedDict, total=False):
     attachments: tuple[uuid.UUID, ...]
     image_mode: ImageMode
     authorize_override: Callable[[], Awaitable[None]]
+    record_usage: Callable[[int, int], None]
 
 
 @dataclass

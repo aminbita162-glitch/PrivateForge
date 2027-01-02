@@ -155,6 +155,8 @@ class SendRequest:
     #: Spends a re-authentication; set when this request may exceed the budget caps.
     authorize_override: Callable[[], Awaitable[None]] | None = None
 
+    record_usage: Callable[[int, int], None] | None = None
+
     def digest(self, conversation_id: uuid.UUID) -> bytes:
         """SHA-256 of the canonical request (idempotency, C6)."""
         body = {
@@ -512,6 +514,7 @@ class ChatService:
             sensitivity=ready.decision.sensitivity,
             target=ready.decision.target.value,
             accepted_at=plan.accepted_at,
+            record_usage=request.record_usage,
         )
 
     # -- documents and memory --------------------------------------------------

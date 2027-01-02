@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import en from "../src/i18n/en.json";
 import fa from "../src/i18n/fa.json";
 
-// These Phase 18 strings use the English fallback in the Persian interface.
+// These strings use the English fallback.
 const englishOnly = new Set([
   "chat.resumed",
   "dashboard.checking",
@@ -14,6 +14,10 @@ const englishOnly = new Set([
   "dashboard.openChat",
   "dashboard.openFiles",
   "dashboard.reachable",
+  "dashboard.recovery",
+  "dashboard.recoveryEmpty",
+  "dashboard.recoveryLoading",
+  "dashboard.recoveryUnavailable",
   "dashboard.status",
   "dashboard.title",
   "dashboard.unknown",

@@ -29,6 +29,7 @@ import type {
   ReauthReply,
   ReauthScope,
   RecoveryCodesReply,
+  RecoveryPointsReply,
   RequestBody,
   SearchReply,
   SessionsReply,
@@ -39,6 +40,10 @@ import type {
 } from "./schema.js";
 
 const BASE = "/api/v1";
+
+export function recoveryPoints(): Promise<RecoveryPointsReply> {
+  return apiFetch<RecoveryPointsReply>(`${BASE}/recovery?limit=5`);
+}
 
 export type LoginRequest = {
   email: string;

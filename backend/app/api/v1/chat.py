@@ -17,7 +17,9 @@ from app.api.v1 import API_PREFIX
 from app.core.errors import ApiError
 from app.services.auth.service import ReauthScope
 from app.services.chat.conversations import ConversationView, MessageView
+from app.services.chat.recovery import DEFAULT_RECOVERY_LIMIT, MAX_RECOVERY_LIMIT
 from app.services.chat.service import ChatService, SendRequest
+from app.services.chat.store import RecoveryPoint
 from app.services.chat.tree import ParentChoice
 from app.services.files.attachments import MAX_ATTACHMENTS, ImageMode
 from app.services.providers.registry import ModelProfile, ProfileStore
@@ -140,6 +142,10 @@ class MessageItem(BaseModel):
 class TreeReply(BaseModel):
     active_leaf_id: uuid.UUID | None
     messages: list[MessageItem]
+
+
+class RecoveryPointsReply(BaseModel):
+    points: list[RecoveryPoint]
 
 
 class SearchItem(BaseModel):
@@ -301,6 +307,23 @@ async def conversation_tree(
     )
 
 
+@router.get("/recovery")
+async def recovery_points(
+    chat: Chat,
+    principal: CurrentPrincipal,
+    limit: Annotated[int, Query(ge=1, le=MAX_RECOVERY_LIMIT)] = DEFAULT_RECOVERY_LIMIT,
+) -> RecoveryPointsReply:
+    points = await chat.conversations.recent_recovery_points(principal.user.id, limit)
+    return RecoveryPointsReply(points=points)
+
+
+@router.post("/recovery/{point_id}/restore", dependencies=_CSRF)
+async def restore_point(
+    point_id: uuid.UUID, chat: Chat, principal: CurrentPrincipal
+) -> RecoveryPoint:
+    return await chat.conversations.restore_recovery_point(principal.user.id, point_id)
+
+
 @router.get("/search")
 async def search(
     q: Annotated[str, Query(min_length=2, max_length=200)], chat: Chat, principal: CurrentPrincipal
@@ -330,6 +353,7 @@ def send_request(
         attachments=tuple(body.attachments),
         image_mode=body.image_mode,
         authorize_override=spend_reauth if budget_override is not None else None,
+        record_usage=auth.sessions.track_usage(principal.session),
     )
 
 

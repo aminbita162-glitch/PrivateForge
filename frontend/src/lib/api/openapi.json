@@ -2241,6 +2241,48 @@
         "title": "RecoveryCodesReply",
         "type": "object"
       },
+      "RecoveryPoint": {
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          },
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "conversation_id",
+          "completed_at"
+        ],
+        "title": "RecoveryPoint",
+        "type": "object"
+      },
+      "RecoveryPointsReply": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/RecoveryPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "title": "RecoveryPointsReply",
+        "type": "object"
+      },
       "RequestBody": {
         "additionalProperties": false,
         "properties": {
@@ -2377,6 +2419,36 @@
           "current"
         ],
         "title": "SessionItem",
+        "type": "object"
+      },
+      "SessionUsageReply": {
+        "properties": {
+          "backend_rss_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend Rss Bytes"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tokens_in",
+          "tokens_out",
+          "backend_rss_bytes"
+        ],
+        "title": "SessionUsageReply",
         "type": "object"
       },
       "SessionsReply": {
@@ -4507,6 +4579,88 @@
         "summary": "Import Repository"
       }
     },
+    "/api/v1/recovery": {
+      "get": {
+        "operationId": "recovery_points_api_v1_recovery_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryPointsReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recovery Points"
+      }
+    },
+    "/api/v1/recovery/{point_id}/restore": {
+      "post": {
+        "operationId": "restore_point_api_v1_recovery__point_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "point_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Point Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryPoint"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore Point"
+      }
+    },
     "/api/v1/search": {
       "get": {
         "operationId": "search_api_v1_search_get",
@@ -4682,6 +4836,24 @@
           }
         },
         "summary": "Reset Budget"
+      }
+    },
+    "/api/v1/usage/session": {
+      "get": {
+        "operationId": "session_usage_api_v1_usage_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionUsageReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Session Usage"
       }
     },
     "/api/v1/voice/speak": {

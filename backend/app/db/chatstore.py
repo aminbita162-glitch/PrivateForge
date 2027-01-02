@@ -20,6 +20,7 @@ from app.services.chat.store import (
     IdempotencyRecord,
     MessageRecord,
     ProjectDefaults,
+    RecoveryPoint,
     Release,
     SealedText,
 )
@@ -128,6 +129,22 @@ class SqlChatStore:
             )
         )
         return MessageRecord(**rows[0]) if rows else None
+
+    async def recent_recovery_points(self, user_id: uuid.UUID, limit: int) -> list[RecoveryPoint]:
+        query = (
+            select(_MESSAGES.c.id, _MESSAGES.c.conversation_id, _MESSAGES.c.completed_at)
+            .join(_CONVERSATIONS, _CONVERSATIONS.c.id == _MESSAGES.c.conversation_id)
+            .where(
+                _CONVERSATIONS.c.user_id == user_id,
+                _CONVERSATIONS.c.deleted_at.is_(None),
+                _MESSAGES.c.role == "assistant",
+                _MESSAGES.c.status == Status.COMPLETED.value,
+                _MESSAGES.c.completed_at.is_not(None),
+            )
+            .order_by(_MESSAGES.c.completed_at.desc(), _MESSAGES.c.id.desc())
+            .limit(limit)
+        )
+        return [RecoveryPoint(**row) for row in await self._all(query)]
 
     async def attachments(self, conversation_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
         query = (

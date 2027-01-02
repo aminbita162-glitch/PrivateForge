@@ -23,6 +23,7 @@ from app.services.chat.store import (
     IdempotencyRecord,
     MessageRecord,
     ProjectDefaults,
+    RecoveryPoint,
     Release,
     SealedText,
 )
@@ -147,6 +148,16 @@ class RamChatStore:
         if row is None or await self.conversation(user_id, row.conversation_id) is None:
             return None
         return self.message_rows[message_id]
+
+    async def recent_recovery_points(self, user_id: uuid.UUID, limit: int) -> list[RecoveryPoint]:
+        points = []
+        for message in self.message_rows.values():
+            if await self.conversation(user_id, message.conversation_id) is not None:
+                point = RecoveryPoint.from_message(message)
+                if point is not None:
+                    points.append(point)
+        points.sort(key=lambda point: (point.completed_at, point.id), reverse=True)
+        return points[:limit]
 
     async def attachments(self, conversation_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
         return {

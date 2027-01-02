@@ -60,7 +60,11 @@
     "checking": "Checking…",
     "unknown": "Unknown",
     "openChat": "Open chat",
-    "openFiles": "Open files and images"
+    "openFiles": "Open files and images",
+    "recovery": "Recovery",
+    "recoveryEmpty": "No recovery points yet.",
+    "recoveryLoading": "Loading recovery points…",
+    "recoveryUnavailable": "Could not load recovery points."
   },
   "chat": {
     "newChat": "New chat",

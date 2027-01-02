@@ -94,6 +94,31 @@ Copyright (c) Amin Azimi. All rights reserved.
   before sending. With the keyboard, activate the button once to start and again to stop.
   Dictation requires the existing voice services (see [the voice runbook](docs/runbooks/rb-13-voice-failure.md)).
 
+## Phase 19 - Recovery and session usage
+
+Run `scripts/start.sh` with Docker running, then open the HTTPS address it prints.
+The dashboard's **Recovery** section lists the five most recent completed replies.
+Each reply is a recovery point for its saved branch, including prompts, code snippets,
+and conversation history in the existing local PostgreSQL volume.
+
+From the stack host, use your account UUID from `GET /api/v1/auth/me` and the
+bind IP printed by the start script:
+
+```sh
+export PF_VPN_BIND_IP=127.0.0.1
+docker compose --profile core exec backend python -m app.cli.main recovery list USER_ID --limit 10
+docker compose --profile core exec backend python -m app.cli.main recovery restore USER_ID POINT_ID
+```
+
+With a signed-in session, use `GET /api/v1/recovery?limit=10` and
+`POST /api/v1/recovery/POINT_ID/restore` with the CSRF header. Reopen or refresh the
+conversation using the returned conversation ID. The restored branch becomes active
+without calling a model. Recovery points follow the saved conversation's retention.
+
+`GET /api/v1/usage/session` returns the signed-in session's settled chat input and
+output tokens since the backend started, plus current resident memory for the shared
+backend process in bytes. Token counts are kept in process memory.
+
 ## Running the stack (CORE profile)
 
 Only caddy publishes a port: `${PF_VPN_BIND_IP}:443`. The backend reaches the

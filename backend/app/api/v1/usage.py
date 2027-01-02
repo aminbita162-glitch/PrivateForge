@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.deps import CurrentPrincipal, require_reauth, require_role, require_unlocked
+from app.api.deps import Auth, CurrentPrincipal, require_reauth, require_role, require_unlocked
 from app.api.v1 import API_PREFIX
 from app.core.errors import ApiError
 from app.services.auth.service import ReauthScope
@@ -65,6 +67,28 @@ class UsageReply(BaseModel):
     #: Start of the oldest period of `series`; periods without a request are missing in it.
     since: datetime
     series: list[PeriodItem]
+
+
+class SessionUsageReply(BaseModel):
+    tokens_in: int
+    tokens_out: int
+    backend_rss_bytes: int | None
+
+
+def _backend_rss_bytes() -> int | None:
+    try:
+        resident_pages = Path("/proc/self/statm").read_text().split()[1]
+        return int(resident_pages) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+@router.get("/session")
+async def session_usage(auth: Auth, principal: CurrentPrincipal) -> SessionUsageReply:
+    tokens_in, tokens_out = auth.sessions.token_usage(principal.session.id)
+    return SessionUsageReply(
+        tokens_in=tokens_in, tokens_out=tokens_out, backend_rss_bytes=_backend_rss_bytes()
+    )
 
 
 class QuotaBody(BaseModel):

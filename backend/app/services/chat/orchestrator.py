@@ -115,6 +115,7 @@ class StreamJob:
     target: str = ""
     #: Monotonic time at which the request was accepted.
     accepted_at: float = 0.0
+    record_usage: Callable[[int, int], None] | None = None
 
 
 class LiveStream:
@@ -409,6 +410,8 @@ class LiveStream:
         cost: Decimal | None = None
         usage: UsageRow | None = None
         if tokens is not None:
+            if job.record_usage is not None:
+                job.record_usage(*tokens)
             cost = job.profile.cost(*tokens)
             usage = UsageRow(job.user_id, parts.clock.now(), job.profile.id, *tokens, cost)
         self._count(outcome, cost)

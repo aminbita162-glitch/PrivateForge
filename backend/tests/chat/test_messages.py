@@ -95,6 +95,51 @@ async def test_a_duplicate_of_a_purged_message(chat: Chat) -> None:
     assert await refusal(chat.open(conversation, key=KEY)) == (404, "NOT_FOUND")
 
 
+async def test_usage_is_counted_once_when_a_send_is_replayed(chat: Chat) -> None:
+    usage: list[tuple[int, int]] = []
+
+    def record(tokens_in: int, tokens_out: int) -> None:
+        usage.append((tokens_in, tokens_out))
+
+    conversation = await chat.conversation()
+    await chat.ask(conversation, key=KEY, record_usage=record)
+    answer = chat.answer()
+    await chat.ask(conversation, key=KEY, record_usage=record)
+    assert usage == [(answer.tokens_in, answer.tokens_out)]
+    assert answer.tokens_in is not None
+    assert answer.tokens_in > 0
+
+
+async def test_restore_reloads_saved_branch_without_generating(chat: Chat) -> None:
+    conversation = await chat.conversation()
+    await chat.ask(conversation, "Keep this branch")
+    first = chat.answer()
+    chat.time.advance(1)
+    await chat.ask(conversation, "Later prompt")
+    second = chat.answer()
+    conversations = chat.service.conversations
+    points = await conversations.recent_recovery_points(USER, 1)
+    assert [point.id for point in points] == [second.id]
+    other = uuid.UUID(int=78)
+    assert await conversations.recent_recovery_points(other, 10) == []
+    for user_id, point_id in [(other, first.id), (USER, uuid.uuid4())]:
+        restore = conversations.restore_recovery_point(user_id, point_id)
+        assert await refusal(restore) == (404, "NOT_FOUND")
+
+    await conversations.restore_recovery_point(USER, first.id)
+    assert chat.store.rows[conversation].active_leaf_id == first.id
+    rows = chat.store.message_rows
+    assert [chat.content(row) for row in path_to(list(rows.values()), first)] == [
+        "Keep this branch",
+        chat.content(first),
+    ]
+    assert (len(rows), chat.mock.calls) == (4, 2)
+
+    await conversations.delete(USER, conversation)
+    assert await conversations.recent_recovery_points(USER, 10) == []
+    assert await refusal(conversations.restore_recovery_point(USER, first.id)) == (404, "NOT_FOUND")
+
+
 # -- tree ------------------------------------------------------------------------
 
 

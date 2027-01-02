@@ -10,7 +10,14 @@ from typing import Final
 
 from app.core.clock import Clock
 from app.core.errors import ApiError
-from app.services.chat.store import ChatStore, ConversationRecord, MessageRecord, ProjectDefaults
+from app.services.chat.recovery import restore_recovery_point
+from app.services.chat.store import (
+    ChatStore,
+    ConversationRecord,
+    MessageRecord,
+    ProjectDefaults,
+    RecoveryPoint,
+)
 from app.services.chat.vault import Vault
 from app.services.privacy.redaction import Redactor
 from app.services.providers.registry import ProfileStore
@@ -147,6 +154,14 @@ class ConversationService:
 
     async def all(self, user_id: uuid.UUID) -> list[ConversationView]:
         return [await self._view(row) for row in await self._store.conversations(user_id)]
+
+    async def recent_recovery_points(self, user_id: uuid.UUID, limit: int) -> list[RecoveryPoint]:
+        return await self._store.recent_recovery_points(user_id, limit)
+
+    async def restore_recovery_point(
+        self, user_id: uuid.UUID, point_id: uuid.UUID
+    ) -> RecoveryPoint:
+        return await restore_recovery_point(self._store, user_id, point_id)
 
     async def update(
         self, user_id: uuid.UUID, conversation_id: uuid.UUID, changes: Mapping[str, object]

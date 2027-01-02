@@ -74,6 +74,18 @@ describe("dashboard", () => {
     expect(render(<DashboardView {...READY} hasFiles />)).toContain("Open files and images");
   });
 
+  it("lists recent recovery point identifiers", () => {
+    const point = {
+      id: "saved-reply",
+      conversation_id: "saved-chat",
+      completed_at: "2027-01-02T00:00:00Z",
+    };
+    const html = render(<DashboardView {...READY} recovery={{ points: [point] }} />);
+    expect(html).toContain("Recovery");
+    expect(html).toContain(point.id);
+    expect(html).toContain(point.completed_at);
+  });
+
   it("has addresses for both pages", () => {
     for (const path of ["/dashboard", "/files"]) {
       expect(pathForRoute(routeFromPath(path))).toBe(path);

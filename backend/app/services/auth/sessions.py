@@ -37,6 +37,17 @@ class Principal:
     grace: bool = False
 
 
+@dataclass
+class SessionUsage:
+    expires_at: datetime
+    tokens_in: int = 0
+    tokens_out: int = 0
+
+    def add(self, tokens_in: int, tokens_out: int) -> None:
+        self.tokens_in += tokens_in
+        self.tokens_out += tokens_out
+
+
 class SessionManager:
     def __init__(self, store: AuthStore, clock: Clock, new_id: Callable[[], uuid.UUID]) -> None:
         self._store = store
@@ -44,6 +55,15 @@ class SessionManager:
         self._new_id = new_id
         self._grace: dict[bytes, tuple[uuid.UUID, float]] = {}
         self._rotated_at: dict[uuid.UUID, datetime] = {}
+        self._usage: dict[uuid.UUID, SessionUsage] = {}
+
+    def track_usage(self, session: SessionRecord) -> Callable[[int, int], None]:
+        usage = self._usage.setdefault(session.id, SessionUsage(session.abs_expires_at))
+        return usage.add
+
+    def token_usage(self, session_id: uuid.UUID) -> tuple[int, int]:
+        usage = self._usage.get(session_id)
+        return (0, 0) if usage is None else (usage.tokens_in, usage.tokens_out)
 
     async def create(self, tx: AuthTx, user: UserRecord, client: ClientInfo) -> Principal:
         """New session with a fresh token (login)."""
@@ -104,6 +124,7 @@ class SessionManager:
     def forget(self, session_id: uuid.UUID) -> None:
         """Drop the in-memory state of a revoked session."""
         self._rotated_at.pop(session_id, None)
+        self._usage.pop(session_id, None)
         for key, (owner, _) in list(self._grace.items()):
             if owner == session_id:
                 del self._grace[key]
@@ -123,7 +144,11 @@ class SessionManager:
         for key, (_, until) in list(self._grace.items()):
             if monotonic >= until:
                 del self._grace[key]
-        oldest = self._clock.now() - ABSOLUTE
+        now = self._clock.now()
+        for session_id, usage in list(self._usage.items()):
+            if usage.expires_at <= now:
+                del self._usage[session_id]
+        oldest = now - ABSOLUTE
         for session_id, rotated in list(self._rotated_at.items()):
             if rotated < oldest:
                 del self._rotated_at[session_id]

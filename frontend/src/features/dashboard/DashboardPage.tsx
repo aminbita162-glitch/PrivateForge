@@ -4,7 +4,7 @@ import type { JSX } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import * as api from "../../lib/api/endpoints.js";
-import type { ModelsReply, UserSettings } from "../../lib/api/schema.js";
+import type { ModelsReply, RecoveryPointsReply, UserSettings } from "../../lib/api/schema.js";
 import { navigate } from "../../lib/router.js";
 import { FILES } from "../library/FilesPage.js";
 
@@ -17,6 +17,7 @@ export interface DashboardViewProps {
   /** Null while the first answer is missing. */
   reachable: boolean | null;
   hasFiles: boolean;
+  recovery?: RecoveryPointsReply | null | undefined;
 }
 
 export function DashboardView(props: DashboardViewProps): JSX.Element {
@@ -57,6 +58,27 @@ export function DashboardView(props: DashboardViewProps): JSX.Element {
           </p>
         </section>
       </div>
+      <section className="dashboard-card">
+        <h2>{t("dashboard.recovery")}</h2>
+        {props.recovery === undefined || props.recovery === null ? (
+          <p>
+            {t(props.recovery === null ? "dashboard.recoveryUnavailable" : "dashboard.recoveryLoading")}
+          </p>
+        ) : props.recovery.points.length === 0 ? (
+          <p>{t("dashboard.recoveryEmpty")}</p>
+        ) : (
+          <ul>
+            {props.recovery.points.map((point) => (
+              <li key={point.id}>
+                <time dateTime={point.completed_at}>
+                  {new Date(point.completed_at).toLocaleString("en")}
+                </time>{" "}
+                <code>{point.id}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <div className="actions">
         <button
           type="button"
@@ -87,6 +109,7 @@ export function DashboardPage(): JSX.Element {
   const settings = useQuery({ queryKey: ["settings", "dashboard"], queryFn: api.settings });
   const models = useQuery({ queryKey: ["models"], queryFn: api.models });
   const files = useQuery({ queryKey: FILES, queryFn: api.files });
+  const recovery = useQuery({ queryKey: ["recovery"], queryFn: api.recoveryPoints });
   const health = useQuery({
     queryKey: ["health"],
     queryFn: api.health,
@@ -101,6 +124,7 @@ export function DashboardPage(): JSX.Element {
       models={models.data}
       reachable={health.isPending ? null : !health.isError}
       hasFiles={(files.data?.files.length ?? 0) > 0}
+      recovery={recovery.data ?? (recovery.isError ? null : undefined)}
     />
   );
 }
