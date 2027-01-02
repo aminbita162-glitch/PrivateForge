@@ -83,7 +83,8 @@ class ConversationBody(_Body):
     project_id: uuid.UUID | None = None
     #: Never stored: it ends with the tab, after 30 minutes without a request or a restart.
     temporary: bool = False
-    source_prompt: str | None = None
+    #: The first message of a new project chat; the next question follows it.
+    source_prompt: Annotated[str, Field(max_length=MAX_CONTENT)] | None = None
 
     @model_validator(mode="after")
     def _temporary_without_project(self) -> Self:
@@ -263,8 +264,9 @@ async def create_conversation(
         sensitivity=body.sensitivity,
         profile_id=body.model_profile_id,
         project_id=body.project_id,
-        source_prompt=body.source_prompt,
     )
+    if body.source_prompt is not None:
+        view = await chat.conversations.add_source_prompt(view, body.source_prompt)
     return _conversation(view)
 
 

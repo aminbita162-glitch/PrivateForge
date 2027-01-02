@@ -9,9 +9,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import Final
+from typing import Any, Final
 
-from sqlalchemy import RowMapping, delete, func, insert, or_, select, update
+from sqlalchemy import RowMapping, Select, delete, func, insert, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.crypto.columns import Sealed
@@ -21,6 +22,7 @@ from app.services.files.store import (
     JOB_QUEUED,
     JOB_RUNNING,
     PARSE_PENDING,
+    SCAN_CLEAN,
     SCAN_PENDING,
     ChunkRecord,
     DocumentRecord,
@@ -53,6 +55,8 @@ _FILE_COLUMNS: Final = (
     "ocr_text_enc",
     "derived_from",
     "created_at",
+    "archive_project_id",
+    "archive_source_id",
 )
 
 _JOB_COLUMNS: Final = (
@@ -89,6 +93,35 @@ class SqlFileStore:
         async with self._engine.begin() as conn:
             await conn.execute(insert(_FILES).values(values))
 
+    async def insert_archive(self, row: FileRecord) -> FileRecord:
+        values = {name: getattr(row, name) for name in _FILE_COLUMNS}
+        insert_row = pg_insert(_FILES).values(values)
+        query = insert_row.on_conflict_do_update(
+            constraint="uq_files_archive_source",
+            set_={"archive_source_id": insert_row.excluded.archive_source_id},
+        ).returning(*(_FILES.c[name] for name in _FILE_COLUMNS))
+        async with self._engine.begin() as conn:
+            return _file_record((await conn.execute(query)).mappings().one())
+
+    async def project_archive(self, user_id: uuid.UUID, project_id: uuid.UUID) -> list[FileRecord]:
+        query = self._originals(user_id).where(_FILES.c.archive_project_id == project_id)
+        async with self._engine.connect() as conn:
+            return [_file_record(row) for row in (await conn.execute(query)).mappings()]
+
+    async def conversation_files(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> list[FileRecord]:
+        query = self._originals(user_id).where(_FILES.c.conversation_id == conversation_id)
+        async with self._engine.connect() as conn:
+            return [_file_record(row) for row in (await conn.execute(query)).mappings()]
+
+    async def stored_bytes(self, user_id: uuid.UUID) -> int:
+        query = select(func.coalesce(func.sum(_FILES.c.size), 0)).where(
+            _FILES.c.user_id == user_id, _FILES.c.scan_status == SCAN_CLEAN
+        )
+        async with self._engine.connect() as conn:
+            return int((await conn.execute(query)).scalar_one())
+
     async def file(self, file_id: uuid.UUID) -> FileRecord | None:
         query = select(*(_FILES.c[name] for name in _FILE_COLUMNS)).where(_FILES.c.id == file_id)
         async with self._engine.connect() as conn:
@@ -112,16 +145,21 @@ class SqlFileStore:
             row = (await conn.execute(query)).mappings().first()
         return _file_record(row) if row is not None else None
 
+    def _originals(self, user_id: uuid.UUID) -> Select[Any]:
+        return (
+            select(*(_FILES.c[name] for name in _FILE_COLUMNS))
+            .where(_FILES.c.user_id == user_id, _FILES.c.derived_from.is_(None))
+            .order_by(_FILES.c.created_at.desc(), _FILES.c.id.desc())
+        )
+
     async def files_of_user(self, user_id: uuid.UUID, limit: int) -> list[FileRecord]:
         query = (
-            select(*(_FILES.c[name] for name in _FILE_COLUMNS))
+            self._originals(user_id)
             .outerjoin(_CONVERSATIONS, _CONVERSATIONS.c.id == _FILES.c.conversation_id)
             .where(
-                _FILES.c.user_id == user_id,
-                _FILES.c.derived_from.is_(None),
+                _FILES.c.archive_project_id.is_(None),
                 _CONVERSATIONS.c.deleted_at.is_(None),
             )
-            .order_by(_FILES.c.created_at.desc(), _FILES.c.id.desc())
             .limit(limit)
         )
         async with self._engine.connect() as conn:

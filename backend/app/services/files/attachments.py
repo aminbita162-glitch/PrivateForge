@@ -72,7 +72,7 @@ class AttachmentService:
         found: list[FileRecord] = []
         for file_id in file_ids:
             row = await self.files.file_of_user(user_id, file_id)
-            if row is None or row.derived_from is not None:
+            if row is None or row.derived_from is not None or row.archive_project_id is not None:
                 raise ApiError(404, "FILE_NOT_FOUND")
             if row.conversation_id not in (None, conversation_id):
                 raise ApiError(404, "FILE_NOT_FOUND")

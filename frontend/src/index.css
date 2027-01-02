@@ -782,6 +782,16 @@ select.badge {
   align-items: center;
 }
 
+.project-archive {
+  padding: 0.75rem;
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.project-archive summary {
+  cursor: pointer;
+}
+
 .project,
 .project-form {
   display: flex;

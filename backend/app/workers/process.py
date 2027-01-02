@@ -136,6 +136,10 @@ class FileProcessor:
             if found.mime != row.mime:
                 msg = "type differs from the uploaded one"
                 raise ValueError(msg)
+        if row.archive_project_id is not None:
+            await self._clean(context, row)
+            await context.files.set_parse(row.id, PARSE_PENDING, PARSE_COMPLETED)
+            return
         with tempfile.TemporaryDirectory(prefix="pf-job-", dir=self.work_dir) as name:
             job = Path(name)
             (job / "input").write_bytes(content)

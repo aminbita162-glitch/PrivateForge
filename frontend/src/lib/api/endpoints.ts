@@ -7,6 +7,7 @@ import type {
   AdminHealthReply,
   ApprovalReply,
   CancelReply,
+  DataUsageReply,
   ConversationItem,
   DocumentsReply,
   EgressAuditReply,
@@ -14,6 +15,7 @@ import type {
   EnrollReply,
   ExecuteBody,
   ExecuteReply,
+  FileItem,
   FileReply,
   FilesReply,
   LoginReply,
@@ -205,6 +207,10 @@ export function adminHealth(): Promise<AdminHealthReply> {
 
 export type Period = UsageReply["period"];
 
+export function dataUsage(): Promise<DataUsageReply> {
+  return apiFetch<DataUsageReply>(`${BASE}/usage/data`);
+}
+
 export function usage(period: Period): Promise<UsageReply> {
   return apiFetch<UsageReply>(`${BASE}/usage?period=${period}`);
 }
@@ -254,6 +260,25 @@ export function executeOperation(operationId: string, body: ExecuteBody): Promis
 
 export function files(): Promise<FilesReply> {
   return apiFetch<FilesReply>(`${BASE}/files`);
+}
+
+export function conversationFiles(conversationId: string): Promise<FilesReply> {
+  return apiFetch<FilesReply>(`${BASE}/conversations/${conversationId}/files`);
+}
+
+export function projectArchive(projectId: string): Promise<FilesReply> {
+  return apiFetch<FilesReply>(`${BASE}/projects/${projectId}/archive`);
+}
+
+export function saveArchiveItem(
+  projectId: string,
+  conversationId: string,
+  source: { file_id: string } | { message_id: string },
+): Promise<FileItem> {
+  return apiFetch<FileItem>(`${BASE}/projects/${projectId}/archive`, {
+    method: "POST",
+    body: { conversation_id: conversationId, ...source },
+  });
 }
 
 export function getFile(fileId: string): Promise<FileReply> {

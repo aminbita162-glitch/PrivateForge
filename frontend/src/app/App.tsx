@@ -37,7 +37,7 @@ const PAGES: readonly { route: Route; label: string; admin?: true }[] = [
 
 const WORKSPACE_PAGES: readonly { route: Route; label: string }[] = [
   { route: { name: "projects" }, label: "projects.title" },
-  { route: { name: "chat", conversationId: null }, label: "chat.othersSection" },
+  { route: { name: "chat", conversationId: null }, label: "common.workspaceChats" },
   { route: { name: "settings" }, label: "settings.title" },
   { route: { name: "usage" }, label: "usage.title" },
 ];

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import Auth, CurrentPrincipal, require_reauth, require_role, require_unlocked
 from app.api.v1 import API_PREFIX
+from app.api.v1.files import Files
 from app.core.errors import ApiError
 from app.services.auth.service import ReauthScope
 from app.services.usage.budget import BudgetService
@@ -89,6 +90,15 @@ async def session_usage(auth: Auth, principal: CurrentPrincipal) -> SessionUsage
     return SessionUsageReply(
         tokens_in=tokens_in, tokens_out=tokens_out, backend_rss_bytes=_backend_rss_bytes()
     )
+
+
+class DataUsageReply(BaseModel):
+    stored_bytes: int
+
+
+@router.get("/data")
+async def data_usage(files: Files, principal: CurrentPrincipal) -> DataUsageReply:
+    return DataUsageReply(stored_bytes=await files.stored_bytes(principal.user.id))
 
 
 class QuotaBody(BaseModel):

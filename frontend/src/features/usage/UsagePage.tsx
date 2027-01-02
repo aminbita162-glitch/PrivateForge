@@ -29,7 +29,7 @@ export function BudgetView({ usage }: { usage: UsageReply }): JSX.Element {
   const open = usage.circuit_open;
   return (
     <section>
-      <h2>{t("usage.budget")}</h2>
+      <h3>{t("usage.budget")}</h3>
       <p data-testid="circuit" className={open.length > 0 ? "error" : ""}>
         {open.length > 0
           ? t("usage.circuitOpen", { reasons: open.join(", ") })
@@ -73,7 +73,7 @@ function Controls({ usage }: { usage: UsageReply }): JSX.Element {
 
   return (
     <section>
-      <h2>{t("usage.quota")}</h2>
+      <h3>{t("usage.quota")}</h3>
       <p className="hint">{t("usage.quotaHint", { limit: usd(usage.limit_usd) })}</p>
       <p data-testid="quota">
         {usage.quota_usd === null
@@ -222,9 +222,11 @@ export function UsagePage(): JSX.Element {
     queryFn: () => api.usage(period),
     placeholderData: (previous) => previous,
   });
+  const data = useQuery({ queryKey: ["data-usage"], queryFn: api.dataUsage });
   return (
     <main className="library-page">
       <h1>{t("usage.title")}</h1>
+      <h2>{t("usage.credits")}</h2>
       {usage.isPending && <p>{t("common.loading")}</p>}
       {usage.isError && (
         <p className="error" role="alert">
@@ -236,7 +238,7 @@ export function UsagePage(): JSX.Element {
           <BudgetView usage={usage.data} />
           {me !== null && isAdmin(me) && <Controls usage={usage.data} />}
           <section>
-            <h2>{t("usage.report")}</h2>
+            <h3>{t("usage.report")}</h3>
             <div className="tabs" role="group" aria-label={t("usage.period")}>
               {PERIODS.map((name) => (
                 <button
@@ -255,6 +257,14 @@ export function UsagePage(): JSX.Element {
           </section>
         </>
       )}
+      <section>
+        <h2>{t("usage.data")}</h2>
+        {data.isPending && <p>{t("common.loading")}</p>}
+        {data.isError && <p role="alert" className="error">{errorText(t, data.error)}</p>}
+        {data.data !== undefined && (
+          <p>{t("usage.storedBytes", { bytes: data.data.stored_bytes.toLocaleString() })}</p>
+        )}
+      </section>
     </main>
   );
 }

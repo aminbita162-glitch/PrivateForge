@@ -156,6 +156,7 @@ function DeleteProject(props: { project: ProjectItem; onDone: () => void }): JSX
   }
   return (
     <section className="purge" aria-label={t("projects.delete")}>
+      <p>{t("projects.deleteArchive")}</p>
       <p>{t("projects.deleteExplain")}</p>
       <div className="actions">
         <button

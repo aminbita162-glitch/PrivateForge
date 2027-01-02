@@ -27,7 +27,7 @@ from app.services.chat.store import (
     Release,
     SealedText,
 )
-from app.services.files.store import ChunkRecord, DocumentRecord, FileRecord
+from app.services.files.store import SCAN_CLEAN, ChunkRecord, DocumentRecord, FileRecord
 from app.services.privacy.approvals import Approval, ApprovalState, Binding
 from app.services.privacy.pseudonyms import PseudonymRow
 
@@ -255,6 +255,41 @@ class RamFileStore:
     async def insert_file(self, row: FileRecord) -> None:
         self.rows[row.id] = row
 
+    async def insert_archive(self, row: FileRecord) -> FileRecord:
+        for existing in self.rows.values():
+            if (existing.archive_project_id, existing.archive_source_id) == (
+                row.archive_project_id,
+                row.archive_source_id,
+            ):
+                return existing
+        await self.insert_file(row)
+        return row
+
+    async def project_archive(self, user_id: uuid.UUID, project_id: uuid.UUID) -> list[FileRecord]:
+        return [
+            row
+            for row in self.rows.values()
+            if row.user_id == user_id and row.archive_project_id == project_id
+        ]
+
+    async def conversation_files(
+        self, user_id: uuid.UUID, conversation_id: uuid.UUID
+    ) -> list[FileRecord]:
+        return [
+            row
+            for row in self.rows.values()
+            if row.user_id == user_id
+            and row.conversation_id == conversation_id
+            and row.derived_from is None
+        ]
+
+    async def stored_bytes(self, user_id: uuid.UUID) -> int:
+        return sum(
+            row.size
+            for row in self.rows.values()
+            if row.user_id == user_id and row.scan_status == SCAN_CLEAN
+        )
+
     async def file(self, file_id: uuid.UUID) -> FileRecord | None:
         return self.rows.get(file_id)
 
@@ -267,7 +302,11 @@ class RamFileStore:
 
     async def files_of_user(self, user_id: uuid.UUID, limit: int) -> list[FileRecord]:
         rows = [
-            row for row in self.rows.values() if row.user_id == user_id and row.derived_from is None
+            row
+            for row in self.rows.values()
+            if row.user_id == user_id
+            and row.derived_from is None
+            and row.archive_project_id is None
         ]
         return sorted(rows, key=lambda row: (row.created_at, row.id), reverse=True)[:limit]
 
