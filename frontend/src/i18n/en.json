@@ -206,6 +206,8 @@
     "explain": "This chat is kept in memory only and never stored. It ends when you close or reload this tab, after 30 minutes without a request, or when the server restarts."
   },
   "projects": {
+    "new": "+ New Project",
+    "sourcePrompt": "Source Prompt",
     "title": "Projects",
     "one": "Project",
     "none": "None",

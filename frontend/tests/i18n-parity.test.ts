@@ -27,6 +27,8 @@ const englishOnly = new Set([
   "files.attached",
   "files.gallery",
   "files.none",
+  "projects.new",
+  "projects.sourcePrompt",
   "voice.holdHint",
   "voice.recording",
 ]);

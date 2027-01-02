@@ -25,8 +25,13 @@ test("chat page with messages", async ({ page, context }) => {
 test("projects, documents and memory", async ({ page, context }) => {
   await useOwnerSession(context);
   await page.goto("/projects");
+  await page.getByRole("button", { name: "+ New Project" }).click();
   await page.locator("input[name=project]").fill("Accessible");
+  await page.getByLabel("Source Prompt").fill("Summarize the project materials.");
   await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page).toHaveURL(/\/chat\/.+/);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "Accessible", exact: true }).click();
   await expect(page.getByTestId("project")).toBeVisible();
   await expectAccessible(page);
   await page.getByRole("button", { name: "Import a repository" }).click();

@@ -148,6 +148,7 @@ export function createConversation(body: {
   model_profile_id?: string | null;
   project_id?: string | null;
   temporary?: boolean;
+  source_prompt?: string;
 }): Promise<ConversationItem> {
   return apiFetch<ConversationItem>(`${BASE}/conversations`, { method: "POST", body });
 }

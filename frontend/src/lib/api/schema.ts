@@ -63,6 +63,7 @@ export interface ConversationBody {
   model_profile_id?: string | null;
   project_id?: string | null;
   sensitivity?: "PUBLIC" | "SENSITIVE" | "LOCAL_ONLY" | null;
+  source_prompt?: string | null;
   temporary?: boolean;
   title?: string | null;
 }

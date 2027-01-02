@@ -11,6 +11,7 @@ from typing import Final
 from app.core.clock import Clock
 from app.core.errors import ApiError
 from app.services.chat.recovery import restore_recovery_point
+from app.services.chat.states import Status
 from app.services.chat.store import (
     ChatStore,
     ConversationRecord,
@@ -104,7 +105,7 @@ class ConversationService:
         await self._vault.dek(row.id)
         return ConversationView(row, self._vault.title(row))
 
-    async def create(
+    async def create(  # noqa: PLR0913
         self,
         user_id: uuid.UUID,
         *,
@@ -112,6 +113,7 @@ class ConversationService:
         sensitivity: str | None,
         profile_id: uuid.UUID | None,
         project_id: uuid.UUID | None = None,
+        source_prompt: str | None = None,
     ) -> ConversationView:
         await self._check_profile(profile_id)
         project = await self._project(user_id, project_id)
@@ -144,6 +146,23 @@ class ConversationService:
             sealed = await self._vault.seal_title(dek_id, row.id, title)
             await self._store.update_conversation(row.id, {"title_enc": sealed})
             row = replace(row, title_enc=sealed)
+        if source_prompt is not None:
+            text = (await self._redactor.mask_secrets(source_prompt)).text
+            message_id = self._new_id()
+            first = MessageRecord(
+                id=message_id,
+                conversation_id=row.id,
+                parent_id=None,
+                branch_index=0,
+                role="user",
+                content_enc=await self._vault.seal_content(dek_id, message_id, text),
+                key_version=self._vault.key_version(dek_id),
+                status=Status.COMPLETED.value,
+                created_at=now,
+                completed_at=now,
+            )
+            await self._store.insert_first_message(first)
+            row = replace(row, active_leaf_id=message_id)
         return ConversationView(row, title)
 
     async def default_sensitivity(self, user_id: uuid.UUID) -> str:

@@ -183,6 +183,13 @@ class RamChatStore:
     async def instructions(self, conversation: ConversationRecord) -> list[SealedText]:
         return self.texts
 
+    async def insert_first_message(self, message: MessageRecord) -> None:
+        self.message_rows[message.id] = message
+        await self.update_conversation(
+            message.conversation_id,
+            {"active_leaf_id": message.id, "updated_at": message.created_at},
+        )
+
     async def create_exchange(self, exchange: Exchange) -> None:
         for row in (exchange.question, exchange.answer):
             if row is None:

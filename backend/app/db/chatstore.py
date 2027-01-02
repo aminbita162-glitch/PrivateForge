@@ -180,6 +180,15 @@ class SqlChatStore:
                     found.append(SealedText(table.name, column, row_id, row[column]))
         return found
 
+    async def insert_first_message(self, message: MessageRecord) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(insert(_MESSAGES).values(_values(message)))
+            await conn.execute(
+                update(_CONVERSATIONS)
+                .where(_CONVERSATIONS.c.id == message.conversation_id)
+                .values(active_leaf_id=message.id, updated_at=message.created_at)
+            )
+
     async def create_exchange(self, exchange: Exchange) -> None:
         answer, key = exchange.answer, exchange.idempotency
         async with self._engine.begin() as conn:

@@ -373,6 +373,17 @@
             ],
             "title": "Sensitivity"
           },
+          "source_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Prompt"
+          },
           "temporary": {
             "default": false,
             "title": "Temporary",
